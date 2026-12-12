@@ -1,4 +1,5 @@
 import { supabase } from '../supabase.js?v=20261212-ui';
+import { showPrompt } from '../modal-dialogs.js?v=20261212-modal-system-1';
 import { notify } from '../ui-feedback.js?v=20261212-1';
 
 let state = { cases: [], tasks: [], reviews: [], dispatches: [], items: [], events: [], userId: null };
@@ -221,7 +222,7 @@ async function handleAction(action, button) {
       update.status = nextStatus;
     }
     if (action === 'task-block') {
-      const reason = window.prompt('Why is this task blocked?');
+      const reason = await showPrompt('Add a short note explaining why this task is blocked.', { title: 'Block task', placeholder: 'Reason', confirmLabel: 'Save reason' });
       if (!reason?.trim()) return false;
       update.status = 'blocked';
       update.blocked_reason = reason.trim();

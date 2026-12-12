@@ -1,4 +1,5 @@
 import { supabase } from '../supabase.js?v=20261212-ui';
+import { showConfirm } from '../modal-dialogs.js?v=20261212-modal-system-1';
 import { notify } from '../ui-feedback.js?v=20261212-1';
 import { pageWindow, renderPagination } from '../list-pagination.js?v=20261212-list-1';
 
@@ -350,35 +351,16 @@ function openActions(id, anchorEl) {
 }
 
 // ================= CONFIRM DELETE =================
-function confirmDelete(c) {
-  document.getElementById('confirm-root')?.remove();
-  const root = document.createElement('div');
-  root.id = 'confirm-root';
-  root.className = 'case-modal-backdrop confirm-backdrop';
-  root.innerHTML = `
-    <div class="confirm-modal">
-      <h3>Delete this case?</h3>
-      <p>This will permanently remove <b>${escapeHtml(c.doctor_name)}</b>'s case from
-      ${fmtShort(c.received_date)}. This cannot be undone.</p>
-      <div class="case-modal-actions">
-        <button class="btn-ghost" id="cf-cancel">Cancel</button>
-        <button class="btn-danger" id="cf-delete">Delete permanently</button>
-      </div>
-    </div>
-  `;
-  document.body.appendChild(root);
-
-  root.querySelector('#cf-cancel').onclick = () => root.remove();
-  root.querySelector('#cf-delete').onclick = async () => {
-    const btn = root.querySelector('#cf-delete');
-    btn.disabled = true;
-    btn.textContent = 'Deleting…';
-    const { error } = await supabase.from('cases').delete().eq('id', c.id);
-    if (error) { notify(error.message, { type: 'error' }); btn.disabled = false; btn.textContent = 'Delete permanently'; return; }
-    root.remove();
-    notify('Case deleted');
-    await refresh();
-  };
+async function confirmDelete(c) {
+  const confirmed = await showConfirm(
+    `This will permanently remove ${c.doctor_name}'s case from ${fmtShort(c.received_date)}. This cannot be undone.`,
+    { title: 'Delete this case?', confirmLabel: 'Delete permanently', danger: true },
+  );
+  if (!confirmed) return;
+  const { error } = await supabase.from('cases').delete().eq('id', c.id);
+  if (error) { notify(error.message, { type: 'error' }); return; }
+  notify('Case deleted');
+  await refresh();
 }
 
 // ================= CASE ACTIVITY =================
@@ -462,7 +444,7 @@ function renderDetail(c) {
 
   return `
     <div class="case-modal-backdrop" id="case-detail">
-      <div class="case-modal">
+      <div class="case-modal" role="dialog" aria-modal="true" aria-label="Case dialog">
         <div class="case-modal-header">
           <div>
             <div class="case-modal-eyebrow">Case · ${fmtDate(c.received_date)}</div>
@@ -617,7 +599,7 @@ function renderEditForm(c) {
 
   return `
     <div class="case-modal-backdrop" id="case-detail">
-      <div class="case-modal">
+      <div class="case-modal" role="dialog" aria-modal="true" aria-label="Case dialog">
         <div class="case-modal-header">
           <div>
             <div class="case-modal-eyebrow">Edit case</div>

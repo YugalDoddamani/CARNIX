@@ -80,3 +80,11 @@ test('rows without IDs are assigned a stable UUID for preview and commit', () =>
   assert.match(result.ready[0].id, transfer.UUID_PATTERN);
   assert.equal(result.ready[0].row.id, result.ready[0].id);
 });
+
+test('inventory movement audit history is export-only', () => {
+  assert.ok(transfer.EXPORT_TABLES.includes('inventory_movements'));
+  assert.ok(transfer.READ_ONLY_EXPORT_TABLES.includes('inventory_movements'));
+  assert.equal(transfer.IMPORT_ORDER.includes('inventory_movements'), false);
+  const csv = transfer.toCSV('inventory_movements', [{ movement_type: 'purchase', quantity_change: 2 }]);
+  assert.match(csv, /movement_type/);
+});

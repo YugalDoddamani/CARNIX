@@ -47,6 +47,10 @@ The admin Data Tools screen exports CSV per table or a JSON snapshot across case
 
 The database RPC migration is `sql/20261212184000_admin_data_transfer.sql`. It is committed as source in this branch, **not yet applied to the connected Supabase project**. The screen and database RPC both check the admin role; until that migration is applied, import and export endpoints are unavailable and fail closed. Validate against a staging project and actual admin/technician accounts before production rollout.
 
+### Expense-to-inventory purchases
+
+The Expenses form can record a consumables/materials purchase and receive its quantity into an existing or newly created inventory item through one admin-checked database RPC. Fuel & Transport stays an operating expense; equipment/assets are excluded from stock receipts. Stock changes are tracked in an inventory movement ledger that is admin-exportable but never importable, and receipt-linked expenses are locked against edit/delete; corrections should use inventory adjustments. The migration `sql/20261212190000_inventory_purchase_receipts.sql` establishes starting-balance entries without inventing earlier history. It is committed as source only and **has not been applied to Supabase**. Until it is reviewed and deployed, the stock receipt control is disabled; validate the migration on staging before rollout.
+
 ### Case and billing model
 
 A case may have multiple `case_stages`. Each stage stores its case type, label, quantity, unit price, and amount. The price is copied when the stage is entered, so later price-list changes should not silently reprice completed work. Invoices store their own invoice items and financial snapshots. Preserve these historical values when changing the case model.

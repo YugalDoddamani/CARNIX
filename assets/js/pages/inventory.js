@@ -1,4 +1,5 @@
 import { supabase } from '../supabase.js?v=20261212-ui';
+import { showConfirm } from '../modal-dialogs.js?v=20261212-modal-system-1';
 import { notify } from '../ui-feedback.js?v=20261212-1';
 import { pageWindow, renderPagination } from '../list-pagination.js?v=20261212-list-1';
 
@@ -9,7 +10,7 @@ let searchQuery = '';
 
 const CATEGORIES = [
   'Dental Stone', 'Plaster', 'Wax', 'Wire', 'Teeth', 'Acrylic',
-  'Consumables', 'Tools', 'Equipment', 'Other',
+  'Consumables', 'Materials', 'Tools', 'Equipment', 'Other',
 ];
 
 const UNITS = ['kg', 'g', 'box', 'pack', 'piece', 'roll', 'litre', 'set'];
@@ -242,19 +243,31 @@ export function wireInventory() {
 async function adjustStock(id, delta) {
   const item = allItems.find(x => x.id === id);
   if (!item) return;
-  const next = Math.max(0, (Number(item.quantity) || 0) + delta);
-  // Optimistic update
-  item.quantity = next;
-  paint();
-  const { error } = await supabase.from('inventory').update({ quantity: next }).eq('id', id);
-  if (error) {
-    // Revert
-    item.quantity = next - delta;
-    paint();
-    notify(error.message, { type: 'error' });
+  const next = (Number(item.quantity) || 0) + delta;
+  if (next < 0) {
+    notify('Stock cannot go below zero', { type: 'error' });
     return;
   }
+  const { error } = await supabase.rpc('adjust_inventory_stock', {
+    p_inventory_id: id,
+    p_quantity_change: delta,
+    p_note: `Inventory screen ${delta > 0 ? 'increase' : 'decrease'}`,
+  });
+  if (error) {
+    // Keep stock usable before the ledger migration is deployed. Once installed,
+    // the RPC is used; the database trigger also audits this legacy fallback.
+    if (error.code !== 'PGRST202' && !/could not find the function/i.test(error.message || '')) {
+      notify(error.message, { type: 'error' });
+      return;
+    }
+    const { error: updateError } = await supabase.from('inventory').update({ quantity: next }).eq('id', id);
+    if (updateError) {
+      notify(updateError.message, { type: 'error' });
+      return;
+    }
+  }
   notify(`${item.name} stock updated`);
+  await refreshAll();
 }
 
 // ---------- Actions menu ----------
@@ -278,7 +291,7 @@ function openActions(item) {
 
   menu.querySelector('[data-action="delete"]').onclick = async () => {
     close();
-    if (!confirm(`Delete "${item.name}"? This cannot be undone.`)) return;
+    if (!await showConfirm(`Delete "${item.name}"? This cannot be undone.`, { title: 'Delete inventory item?', confirmLabel: 'Delete item', danger: true })) return;
     const { error } = await supabase.from('inventory').delete().eq('id', item.id);
     if (error) { notify(error.message, { type: 'error' }); return; }
     notify('Inventory item deleted');
@@ -296,7 +309,7 @@ function renderForm(item = null) {
 
   return `
     <div class="case-modal-backdrop" id="inv-modal">
-      <div class="case-modal">
+      <div class="case-modal" role="dialog" aria-modal="true" aria-label="Inventory item dialog">
         <div class="case-modal-header">
           <div>
             <div class="case-modal-eyebrow">${isEdit ? 'Edit item' : 'New item'}</div>

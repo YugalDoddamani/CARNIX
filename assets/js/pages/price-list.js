@@ -1,4 +1,5 @@
 import { supabase } from '../supabase.js?v=20261212-ui';
+import { showConfirm } from '../modal-dialogs.js?v=20261212-modal-system-1';
 import { notify } from '../ui-feedback.js?v=20261212-1';
 
 let allItems = [];
@@ -136,7 +137,7 @@ function openActions(item) {
 
   menu.querySelector('[data-action="delete"]').onclick = async () => {
     close();
-    if (!confirm(`Delete "${item.case_type}"? This cannot be undone.`)) return;
+    if (!await showConfirm(`Delete "${item.case_type}"? This cannot be undone.`, { title: 'Delete price item?', confirmLabel: 'Delete item', danger: true })) return;
     const { error } = await supabase.from('price_list').delete().eq('id', item.id);
     if (error) { notify(error.message, { type: 'error' }); return; }
     notify('Price item deleted');
@@ -151,7 +152,7 @@ function renderForm(item = null) {
 
   return `
     <div class="case-modal-backdrop" id="price-modal">
-      <div class="case-modal">
+      <div class="case-modal" role="dialog" aria-modal="true" aria-label="Price list dialog">
         <div class="case-modal-header">
           <div>
             <div class="case-modal-eyebrow">${isEdit ? 'Edit price item' : 'New price item'}</div>

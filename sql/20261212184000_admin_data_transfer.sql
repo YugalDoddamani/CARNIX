@@ -21,7 +21,7 @@ BEGIN
   END IF;
   IF p_table NOT IN (
     'cases', 'case_stages', 'inventory', 'expenses', 'price_list',
-    'production_tasks', 'qc_reviews', 'dispatches', 'dispatch_items', 'case_events'
+    'production_tasks', 'qc_reviews', 'dispatches', 'dispatch_items', 'case_events', 'inventory_movements'
   ) THEN
     RAISE EXCEPTION 'Unsupported export table';
   END IF;

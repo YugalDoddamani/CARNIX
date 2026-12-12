@@ -249,6 +249,53 @@ export function wireExpenses() {
   document.getElementById('new-expense-btn')?.addEventListener('click', () => openForm());
 
    const appRoot = document.getElementById('app');
+  let pressTimer = null;
+  let pressCoordinates = null;
+  let suppressRowClickUntil = 0;
+  let suppressNativeContextUntil = 0;
+  const clearPress = () => {
+    if (pressTimer) window.clearTimeout(pressTimer);
+    pressTimer = null;
+    pressCoordinates = null;
+  };
+  appRoot.addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'touch') return;
+    const row = e.target.closest('tr.expense-row[data-id], .mcase-row[data-id]');
+    if (!row || e.target.closest('button, a, input, select, textarea')) return;
+    const exp = allExpenses.find(item => item.id === row.dataset.id);
+    if (!exp) return;
+    clearPress();
+    pressCoordinates = { x: e.clientX, y: e.clientY };
+    pressTimer = window.setTimeout(() => {
+      pressTimer = null;
+      pressCoordinates = null;
+      suppressRowClickUntil = Date.now() + 900;
+      suppressNativeContextUntil = Date.now() + 1200;
+      openActions(exp, { protectBackdropClick: true });
+    }, 550);
+  });
+  appRoot.addEventListener('pointermove', e => {
+    if (!pressTimer || e.pointerType !== 'touch' || !pressCoordinates) return;
+    if (Math.hypot(e.clientX - pressCoordinates.x, e.clientY - pressCoordinates.y) > 12) clearPress();
+  });
+  appRoot.addEventListener('pointerup', clearPress);
+  appRoot.addEventListener('pointercancel', clearPress);
+  appRoot.addEventListener('contextmenu', e => {
+    const row = e.target.closest('tr.expense-row[data-id], .mcase-row[data-id]');
+    if (!row) return;
+    const exp = allExpenses.find(item => item.id === row.dataset.id);
+    if (!exp) return;
+    e.preventDefault();
+    if (Date.now() < suppressNativeContextUntil) return;
+    if (pressTimer) {
+      clearPress();
+      suppressRowClickUntil = Date.now() + 900;
+      suppressNativeContextUntil = Date.now() + 1200;
+      openActions(exp, { protectBackdropClick: true });
+      return;
+    }
+    openActions(exp, { desktop: true, x: e.clientX, y: e.clientY });
+  });
   appRoot.addEventListener('click', (e) => {
     const pageButton = e.target.closest('button[data-list-page="expenses"]');
     if (pageButton) { expensesPage = Number(pageButton.dataset.page); paintRows(); document.querySelector('#expenses-pagination [aria-current="page"]')?.focus(); return; }
@@ -263,6 +310,12 @@ export function wireExpenses() {
 
     // Row click → open edit form directly
     const row = e.target.closest('tr[data-id], .mcase-row[data-id]');
+    if (row && Date.now() < suppressRowClickUntil) {
+      e.preventDefault();
+      e.stopPropagation();
+      suppressRowClickUntil = 0;
+      return;
+    }
     if (row) {
       const exp = allExpenses.find(x => x.id === row.dataset.id);
       if (exp) openForm(exp);
@@ -293,27 +346,46 @@ export function wireExpenses() {
 }
 
 // ---------- Actions menu ----------
-function openActions(exp) {
+function openActions(exp, { desktop = false, x = 12, y = 12, protectBackdropClick = false } = {}) {
   document.getElementById('kebab-menu-root')?.remove();
   const menu = document.createElement('div');
-  menu.id = 'kebab-menu-root'; menu.className = 'kebab-menu-root';
+  menu.id = 'kebab-menu-root';
+  menu.className = `kebab-menu-root${desktop ? ' expense-context-menu' : ''}`;
   menu.innerHTML = `
     <div class="kebab-backdrop"></div>
     <div class="kebab-sheet">
+      <button class="kebab-action" data-action="edit">Edit expense</button>
       ${exp.inventoryMovement
-        ? '<button class="kebab-action" data-action="edit">Edit expense</button><div class="kebab-action" aria-disabled="true">Receipt-linked · delete unavailable</div>'
-        : '<button class="kebab-action" data-action="edit">Edit</button><button class="kebab-action danger" data-action="delete">Delete</button>'}
+        ? '<button class="kebab-action danger" data-action="delete">Delete expense and reverse stock</button>'
+        : '<button class="kebab-action danger" data-action="delete">Delete expense</button>'}
     </div>`;
   document.body.appendChild(menu);
   const close = () => menu.remove();
-  menu.querySelector('.kebab-backdrop').addEventListener('click', close);
+  const openedAt = Date.now();
+  menu.querySelector('.kebab-backdrop').addEventListener('click', () => {
+    if (protectBackdropClick && Date.now() - openedAt < 450) return;
+    close();
+  });
+  if (desktop) {
+    const sheet = menu.querySelector('.kebab-sheet');
+    const rect = sheet.getBoundingClientRect();
+    sheet.style.left = `${Math.max(8, Math.min(x, window.innerWidth - rect.width - 8))}px`;
+    sheet.style.top = `${Math.max(8, Math.min(y, window.innerHeight - rect.height - 8))}px`;
+  }
   menu.querySelector('[data-action="edit"]')?.addEventListener('click', () => { close(); openForm(exp); });
   menu.querySelector('[data-action="delete"]')?.addEventListener('click', async () => {
     close();
-    if (!await showConfirm(`Delete "${exp.vendor || exp.category}" · ₹${Number(exp.amount).toFixed(2)}?`, { title: 'Delete expense?', confirmLabel: 'Delete expense', danger: true })) return;
-    const { error } = await supabase.from('expenses').delete().eq('id', exp.id);
-    if (error) { notify(error.message, { type: 'error' }); return; }
-    notify('Expense deleted'); await refreshAll();
+    const receipt = exp.inventoryMovement;
+    const details = receipt
+      ? ` This will reverse ${Number(receipt.quantity_change)} ${receipt.item?.unit || ''} of ${receipt.item?.name || 'inventory stock'} and keep the inventory item and ledger history.`
+      : (STOCK_EXPENSE_CATEGORIES.has(exp.category) ? ' This expense is not linked to a stock receipt, so inventory will not change.' : '');
+    if (!await showConfirm(`Delete "${exp.vendor || exp.category}" · ₹${Number(exp.amount).toFixed(2)}?${details}`, { title: 'Delete expense?', confirmLabel: 'Delete expense', danger: true })) return;
+    const result = receipt
+      ? await supabase.rpc('delete_material_purchase_expense', { p_expense_id: exp.id })
+      : await supabase.from('expenses').delete().eq('id', exp.id);
+    if (result.error) { notify(result.error.message, { type: 'error' }); return; }
+    notify(receipt ? 'Expense deleted; receipt quantity reversed in inventory' : 'Expense deleted');
+    await refreshAll();
   });
 }
 

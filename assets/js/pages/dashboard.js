@@ -3,6 +3,9 @@ import { supabase } from '../supabase.js?v=20261212-ui';
 let chartInstance = null;
 let chartThemeListenerAdded = false;
 let dashboardCases = [];
+let dashboardCalendarMonth = null;
+let dashboardCalendarSelectedDate = null;
+let dashboardInteractionsWired = false;
 
 const STATUS_LABELS = {
   'in-queue': 'In Queue', received: 'Received', 'in-production': 'In Production',
@@ -69,6 +72,80 @@ function escapeHtml(s) {
 function fmtShort(d) {
   if (!d) return '—';
   return new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+}
+
+const pad2 = value => String(value).padStart(2, '0');
+const calendarDateKey = (year, monthIndex, day) => `${year}-${pad2(monthIndex + 1)}-${pad2(day)}`;
+const parseCalendarDate = value => {
+  const [year, month, day] = value.split('-').map(Number);
+  return new Date(year, month - 1, day, 12);
+};
+
+function calendarDeliveriesByDate(cases, month) {
+  const year = month.getFullYear();
+  const monthIndex = month.getMonth();
+  const monthPrefix = `${year}-${pad2(monthIndex + 1)}-`;
+  const deliveries = new Map();
+  for (const item of cases) {
+    if (!item.delivery_date || !item.delivery_date.startsWith(monthPrefix) || ['delivered', 'complete'].includes(item.status)) continue;
+    if (!deliveries.has(item.delivery_date)) deliveries.set(item.delivery_date, []);
+    deliveries.get(item.delivery_date).push(item);
+  }
+  for (const items of deliveries.values()) items.sort((a, b) => (a.doctor_name || '').localeCompare(b.doctor_name || ''));
+  return deliveries;
+}
+
+function renderDeliveryCalendar() {
+  if (!dashboardCalendarMonth) return '';
+  const year = dashboardCalendarMonth.getFullYear();
+  const monthIndex = dashboardCalendarMonth.getMonth();
+  const monthName = dashboardCalendarMonth.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+  const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+  const firstWeekday = new Date(year, monthIndex, 1).getDay();
+  const cells = Math.ceil((firstWeekday + daysInMonth) / 7) * 7;
+  const deliveries = calendarDeliveriesByDate(dashboardCases, dashboardCalendarMonth);
+  const selectedDate = dashboardCalendarSelectedDate || today();
+  const selectedCases = deliveries.get(selectedDate) || [];
+  const todayKey = today();
+  const dayCells = Array.from({ length: cells }, (_, index) => {
+    const day = index - firstWeekday + 1;
+    if (day < 1 || day > daysInMonth) return '<span class="dash-calendar-blank" aria-hidden="true"></span>';
+    const dateKey = calendarDateKey(year, monthIndex, day);
+    const count = deliveries.get(dateKey)?.length || 0;
+    const classes = ['dash-calendar-day', dateKey === selectedDate ? 'is-selected' : '', dateKey === todayKey ? 'is-today' : '', count ? 'has-deliveries' : ''].filter(Boolean).join(' ');
+    const dateText = parseCalendarDate(dateKey).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
+    const accessibleLabel = `${dateText}${count ? `, ${count} delivery case${count === 1 ? '' : 's'}` : ', no deliveries'}`;
+    return `<button class="${classes}" type="button" data-dashboard-calendar-date="${dateKey}" aria-pressed="${dateKey === selectedDate}" aria-label="${escapeHtml(accessibleLabel)}"><span class="dash-calendar-number">${day}</span><span class="dash-calendar-marker" aria-hidden="true">${count ? `<i></i>${count > 1 ? `<b>${count}</b>` : ''}` : ''}</span></button>`;
+  }).join('');
+  const selectedDateText = parseCalendarDate(selectedDate).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
+  return `<div class="dash-calendar-layout">
+    <section class="dash-calendar-card" aria-label="Delivery calendar">
+      <header class="dash-calendar-header"><h3>Delivery calendar</h3><div class="dash-calendar-nav"><button type="button" data-dashboard-calendar-month="-1" aria-label="Previous month">‹</button><h4 aria-live="polite">${escapeHtml(monthName)}</h4><button type="button" data-dashboard-calendar-month="1" aria-label="Next month">›</button></div></header>
+      <div class="dash-calendar-weekdays" aria-hidden="true">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(day => `<span>${day}</span>`).join('')}</div>
+      <div class="dash-calendar-grid" role="group" aria-label="${escapeHtml(monthName)} dates">${dayCells}</div>
+    </section>
+    <section class="dash-calendar-list" aria-live="polite">
+      <header class="dash-calendar-list-header"><h3>${escapeHtml(selectedDateText)}</h3><span>${selectedCases.length} case${selectedCases.length === 1 ? '' : 's'}</span></header>
+      ${selectedCases.length ? `<div class="dash-calendar-cases">${selectedCases.map(item => {
+        const types = [...new Set((item.case_stages || []).map(stage => stage.case_type).filter(Boolean))].join(', ');
+        return `<button class="dash-calendar-case" type="button" data-dashboard-case-id="${escapeHtml(item.id)}" data-dashboard-case-filter="delivery:${selectedDate}"><span><b>${escapeHtml(item.doctor_name || 'Unnamed clinic')}</b><small>${escapeHtml(item.patient_identifier || types || 'Case')}${item.patient_identifier && types ? ` · ${escapeHtml(types)}` : ''}</small></span><span class="dash-calendar-case-status">${escapeHtml(detailStatus(item))}</span></button>`;
+      }).join('')}</div>` : '<p class="dash-calendar-empty">No deliveries scheduled for this date.</p>'}
+    </section>
+  </div>`;
+}
+
+function paintDeliveryCalendar() {
+  const root = document.getElementById('dash-delivery-calendar');
+  if (root) root.innerHTML = renderDeliveryCalendar();
+}
+
+function shiftDashboardCalendar(offset) {
+  if (!dashboardCalendarMonth) return;
+  const currentDay = Number(dashboardCalendarSelectedDate?.slice(-2)) || 1;
+  dashboardCalendarMonth = new Date(dashboardCalendarMonth.getFullYear(), dashboardCalendarMonth.getMonth() + offset, 1);
+  const maxDay = new Date(dashboardCalendarMonth.getFullYear(), dashboardCalendarMonth.getMonth() + 1, 0).getDate();
+  dashboardCalendarSelectedDate = calendarDateKey(dashboardCalendarMonth.getFullYear(), dashboardCalendarMonth.getMonth(), Math.min(currentDay, maxDay));
+  paintDeliveryCalendar();
 }
 
 function dueLabel(c) {
@@ -155,6 +232,7 @@ function dashboardFilterCases(filter) {
     return dashboardCases.filter(c => c.received_date >= from && c.received_date <= to);
   }
   if (filter === 'all') return dashboardCases;
+  if (filter.startsWith('delivery:')) return dashboardCases.filter(c => c.delivery_date === filter.slice(9) && !['delivered', 'complete'].includes(c.status));
   if (filter.startsWith('status:')) return dashboardCases.filter(c => c.status === filter.slice(7));
   if (filter.startsWith('received:')) return dashboardCases.filter(c => c.received_date === filter.slice(9));
   return [];
@@ -254,6 +332,7 @@ function dashboardFilterTitle(filter) {
   if (titles[filter]) return titles[filter];
   if (filter.startsWith('status:')) return `${STATUS_LABELS[filter.slice(7)] ?? 'Unknown'} cases`;
   if (filter.startsWith('received:')) return `Cases received ${fmtShort(filter.slice(9))}`;
+  if (filter.startsWith('delivery:')) return `Deliveries for ${fmtShort(filter.slice(9))}`;
   return 'Cases';
 }
 
@@ -285,6 +364,11 @@ export async function renderDashboard(user) {
 
   const daily = buildDailyCounts(cases);
   const recent = cases.slice(0, 6);
+  const currentDate = today();
+  const [calendarYear, calendarMonth] = currentDate.split('-').map(Number);
+  dashboardCalendarMonth = new Date(calendarYear, calendarMonth - 1, 1);
+  const deliveryDates = [...calendarDeliveriesByDate(cases, dashboardCalendarMonth).keys()].sort();
+  dashboardCalendarSelectedDate = deliveryDates.find(date => date >= currentDate) || deliveryDates[0] || currentDate;
   return `
     <div class="dash-header">
       <div class="dash-welcome"><h2>Dashboard</h2></div>
@@ -331,6 +415,8 @@ export async function renderDashboard(user) {
         </div>
       </div>
     </div>
+
+    <div id="dash-delivery-calendar">${renderDeliveryCalendar()}</div>
 
     <div class="dash-main">
       <div class="dash-chart-card">
@@ -428,44 +514,61 @@ export function wireDashboard() {
     chartThemeListenerAdded = true;
   }
   const app = document.getElementById('app');
-  app?.addEventListener('click', event => {
-    const close = event.target.closest('[data-dashboard-close]');
-    if (close) { closeDashboardPanel(); return; }
-    const back = event.target.closest('[data-dashboard-back]');
-    if (back) { openDashboardPanel(activeDashboardPanel.title, activeDashboardPanel.filter); return; }
-    const status = event.target.closest('[data-dashboard-status]');
-    if (status) {
-      const filter = status.dataset.dashboardStatus;
-      openDashboardPanel(dashboardFilterTitle(filter), filter);
-      return;
-    }
-    const opener = event.target.closest('[data-dashboard-open]');
-    if (opener) {
-      const filter = opener.dataset.dashboardOpen;
-      openDashboardPanel(dashboardFilterTitle(filter), filter);
-      return;
-    }
-    const caseButton = event.target.closest('[data-dashboard-case-id]');
-    if (caseButton) {
-      const filter = caseButton.dataset.dashboardCaseFilter || 'all';
-      const title = filter === 'all' ? 'Recent cases' : dashboardFilterTitle(filter);
-      openDashboardPanel(title, filter, caseButton.dataset.dashboardCaseId);
-      return;
-    }
-    const tableRow = event.target.closest('[data-dashboard-case-row]');
-    if (tableRow) openDashboardPanel('Recent cases', 'all', tableRow.dataset.dashboardCaseRow);
-  });
-  app?.addEventListener('keydown', event => {
-    const panel = document.getElementById('dash-detail-root');
-    if (event.key === 'Escape') { closeDashboardPanel(); return; }
-    if (event.key === 'Tab' && panel && !panel.hidden) {
-      const focusable = [...panel.querySelectorAll('button:not([disabled]),a[href],input:not([disabled]),[tabindex]:not([tabindex="-1"])')];
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
-      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
-    }
-  });
+  if (app && !dashboardInteractionsWired) {
+    app.addEventListener('click', event => {
+      const monthButton = event.target.closest('[data-dashboard-calendar-month]');
+      if (monthButton) {
+        const offset = Number(monthButton.dataset.dashboardCalendarMonth);
+        shiftDashboardCalendar(offset);
+        app.querySelector(`[data-dashboard-calendar-month="${offset}"]`)?.focus();
+        return;
+      }
+      const calendarDay = event.target.closest('[data-dashboard-calendar-date]');
+      if (calendarDay) {
+        dashboardCalendarSelectedDate = calendarDay.dataset.dashboardCalendarDate;
+        paintDeliveryCalendar();
+        app.querySelector(`[data-dashboard-calendar-date="${dashboardCalendarSelectedDate}"]`)?.focus();
+        return;
+      }
+      const close = event.target.closest('[data-dashboard-close]');
+      if (close) { closeDashboardPanel(); return; }
+      const back = event.target.closest('[data-dashboard-back]');
+      if (back) { openDashboardPanel(activeDashboardPanel.title, activeDashboardPanel.filter); return; }
+      const status = event.target.closest('[data-dashboard-status]');
+      if (status) {
+        const filter = status.dataset.dashboardStatus;
+        openDashboardPanel(dashboardFilterTitle(filter), filter);
+        return;
+      }
+      const opener = event.target.closest('[data-dashboard-open]');
+      if (opener) {
+        const filter = opener.dataset.dashboardOpen;
+        openDashboardPanel(dashboardFilterTitle(filter), filter);
+        return;
+      }
+      const caseButton = event.target.closest('[data-dashboard-case-id]');
+      if (caseButton) {
+        const filter = caseButton.dataset.dashboardCaseFilter || 'all';
+        const title = filter === 'all' ? 'Recent cases' : dashboardFilterTitle(filter);
+        openDashboardPanel(title, filter, caseButton.dataset.dashboardCaseId);
+        return;
+      }
+      const tableRow = event.target.closest('[data-dashboard-case-row]');
+      if (tableRow) openDashboardPanel('Recent cases', 'all', tableRow.dataset.dashboardCaseRow);
+    });
+    app.addEventListener('keydown', event => {
+      const panel = document.getElementById('dash-detail-root');
+      if (event.key === 'Escape') { closeDashboardPanel(); return; }
+      if (event.key === 'Tab' && panel && !panel.hidden) {
+        const focusable = [...panel.querySelectorAll('button:not([disabled]),a[href],input:not([disabled]),[tabindex]:not([tabindex="-1"])')];
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+      }
+    });
+    dashboardInteractionsWired = true;
+  }
   const canvas = document.getElementById('volume-chart');
   if (!canvas || typeof Chart === 'undefined') return;
 

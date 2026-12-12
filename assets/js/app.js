@@ -7,6 +7,7 @@ import { renderExpenses, wireExpenses } from './pages/expenses.js?v=20261212-ui'
 import { renderPL, wirePL } from './pages/pl.js?v=20261212-ui';
 import { renderInventory, wireInventory } from './pages/inventory.js?v=20261212-ui';
 import { renderControlPanel, wireControlPanel } from './pages/control-panel.js?v=20261212-ui';
+import { renderProduction, wireProduction } from './pages/production.js?v=20261212-phase2';
 
 // ============================================================
 // Skeleton loaders — one per route
@@ -129,6 +130,9 @@ function skeletonFor(key) {
           </div>
         </div>
       `;
+
+    case 'production':
+      return `<div class="sk-page">${header}${kpiRow}<div class="sk-two-col">${repeat(4, '<div class="sk-card sk-stack"><div class="sk sk-line"></div><div class="sk sk-box" style="height:140px"></div></div>')}</div></div>`;
 
     case 'billing':
       return `
@@ -297,6 +301,7 @@ const routes = {
   '':           { title: 'Dashboard',  render: renderDashboard },
   'cases':      { title: 'Cases',      render: renderCases },
   'cases/new':  { title: 'New Case',   render: renderNewCase },
+  'production':  { title: 'Production & Dispatch', render: renderProduction },
   'billing':       { title: 'Invoices',            render: renderBilling,     adminOnly: true },
   'expenses':   { title: 'Expenses',   render: renderExpenses,   adminOnly: true },
   'pl':            { title: 'Financial Reports',    render: renderPL,          adminOnly: true },
@@ -363,6 +368,7 @@ async function navigate() {
     if (key === 'price-list') wirePriceList();
     if (key === 'cases')      wireCases();
     if (key === 'cases/new')  wireNewCase();
+    if (key === 'production') wireProduction();
     if (key === '')           wireDashboard();
      if (key === 'billing')    wireBilling();  
      if (key === 'expenses')   wireExpenses();

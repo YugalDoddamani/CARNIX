@@ -1,10 +1,12 @@
 # CARNIX Phase 1 — Live schema reconciliation (read-only)
 
-**Status:** Authorized read-only project/schema inspection completed; migration-history reconciliation and any implementation remain pending.
+**Status:** Historical pre-implementation snapshot. Five Phase 2 migrations were applied to CARNIX Supabase `main` later on 2026-12-12; see the [Phase 2 implementation record](phase-2-production-qc-logistics-plan.md).
 **Audited:** 2026-12-12
 **Target:** Supabase project named `CARNIX`, active/healthy, region `ap-northeast-1`, PostgreSQL 17.11.0.003.
 
-> This inspection queried project metadata and PostgreSQL catalogs only. It did not read application/customer rows, inspect object contents, write SQL, change settings, or create/apply migrations. No backup or staging environment was verified.
+> The original inspection queried project metadata and PostgreSQL catalogs only. It did not read application/customer rows, inspect object contents, write SQL, change settings, or create/apply migrations. No backup or staging environment was verified at that time.
+
+> **Post-audit update:** The Phase 2 foundation later added `case_events`, `production_tasks`, `qc_reviews`, `dispatches`, and `dispatch_items`, added the `cases.remake_of_case_id` link, and expanded the case status constraint without changing existing case rows. The original observations below describe the schema before those migrations; they are retained as the baseline, not as a statement of today's complete schema.
 
 ## Project and migration record
 
@@ -14,9 +16,9 @@
 - Supabase branch enumeration showed only the default `main` branch for this project; no staging database branch was visible. This does not rule out a separate staging project under another authorized account.
 - Production/Preview deployment mapping, a staging target, backup recency, and restore readiness remain unverified.
 
-## Live public schema observed
+## Pre-Phase-2 public schema snapshot
 
-Nine application tables are present: `users`, `price_list`, `cases`, `case_stages`, `expenses`, `inventory`, `invoices`, `invoice_items`, and `settings`.
+At the time of the original audit, nine application tables were present: `users`, `price_list`, `cases`, `case_stages`, `expenses`, `inventory`, `invoices`, `invoice_items`, and `settings`.
 
 | Area | Live catalog observation | Phase 1 relevance |
 |---|---|---|
@@ -39,9 +41,9 @@ The tracked initial schema differs materially: it defines case billing columns d
 
 The Phase 1 roadmap calls for created/updated actor references and a chronological case event history. Dispatches, dispatch items, handover person/time, method, and outcome are later Phase 2 logistics scope. They are planned requirements, not currently collected audit data.
 
-## Authorization and triggers (catalog inspection only)
+## Pre-Phase-2 authorization and triggers (catalog inspection only)
 
-RLS is enabled on all nine public application tables. Policies were inspected, but no account-based API authorization tests were run.
+At the time of the original audit, RLS was enabled on all nine public application tables. Policies were inspected, but no account-based API authorization tests were run.
 
 - `cases` SELECT and INSERT policies allow authenticated users. UPDATE is allowed to any authenticated user (without an admin role predicate); DELETE is restricted through `is_admin()`.
 - `case_stages` SELECT, INSERT, UPDATE and DELETE policies allow any authenticated user. This includes destructive stage changes, subject to the FK cascade behavior.
@@ -56,10 +58,6 @@ RLS is enabled on all nine public application tables. Policies were inspected, b
 
 The current case editor saves the case header, deletes stage rows, and inserts replacement stages in separate client requests. That is not transactional; a failed request can leave a partial edit. A reviewed database-side transaction/RPC is needed before broad case-stage editing can be considered reliable. The current working-branch UI adjustment preserves saved unit prices by default, but does not make the multi-request save atomic.
 
-1. Obtain/recover the trusted definitions of live changes/migrations 003–009 and reconcile them against these catalog observations. The empty migration listing means the migration ledger itself needs investigation before any migration plan is prepared.
-2. Positively identify the Production and Preview project mapping and a staging environment. Confirm a recent database and Storage backup plus a tested restore path.
-3. Produce a reviewed schema diff and additive, backwards-compatible migration plan. Define legacy status mappings from `in-queue`/`delivered`/`complete`; do not assume existing records are all at the same workflow stage.
-4. Design case reference, doctor directory, event history, assignment and workflow changes around the live case/stage model, retaining legacy names and invoice history.
-5. Test role authorization and migration/data mapping on staging with separate admin and technician accounts before considering production approval.
+At the time of this original audit, the live migration listing was empty and no Phase 1 or Phase 2 migration had been prepared or approved. After the audit, the user explicitly directed work on CARNIX `main`; the seven additive Phase 2 migrations are documented in [`phase-2-production-qc-logistics-plan.md`](phase-2-production-qc-logistics-plan.md). They do not reconstruct live changes 003–009 or alter existing business rows.
 
-**No migration is prepared or approved by this report.** No production change is authorized. Any future production migration still requires explicit approval, a verified backup, successful staging verification, and post-deployment checks.
+Remaining gaps: recover older migration provenance; confirm Production/Preview mapping; verify backup and restore readiness; test RLS using actual separate admin and technician accounts; complete stable case identity/doctor/assignment foundations; and complete browser/account-based testing of the Phase 2 app integration. No earlier status history was inferred. The user accepted direct-main risk for the seven migrations already applied; future changes should still have a reviewed diff, a tested rollback/restore path where possible, and post-deployment checks.

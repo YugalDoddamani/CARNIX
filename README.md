@@ -8,16 +8,16 @@ CARNIX is a small, browser-based operations workspace for **Creation Lab**, a de
 - **Primary data service:** Supabase Auth, PostgreSQL, Storage, and Row Level Security (RLS)
 - **Hosting:** Cloudflare Pages
 
-> **Data and safety:** This repository contains both a historical bootstrap schema and the application source, but it is not currently a complete, reproducible database migration history. Do not run the tracked SQL against the live project as a setup shortcut. Read the Phase 1 reconciliation and migration safeguards below first.
+> **Data and safety:** This repository contains a historical bootstrap schema, application code, and the seven Phase 2 migrations applied to CARNIX Supabase `main` on 2026-12-12. It is still not a complete reconstruction of the database's older migration history. Do not replay the bootstrap SQL against an existing project. Read the reconciliation notes before making further schema changes.
 
 ## Current status
 
-The brand, install experience, and responsive dashboard updates have been merged to `main`. Phase 1 has started with an authorized, read-only audit of the live CARNIX project and schema. The inspection did not read application/customer rows or change the database.
+A read-only audit first established the live CARNIX schema. With the user's explicit direction to proceed on CARNIX `main`, an additive Phase 2 database foundation and transactional workflow RPCs were then applied directly to that branch. Existing rows were not mapped, rewritten, or deleted. The connected Supabase account showed no separate CARNIX staging branch, and no backup/restore test or separate admin/technician account test was performed.
 
 - **Phase 0 audit:** [`docs/phase-0-read-only-audit.md`](docs/phase-0-read-only-audit.md)
 - **Phase 1 live schema reconciliation:** [`docs/phase-1-live-schema-reconciliation.md`](docs/phase-1-live-schema-reconciliation.md)
-- **Current Phase 1 gate:** recover/reconcile the live migration history, identify the Production/Preview and staging targets, and verify a restorable backup before proposing a migration.
-- **No migration is approved or prepared for production.** Any production change requires a reviewed migration, explicit approval, verified backup, successful staging test, and post-deployment checks.
+- **Phase 2 design and live migration record:** [`docs/phase-2-production-qc-logistics-plan.md`](docs/phase-2-production-qc-logistics-plan.md)
+- **Important:** the new migration entries establish a history for these seven Phase 2 changes only. The older live schema/migration provenance is still incomplete; no one should treat `001_schema.sql` and `002_seed_price_list.sql` as a complete production setup.
 
 ## Product areas
 
@@ -28,6 +28,7 @@ The authenticated workspace is routed with URL hashes from `app.html`:
 | `#/` | Dashboard | Operational totals, recent case volume, due-soon and overdue work | Admin and technician |
 | `#/cases` | Cases | Search/filter the case list and inspect case details | Admin and technician |
 | `#/cases/new` | New case | Register a case and add one or more priced stages | Admin and technician |
+| `#/production` | Production & dispatch | Manage production tasks, submit QC, and create/track manual dispatch runs | Admin and technician |
 | `#/billing` | Invoices | Build doctor/date-range invoices, export PDFs, and record payment | Admin only in the route guard |
 | `#/expenses` | Expenses | Record and review operating costs | Admin only in the route guard |
 | `#/pl` | Financial reports | View yearly/monthly income and expense summaries | Admin only in the route guard |
@@ -41,18 +42,18 @@ The authenticated application is separate from the public login page at `/` and 
 
 A case may have multiple `case_stages`. Each stage stores its case type, label, quantity, unit price, and amount. The price is copied when the stage is entered, so later price-list changes should not silently reprice completed work. Invoices store their own invoice items and financial snapshots. Preserve these historical values when changing the case model.
 
-The current live schema still uses free-text doctor names on cases and invoices. It does not yet have a doctor/clinic directory, a stable human-readable case reference, a technician assignment, a priority field, or a case-event history table. These are Phase 1 design/migration work—not existing capabilities.
+The live schema still uses free-text doctor names on cases and invoices. It does not yet have a doctor/clinic directory, a stable human-readable case reference, a technician assignment field on cases, or a priority field. A case-event table now exists, but it records only actions after the Phase 2 migration; no earlier case history was invented or backfilled.
 
-Current case workflow values are constrained in the live database to `in-queue`, `delivered`, and `complete`. The live database does not accept `received` under the current status constraint. A proposed workflow must map existing records explicitly and retain their prior meaning. Do not assume the UI alone can enforce a safe transition.
+The status constraint now accepts `in-queue`, `received`, `in-production`, `quality-check`, `ready-for-dispatch`, `dispatched`, `delivered`, `delivery-failed`, `returned`, and `complete`. Existing case statuses were left unchanged. New workflow transitions are checked in the database and surfaced on the Production & dispatch screen; direct queued-to-delivered shortcuts are rejected.
 
 ### Case audit data: what is recorded today
 
 - **When a case is created:** `cases.created_at` is a `timestamptz` with a database `now()` default. The current create form omits the timestamp, so PostgreSQL normally records the date and time automatically.
 - **Who created a case:** `cases.created_by` exists as a nullable user reference, but the create form does not populate it and no insert trigger fills it. The creator is **not reliably recorded today**.
-- **Later edits:** `updated_at` is refreshed by a trigger, but there is no `updated_by` field or event log to show who changed what and when.
-- **Dispatch/delivery:** there are no dispatch tables or dispatch events. The `delivered_at` field is a date only; “Mark delivered” records the date, not the person who dispatched it, dispatch time, courier/handover, proof of delivery, or a full dispatch record.
+- **Later edits:** `updated_at` is refreshed by a trigger, but there is no `updated_by` column. Case status and remake-link changes are now appended to `case_events`; edits made before migration have no reconstructed history.
+- **Dispatch/delivery:** dedicated `dispatches` and `dispatch_items` tables now store manual multi-case runs, handover details, outcomes, and optional proof-object paths. Existing `cases.delivered_at` is still a date only; older delivery records were not converted into dispatch records.
 
-The Phase 1 plan includes reliable created/updated actor fields and chronological case events (actor, timestamp, and optional note). Dispatch records, dispatch items, handover person/time, delivery method, and dispatch outcome belong to the later Phase 2 logistics work. These are planned requirements, not data the app currently collects. See the [live schema reconciliation](docs/phase-1-live-schema-reconciliation.md).
+The new event log captures case creation/status/remake-link events and production-task, QC, and dispatch actions from deployment onward. It does not recreate past actors or timelines. See the [live schema reconciliation](docs/phase-1-live-schema-reconciliation.md) and [Phase 2 migration notes](docs/phase-2-production-qc-logistics-plan.md).
 
 ### Billing behavior and historical records
 
@@ -67,7 +68,7 @@ CARNIX uses two application roles:
 - **`admin`** — intended to manage finance, settings, users, and the price list, as well as normal lab work.
 - **`tech`** — intended to work with cases and inventory without admin-only finance/settings actions.
 
-The router hides admin-only screens for technician accounts, but **UI hiding is not an authorization boundary**. Supabase RLS and server-side checks must enforce access. The latest catalog-only audit confirmed RLS is enabled on all nine public application tables, and also found a policy gap: any authenticated user can update cases, and any authenticated user can insert, update, or delete case stages. This means the live RLS policy set does not yet fully implement the intended technician/admin separation. No account-based API tests were performed as part of that read-only audit.
+The router hides admin-only screens for technician accounts, but **UI hiding is not an authorization boundary**. Supabase RLS and server-side checks must enforce access. RLS is enabled on the five new Phase 2 tables. Their grants are narrowed: case events are read-only; QC reviews are read-only directly and submitted through an RPC; dispatch creation and lifecycle changes use RPCs while dispatch records/items are read-only directly; production tasks allow read/insert/update with admin-only deletion. The existing case/case-stage policy gap remains: authenticated users can update cases and edit/delete case stages. Rollback-only smoke tests exercised the new authenticated task/QC/multi-case dispatch path under one synthetic JWT claim, but separate real admin and technician accounts have not been tested.
 
 Other observed controls include admin-gated writes for finance, settings, price-list, inventory, and branding objects; authenticated case reads/inserts; and a public read policy for the public `branding` bucket. New user profiles are created by an auth trigger with the `tech` role; user-submitted metadata is not used to assign an admin role.
 
@@ -121,17 +122,31 @@ assets/
   icons/                         PWA icons and dark invoice mark
   BILL LOGO.webp                 Legacy logo asset; current invoice PDF uses icons/
   PAYQR.webp                     Local QR asset; configured/storage fallback must be verified
-  css/                           Tokens, app/auth layouts, refinements, skeletons, PWA styles
+  css/                           Tokens, app/auth layouts, refinements, skeletons, PWA, and Phase 2 styles
   js/
     app.js                       Auth guard, hash router, role-based route gating
     supabase.js                  Client setup from injected runtime config
     pwa.js                       Install UI and service-worker registration
     pdf-helpers.js               PDF asset/settings helpers
-    pages/                       Dashboard, cases, billing, expenses, P&L,
-                                 inventory, price list, control panel
+    pages/                       Dashboard, cases, production, billing, expenses,
+                                 P&L, inventory, price list, control panel
 sql/
   001_schema.sql                 Historical initial schema and initial RLS/triggers
   002_seed_price_list.sql        Initial price-list seed data
+  20261212181348_phase2_operational_foundation.sql
+                                  Applied Phase 2 workflow/QC/dispatch foundation
+  20261212181508_phase2_privilege_tightening.sql
+                                  Applied least-privilege grants for Phase 2 tables
+  20261212181815_phase2_workflow_rpcs.sql
+                                  Atomic QC submission and multi-case dispatch creation
+  20261212182115_phase2_state_guardrails.sql
+                                  Task and delivery-item transition guardrails
+  20261212182413_phase2_dispatch_workflow.sql
+                                  Atomic dispatch and case outcome synchronization
+  20261212183021_phase2_dispatch_legacy_guard.sql
+                                  Require itemized dispatch evidence for new delivery transitions
+  20261212183055_phase2_returned_case_transition.sql
+                                  Allow returned dispatches to set case outcomes atomically
 lab-tour/                         Standalone interactive lab-tour experience and tooling
 study-desk-ui-refresh/            Separate study/learning microsite and design work
 snapshots/                        Local fictional-fixture UI screenshots
@@ -158,9 +173,9 @@ The site is served from the repository root. There is no build command or genera
 
 ### Database setup warning
 
-`sql/001_schema.sql` and `sql/002_seed_price_list.sql` are **not** a complete representation of the current live database. The live project has additional objects and changes that are not tracked in this repository. In particular, its `cases`/`case_stages` design and status constraint differ from the initial SQL, and the connector returned no live migration-history entries. Do not apply either file to an existing project or replay guessed migrations.
+`sql/001_schema.sql` and `sql/002_seed_price_list.sql` remain **historical bootstrap files**, not a complete representation of the current live database. Five Phase 2 migrations are now recorded in Supabase and mirrored in `sql/`, but the older live changes are still not reconstructed. Do not apply the bootstrap files to CARNIX `main` or replay guessed older migrations.
 
-For a new isolated development database, first review the SQL and current docs, use only test data, and confirm that the intended initial schema matches the code. For any existing environment, recover and reconcile the trusted migration history and schema first. The database setup process is currently a known documentation/reproducibility gap.
+For a new isolated development database, first review all SQL and confirm the intended schema matches the code. For further changes to an existing environment, preserve the new migration entries and continue reconciling the older schema history. Database reproducibility remains incomplete.
 
 ## Phase 1 — Case management foundation
 
@@ -170,21 +185,20 @@ For a new isolated development database, first review the SQL and current docs, 
 
 The first Phase 1 step is the authorized live-project/catalog inspection documented in [`docs/phase-1-live-schema-reconciliation.md`](docs/phase-1-live-schema-reconciliation.md). It confirmed the live project identity, application tables, key columns/constraints, selected RLS policies, triggers, auth signup role behavior, and the public branding bucket. It did not read business rows or alter the project.
 
-### Still to do before a migration proposal
+### Remaining Phase 1 work
 
-1. Recover and reconcile trusted definitions of the live changes commonly referred to in project notes as migrations 003–009. The live migration listing was empty and the expected migration ledger relation was absent.
-2. Confirm which Supabase project is Production and which is Preview, identify a staging environment, and verify current database/Storage backups plus a tested restore path.
-3. Design additive, backward-compatible changes for a stable case reference, doctor/clinic relation, priority/assignment fields, validated workflow state, and chronological case event history.
-4. Define explicit allowed transitions, hold/reopen/cancel reasons, and mapping of existing status values. Keep payment state separate from production status; derive overdue from promised delivery date.
-5. Keep case-stage and invoice snapshots intact. Plan legacy backfills without dropping, rewriting, or orphaning cases, invoices, or payment history.
-6. Address the identified case/case-stage RLS permissions and validate them with admin and technician test accounts on staging.
-7. Only after review, test the migration and data mapping on staging. Production work requires explicit approval and the required safeguards.
+1. Recover and reconcile trusted definitions of the older live changes commonly referred to in project notes as migrations 003–009. The initial live migration listing was empty; the seven new Phase 2 migrations now create a starting point for future recorded changes but do not reconstruct the past.
+2. Confirm Production/Preview mapping and establish a tested backup/restore path. No separate staging branch was visible when inspected; the Phase 2 foundation was applied directly to `main` at the user's direction.
+3. Add the stable human-readable case reference, doctor/clinic relation, priority, and case assignment model.
+4. Complete and review allowed workflow transitions, including any hold/reopen/cancel rules. Existing statuses were retained and not retrospectively mapped.
+5. Keep case-stage and invoice snapshots intact. Define any legacy backfill only from verified records.
+6. Test the new and existing RLS policies with actual admin and technician accounts. Existing case/case-stage write policies are still broader than the intended role model.
 
-The dedicated Case Workspace, doctor directory, stable case reference, and structured workflow are not yet implemented. Dispatch/QC, public customer links, and payment-gateway work are later roadmap scope and should not be added ahead of reliable case/history data.
+The dedicated Case Workspace, doctor directory, stable case reference, and complete role model remain unimplemented. The new Phase 2 schema is connected to an initial `#/production` screen; real-account/browser testing and remaining workflow refinements are still needed.
 
 ## Phase 2 — Production, quality control, and logistics
 
-Phase 2 has started with a design/read-only foundation in [`docs/phase-2-production-qc-logistics-plan.md`](docs/phase-2-production-qc-logistics-plan.md). The live schema has no production-task, QC, remake, dispatch, dispatch-item, or case-event tables, and the current case-status constraint cannot represent QC clearance or dispatch. Phase 2 implementation must wait for the Phase 1 workflow/history foundation, trusted migration reconciliation, staging, and backup/restore verification. Initial scope is manual dispatch tracking; do not claim courier tracking without a verified provider integration.
+Phase 2's additive database foundation is applied to CARNIX Supabase `main` and documented in [`docs/phase-2-production-qc-logistics-plan.md`](docs/phase-2-production-qc-logistics-plan.md). It adds production tasks, immutable QC review snapshots, remake links, multi-case dispatch records, case event history, RLS, transactional RPCs, and database workflow guards. The new `#/production` screen is wired to the core task/QC/dispatch operations; account-based/browser verification remains outstanding. Existing rows were not rewritten. Scope remains manual dispatch only; do not claim courier tracking without a verified provider integration.
 
 ## Development and verification
 
@@ -203,10 +217,10 @@ Dashboard mobile layout and app installation flows have previously been checked 
 
 ## Known gaps and follow-up
 
-- **Migration reproducibility:** the tracked SQL is incomplete and does not match the verified live schema; migration history must be recovered before schema work.
-- **Backup/staging proof:** no recent backup, restore test, staging project, or production/Preview mapping was verified in the read-only audit.
-- **Case authorization:** authenticated users can currently update cases and all authenticated users can edit/delete case stages under observed RLS policies. Stage-test and correct before relying on role separation.
-- **Case foundation:** no stable case code, doctor directory, assignment field, workflow event table, or Phase 1 Case Workspace yet.
+- **Migration reproducibility:** seven Phase 2 changes are now recorded, but older live SQL/migration history remains incomplete. Recover it before further schema changes.
+- **Backup/staging proof:** no recent backup, restore test, staging project, or production/Preview mapping was verified in the read-only audit; Phase 2 was applied directly to CARNIX `main` at the user's direction.
+- **Case authorization:** authenticated users can currently update cases and all authenticated users can edit/delete case stages under observed RLS policies. Test with real admin/technician accounts and correct before relying on role separation.
+- **Case foundation:** no stable case code, doctor directory, assignment field, or Phase 1 Case Workspace yet. A new event log now captures only post-migration workflow/operational events.
 - **Case-stage edit atomicity:** the current editor writes the case header, deletes stage rows, and inserts replacements in separate requests. A failure can leave a partial edit; a reviewed database-side transaction/RPC is needed before broad stage-edit workflows are considered reliable. The current UI now preserves stored unit prices by default, but that does not make the save atomic.
 - **UPI QR fallback:** PDF helper configuration points to `/assets/upi-qr.webp`, while the repository contains `assets/PAYQR.webp`. Verify the configured Storage URL/public QR and correct fallback behavior before relying on the local asset.
 - **CSS cleanup:** `assets/css/app.css` and related refinements contain iterative layout rules that could benefit from a careful, regression-tested dedupe pass.

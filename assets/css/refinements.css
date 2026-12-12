@@ -229,3 +229,14 @@ body:not(.is-admin) .nav-group-label.admin-only { display:none!important; }
 @media(prefers-reduced-motion:reduce) {
   *,*::before,*::after { scroll-behavior:auto!important; animation-duration:.01ms!important; animation-iteration-count:1!important; transition-duration:.01ms!important; }
 }
+
+/* Header install control; the installation guide itself is in pwa.css. */
+.install-app-button { display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:34px; padding:6px 10px; border:1px solid var(--border); border-radius:5px; background:var(--surface); color:var(--text); font-size:11px; font-weight:600; cursor:pointer; white-space:nowrap; }
+.install-app-button:hover { border-color:var(--primary); color:var(--primary); background:var(--primary-soft); }
+.install-app-button[hidden] { display:none!important; }
+@media(max-width:600px) {
+  .topbar-tools .workspace-chip { display:none; }
+  .topbar-tools { gap:7px; }
+  .install-app-button { width:35px; min-width:35px; height:35px; padding:0; }
+  .install-app-button span { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; }
+}

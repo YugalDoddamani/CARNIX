@@ -7,6 +7,20 @@ public internet.
 
 **Live:** https://carnix.pages.dev
 
+## Install on a phone
+
+CARNIX can be added to a phone's home screen as an app-style shortcut. In the
+signed-in workspace or on the login page, tap **Install**. Android/Chrome can
+show its native install prompt; on iPhone and iPad, open CARNIX in Safari, tap
+**Share → Add to Home Screen → Add**. The shortcut opens `/app.html` and keeps
+the existing Supabase sign-in and session behavior. An internet connection is
+required; the service worker enables installability but intentionally does not
+cache authenticated pages or business data for offline use.
+
+Desktop and mobile UI snapshots are in [`snapshots/`](snapshots/). The images
+show the fictional, local-only Dashboard and Cases prototype, not live customer
+or Supabase records.
+
 ## Stack
 
 - Plain HTML/CSS/JS, ES modules. No framework, no bundler, no build step.

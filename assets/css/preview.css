@@ -138,3 +138,8 @@
 }
 @media(max-width:375px) { .workspace-chip.demo-chip { display:none; } .dash-hero-tools .btn-primary { padding-inline:7px; font-size:10px; } }
 @media(prefers-reduced-motion:reduce) { body.preview-menu-open .sidebar { transition:none; } }
+
+@media(max-width:600px) {
+  /* app.css hides the first h3 in each content section on phones. Keep the task headings visible in this demo. */
+  .content .preview-card-head h3 { display:block; }
+}

@@ -1,6 +1,6 @@
 # CARNIX Phase 0 — Read-only baseline audit
 
-**Status:** Initial static/repository audit complete; live Supabase verification is blocked on project access.
+**Status:** Phase 0 static/repository audit complete. Authorized Phase 1 read-only live verification was completed on 2026-12-12; see [`phase-1-live-schema-reconciliation.md`](phase-1-live-schema-reconciliation.md).
 **Audited:** 2026-12-12
 **Repository baseline:** `main` at `604471317f5d4f182ae947c9bae0fd34adce432d` (current working branch is clean at that baseline before this report).
 
@@ -28,9 +28,9 @@ The repository tracks only `sql/001_schema.sql` and `sql/002_seed_price_list.sql
 
 ## Supabase access and verification status
 
-The Supabase connector listed two projects, neither matching the CARNIX project configured in this repository. Consequently, no live migration history, database schema, functions, triggers, RLS policies, Storage buckets, backups, or staging project could be verified. No query was sent to either unrelated project.
+At the time of the initial Phase 0 audit, the connected Supabase account exposed two unrelated projects. No query was sent to those projects. On 2026-12-12, the connection exposed the matching CARNIX project and authorized read-only catalog inspection was completed. Current findings and remaining safeguards are documented in [`phase-1-live-schema-reconciliation.md`](phase-1-live-schema-reconciliation.md).
 
-**Blocker:** Reconnect Supabase in Arena using an account with access to the CARNIX project (and a staging project, if available), or arrange equivalent read-only schema exports. Do not run migrations or use production data until the target project is positively identified and an approved backup/staging path is confirmed.
+The production/Preview mapping, staging environment, backup recency and restore readiness remain unverified. No production data rows were read, no SQL was written, and no settings or schema were changed. Do not run migrations until the live migration history is reconciled and the approved backup/staging path is confirmed.
 
 ## Findings to resolve, in order
 

@@ -85,7 +85,6 @@ function statCard(label, value, sub, filter, tone = '') {
       data-dashboard-open="${filter}" aria-haspopup="dialog" aria-label="Open ${escapeHtml(label)} details">
       <span class="kpi-head">
         <span class="kpi-label">${escapeHtml(label)}</span>
-        <span class="kpi-icon" aria-hidden="true">↗</span>
       </span>
       <span class="kpi-value">${value}</span>
       ${sub ? `<span class="kpi-sub">${escapeHtml(sub)}</span>` : ''}
@@ -95,7 +94,7 @@ function statCard(label, value, sub, filter, tone = '') {
 
 function snapshotCard(label, value, filter, tone = '') {
   return `<button class="dash-snapshot-item dash-interactive ${tone ? `dash-snapshot-${tone}` : ''}" type="button" data-dashboard-open="${filter}" aria-haspopup="dialog">
-    <span class="dash-snap-label">${escapeHtml(label)}</span><b>${value}</b><span class="dash-snapshot-chevron" aria-hidden="true">↗</span>
+    <span class="dash-snap-label">${escapeHtml(label)}</span><b>${value}</b>
   </button>`;
 }
 
@@ -201,9 +200,9 @@ function renderMobileRecentCase(c) {
 function renderDashboardCaseDetail(c) {
   const stages = c.case_stages ?? [];
   return `<div class="dash-detail-case">
-    <button type="button" class="dash-detail-back" data-dashboard-back>← Back to list</button>
+    <button type="button" class="dash-detail-back" data-dashboard-back>Back to list</button>
     <div class="dash-detail-case-heading"><span class="dash-detail-status">${escapeHtml(detailStatus(c))}</span><h3>${escapeHtml(c.doctor_name || 'Unnamed clinic')}</h3><p>${escapeHtml(c.patient_identifier || 'Case')}</p></div>
-    <dl class="dash-detail-facts"><div><dt>Received</dt><dd>${fmtShort(c.received_date)}</dd></div><div><dt>Expected delivery</dt><dd>${fmtShort(c.delivery_date)}</dd></div><div><dt>Payment status</dt><dd>${c.payment_status ? 'Paid' : 'Unpaid'} · view only</dd></div></dl>
+    <dl class="dash-detail-facts"><div><dt>Received</dt><dd>${fmtShort(c.received_date)}</dd></div><div><dt>Expected delivery</dt><dd>${fmtShort(c.delivery_date)}</dd></div><div><dt>Payment status</dt><dd>${c.payment_status ? 'Paid' : 'Unpaid'}</dd></div></dl>
     <section class="dash-detail-stages"><h4>Billable stages</h4>${stages.length ? stages.map(stage => `<div class="dash-detail-stage"><span>${escapeHtml(stage.case_type)}${stage.label ? ` · ${escapeHtml(stage.label)}` : ''}<small>${Number(stage.quantity)} × ₹${Number(stage.unit_price).toFixed(0)}</small></span><b>₹${Number(stage.amount).toFixed(0)}</b></div>`).join('') : '<p>No billable stages.</p>'}<div class="dash-detail-stage-total"><span>Case total</span><b>₹${caseTotal(c).toFixed(0)}</b></div></section>
     ${c.notes ? `<section class="dash-detail-notes"><h4>Case notes</h4><p>${escapeHtml(c.notes)}</p></section>` : ''}
     <a class="btn-primary dash-detail-open-case" href="#/cases">Open cases</a>
@@ -232,7 +231,7 @@ function openDashboardPanel(title, filter, selectedCaseId = null) {
     ? renderDashboardCaseDetail(selectedCase)
     : cases.length
       ? `<div class="dash-detail-list">${cases.map(c => dashboardCaseRow(c, filter)).join('')}</div>`
-      : '<div class="dash-detail-empty"><span aria-hidden="true">✓</span><b>Nothing to show</b><p>There are no cases in this group right now.</p></div>';
+      : '<div class="dash-detail-empty"><b>Nothing to show</b><p>There are no cases in this group right now.</p></div>';
   root.hidden = false;
   document.body.classList.add('dash-panel-open');
   root.querySelector('[data-dashboard-close]')?.focus();
@@ -286,22 +285,16 @@ export async function renderDashboard(user) {
 
   const daily = buildDailyCounts(cases);
   const recent = cases.slice(0, 6);
-  const firstName = (user?.name ?? 'there').split(' ')[0];
-
   return `
     <div class="dash-header">
-      <div class="dash-welcome">
-        <span class="workspace-eyebrow"><span class="live-dot"></span> OPERATIONS · ${new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</span>
-        <h2>Good ${new Date().getHours() < 12 ? 'morning' : new Date().getHours() < 17 ? 'afternoon' : 'evening'}, ${escapeHtml(firstName)}.</h2>
-        <p>Your bench at a glance. Here’s what needs attention today.</p>
-      </div>
-      <div class="dash-hero-tools"><img src="/assets/dental-crown-chrome.png" alt="Polished chrome dental crown" width="78" height="78" /><a class="btn-primary" href="#/cases/new"><span aria-hidden="true">＋</span> New case</a></div>
+      <div class="dash-welcome"><h2>Dashboard</h2></div>
+      <div class="dash-hero-tools"><a class="btn-primary" href="#/cases/new">New case</a></div>
     </div>
 
     <div class="kpi-row">
       ${statCard('Active cases', active.length, `${dueSoon.length} due this week`, 'active')}
       ${statCard('Overdue', overdue.length, overdue.length ? 'Needs attention' : 'All on track', 'overdue', overdue.length ? 'danger' : '')}
-      ${statCard('Unpaid', '₹' + unpaidTotal.toFixed(0), `${unpaidCases.length} cases · view only`, 'unpaid', 'warning')}
+      ${statCard('Unpaid', '₹' + unpaidTotal.toFixed(0), `${unpaidCases.length} cases`, 'unpaid', 'warning')}
       ${statCard('Delivered', deliveredThisMonth, 'This month', 'delivered-month', 'success')}
     </div>
 
@@ -309,7 +302,7 @@ export async function renderDashboard(user) {
       <div class="dash-section">
         <div class="dash-card-head">
           <button class="dash-section-trigger" type="button" data-dashboard-open="due-soon" aria-haspopup="dialog">
-            <span><strong>Coming up · next 7 days</strong><span class="dash-card-sub">${dueSoon.length} case${dueSoon.length === 1 ? '' : 's'}</span></span><span aria-hidden="true">↗</span>
+            <span><strong>Coming up · next 7 days</strong><span class="dash-card-sub">${dueSoon.length} case${dueSoon.length === 1 ? '' : 's'}</span></span>
           </button>
         </div>
         <div class="dash-list">
@@ -325,7 +318,7 @@ export async function renderDashboard(user) {
       <div class="dash-section">
         <div class="dash-card-head">
           <button class="dash-section-trigger" type="button" data-dashboard-open="overdue" aria-haspopup="dialog">
-            <span><strong>Past due</strong><span class="dash-card-sub">${overdue.length} case${overdue.length === 1 ? '' : 's'}</span></span><span aria-hidden="true">↗</span>
+            <span><strong>Past due</strong><span class="dash-card-sub">${overdue.length} case${overdue.length === 1 ? '' : 's'}</span></span>
           </button>
         </div>
         <div class="dash-list">
@@ -334,7 +327,7 @@ export async function renderDashboard(user) {
               <span class="dash-row-left"><b>${escapeHtml(c.doctor_name)}</b><span>${escapeHtml(c.case_stages?.[0]?.case_type ?? '—')}</span></span>
               <span class="dash-row-right"><span class="dash-date overdue">${fmtShort(c.delivery_date)}</span><span class="dash-pill danger">${dueLabel(c)}</span></span>
             </button>
-          `).join('') : '<div class="dash-empty">No overdue cases 🎉</div>'}
+          `).join('') : '<div class="dash-empty">No overdue cases</div>'}
         </div>
       </div>
     </div>
@@ -343,7 +336,7 @@ export async function renderDashboard(user) {
       <div class="dash-chart-card">
         <div class="dash-card-head">
           <button class="dash-section-trigger" type="button" data-dashboard-open="recent-14" aria-haspopup="dialog">
-            <span><strong>Case volume</strong><span class="dash-card-sub">Last 14 days · select a bar for that day</span></span><span aria-hidden="true">↗</span>
+            <span><strong>Case volume</strong><span class="dash-card-sub">Last 14 days</span></span>
           </button>
         </div>
         <div class="chart-wrap">
@@ -363,9 +356,8 @@ export async function renderDashboard(user) {
       <div class="dash-card-head">
         <div>
           <h4>Recent cases</h4>
-          <span class="dash-card-sub">Latest entries</span>
         </div>
-        <button type="button" class="dash-link dash-link-button" data-dashboard-open="all" aria-haspopup="dialog">View all →</button>
+        <button type="button" class="dash-link dash-link-button" data-dashboard-open="all" aria-haspopup="dialog">View all</button>
       </div>
       ${recent.length ? `
         <div class="table-wrap dash-recent-desktop desktop-only">
@@ -406,7 +398,7 @@ export async function renderDashboard(user) {
     <div class="dash-panel-root" id="dash-detail-root" hidden>
       <button class="dash-panel-backdrop" type="button" data-dashboard-close aria-label="Close dashboard details"></button>
       <section class="dash-panel" role="dialog" aria-modal="true" aria-labelledby="dash-detail-title" aria-describedby="dash-detail-subtitle" tabindex="-1">
-        <header class="dash-panel-header"><div><span class="workspace-eyebrow">DASHBOARD DETAILS</span><h2 id="dash-detail-title">Cases</h2><p id="dash-detail-subtitle"></p></div><button type="button" class="dash-panel-close" data-dashboard-close aria-label="Close">×</button></header>
+        <header class="dash-panel-header"><div><h2 id="dash-detail-title">Cases</h2><p id="dash-detail-subtitle"></p></div><button type="button" class="dash-panel-close" data-dashboard-close aria-label="Close">×</button></header>
         <div class="dash-panel-content" id="dash-detail-content"></div>
       </section>
     </div>

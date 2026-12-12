@@ -31,7 +31,6 @@
 }
 .kpi.dash-interactive:hover,
 .dash-snapshot-item:hover { border-color: color-mix(in srgb, var(--primary) 34%, var(--border)); }
-.kpi .kpi-icon { color: var(--primary); opacity: .75; }
 .dash-section-trigger {
   display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
   width: 100%; padding: 0; border: 0; background: transparent; color: var(--text);
@@ -48,7 +47,6 @@
 .dash-snapshot-item { width: 100%; text-align: left; color: var(--text); cursor: pointer; }
 .dash-snapshot-warning b { color: var(--warning); }
 .dash-snapshot-success b { color: var(--success); }
-.dash-snapshot-chevron { color: var(--primary); font-size: 14px; opacity: .7; }
 .dash-status-trigger { cursor: pointer; border: 0; padding: 4px 10px; font-size: .72rem; font-weight: 600; letter-spacing: .02em; }
 .dash-table tbody tr[data-dashboard-case-row] { cursor: pointer; }
 .dash-table tbody tr[data-dashboard-case-row]:hover { background: var(--surface-hover); }
@@ -98,7 +96,6 @@
 .dash-detail-status { color: var(--primary); font-size: 11px; font-weight: 650; }
 .dash-detail-total { font-size: 12px; font-weight: 650; white-space: nowrap; }
 .dash-detail-empty { display: grid; justify-items: center; padding: 70px 16px; color: var(--text-muted); text-align: center; }
-.dash-detail-empty > span { display: grid; place-items: center; width: 42px; height: 42px; margin-bottom: 12px; border-radius: 50%; color: var(--success); background: var(--success-soft); font-size: 19px; }
 .dash-detail-empty b { color: var(--text); font-size: 14px; }
 .dash-detail-empty p { max-width: 260px; margin-top: 5px; font-size: 12px; }
 .dash-detail-case { padding-top: 9px; }
@@ -130,6 +127,77 @@ body.dash-panel-open { overflow: hidden; }
 }
 @media (prefers-reduced-motion: reduce) {
   .dash-panel,.dash-panel-backdrop { animation: none !important; }
+}
+
+/* Keep dashboard content within narrow viewports, including detail drawers. */
+.dash-header h2,.dash-panel-header h2 { margin-top: 0; }
+.kpi-head { margin-bottom: 8px; }
+.kpi-value { overflow-wrap: anywhere; }
+.dash-header,
+.dash-welcome,
+.dash-hero-tools,
+.kpi-row,
+.dash-main,
+.dash-two-col,
+.dash-section,
+.dash-card-head,
+.dash-list,
+.dash-row,
+.dash-row-left,
+.dash-row-right,
+.dash-snapshot,
+.dash-snapshot-item,
+.dash-recent-mobile,
+.dash-mobile-recent-row,
+.dash-panel,
+.dash-panel-header,
+.dash-panel-content,
+.dash-detail-list,
+.dash-detail-row,
+.dash-detail-main,
+.dash-detail-side,
+.dash-detail-case {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+}
+.dash-header h2,
+.dash-row-left b,
+.dash-row-left span,
+.dash-detail-case-heading h3,
+.dash-detail-facts dd,
+.dash-detail-stage > span,
+.dash-detail-notes p {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .dash-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+  }
+  .dash-welcome { min-width: 0; }
+  .dash-header h2 { margin-top: 0; font-size: 24px; }
+  .dash-hero-tools { flex: none; align-items: flex-start; }
+  .dash-hero-tools .btn-primary { width: auto; max-width: 100%; margin: 0; }
+  .dash-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+  .dash-row-left { width: 100%; }
+  .dash-row-right { min-width: 0; max-width: 100%; flex-shrink: 1; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+  .dash-date { white-space: nowrap; }
+  .dash-card-head { align-items: center; gap: 10px; }
+  .dash-card-head > div { min-width: 0; }
+  .dash-detail-row { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+  .dash-detail-side { max-width: 42vw; }
+  .dash-detail-status { overflow-wrap: anywhere; }
+  .dash-panel-header { gap: 10px; }
+  .dash-panel-content { overflow-x: hidden; }
+}
+@media (max-width: 360px) {
+  .dash-header { grid-template-columns: minmax(0, 1fr); }
+  .dash-hero-tools { justify-content: flex-start; }
+  .dash-row-right { gap: 4px; }
+  .dash-pill { padding-inline: 6px; }
 }
 
 /* Recent cases become compact, divider-separated single-line rows on mobile. */

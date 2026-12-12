@@ -146,6 +146,16 @@ function detailStatus(c) {
   return STATUS_LABELS[c.status] ?? 'Unknown';
 }
 
+function recentCasePresentation(c) {
+  const overdue = !['delivered', 'complete'].includes(c.status) && c.delivery_date && daysFrom(c.delivery_date) < 0;
+  const status = overdue ? 'Overdue' : (STATUS_LABELS[c.status] ?? 'Unknown');
+  const filter = overdue ? 'overdue' : `status:${c.status}`;
+  const cls = overdue || c.status === 'delivery-failed' ? 'danger'
+    : ['delivered', 'complete', 'ready-for-dispatch'].includes(c.status) ? 'success'
+      : c.status === 'quality-check' || c.status === 'returned' ? 'warning' : 'primary';
+  return { overdue, status, filter, cls };
+}
+
 function dashboardCaseRow(c, filter) {
   const caseType = c.case_stages?.[0]?.case_type ?? 'Case';
   const due = c.delivery_date ? `Due ${fmtShort(c.delivery_date)}` : 'No due date';
@@ -154,6 +164,18 @@ function dashboardCaseRow(c, filter) {
     <span class="dash-detail-side"><span class="dash-detail-status">${escapeHtml(detailStatus(c))}</span><small>${due}</small></span>
     <span class="dash-detail-total">₹${caseTotal(c).toFixed(0)}</span>
   </button>`;
+}
+
+function renderMobileRecentCase(c) {
+  const { status, filter, cls } = recentCasePresentation(c);
+  const type = c.case_stages?.[0]?.case_type ?? 'Case';
+  const due = c.delivery_date ? `Due ${fmtShort(c.delivery_date)}` : 'No due date';
+  return `<div class="dash-mobile-recent-row">
+    <button class="dash-mobile-recent-open" type="button" data-dashboard-case-id="${escapeHtml(c.id)}" data-dashboard-case-filter="all" aria-label="Open ${escapeHtml(c.doctor_name)} · ${escapeHtml(type)} · ${due} · ₹${caseTotal(c).toFixed(0)}">
+      <b>${escapeHtml(c.doctor_name || 'Unnamed clinic')}</b><span>${escapeHtml(type)}</span>
+    </button>
+    <button class="badge badge-${cls} dash-status-trigger dash-mobile-recent-status" type="button" data-dashboard-status="${escapeHtml(filter)}" aria-haspopup="dialog">${escapeHtml(status)}</button>
+  </div>`;
 }
 
 function renderDashboardCaseDetail(c) {
@@ -324,7 +346,7 @@ export async function renderDashboard(user) {
         <button type="button" class="dash-link dash-link-button" data-dashboard-open="all" aria-haspopup="dialog">View all →</button>
       </div>
       ${recent.length ? `
-        <div class="table-wrap">
+        <div class="table-wrap dash-recent-desktop desktop-only">
           <table class="data-table dash-table">
             <thead>
               <tr>
@@ -338,13 +360,7 @@ export async function renderDashboard(user) {
             </thead>
             <tbody>
               ${recent.map(c => {
-                const overdue = !['delivered', 'complete'].includes(c.status) && c.delivery_date && daysFrom(c.delivery_date) < 0;
-                const status = overdue ? 'Overdue' : (STATUS_LABELS[c.status] ?? 'Unknown');
-                const filter = overdue ? 'overdue' : `status:${c.status}`;
-                const cls = overdue || c.status === 'delivery-failed' ? 'danger'
-                          : ['delivered', 'complete', 'ready-for-dispatch'].includes(c.status) ? 'success'
-                          : c.status === 'quality-check' || c.status === 'returned' ? 'warning'
-                          : 'primary';
+                const { overdue, status, filter, cls } = recentCasePresentation(c);
                 return `
                  <tr data-dashboard-case-row="${escapeHtml(c.id)}">
   <td class="dash-cell-received" data-label="Received">${fmtShort(c.received_date)}</td>
@@ -358,6 +374,9 @@ export async function renderDashboard(user) {
               }).join('')}
             </tbody>
           </table>
+        </div>
+        <div class="dash-recent-mobile mobile-only" aria-label="Recent cases">
+          ${recent.map(renderMobileRecentCase).join('')}
         </div>
       ` : '<div class="dash-empty">No cases yet. Create one to see it here.</div>'}
     </div>

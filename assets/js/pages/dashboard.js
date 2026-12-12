@@ -238,12 +238,12 @@ export async function renderDashboard(user) {
                           : 'primary';
                 return `
                  <tr>
-  <td data-label="Received">${fmtShort(c.received_date)}</td>
-  <td data-label="Doctor"><b>${escapeHtml(c.doctor_name)}</b></td>
-  <td data-label="Case">${escapeHtml(c.case_stages?.[0]?.case_type ?? '—')}</td>
-  <td data-label="Delivery" class="${overdue ? 'cell-overdue' : ''}">${fmtShort(c.delivery_date)}</td>
-  <td data-label="Total">₹${caseTotal(c).toFixed(0)}</td>
-  <td data-label="Status"><span class="badge badge-${cls}">${status}</span></td>
+  <td class="dash-cell-received" data-label="Received">${fmtShort(c.received_date)}</td>
+  <td class="dash-cell-doctor" data-label="Doctor"><b>${escapeHtml(c.doctor_name)}</b></td>
+  <td class="dash-cell-case" data-label="Case">${escapeHtml(c.case_stages?.[0]?.case_type ?? '—')}</td>
+  <td class="dash-cell-delivery ${overdue ? 'cell-overdue' : ''}" data-label="Delivery">${fmtShort(c.delivery_date)}</td>
+  <td class="dash-cell-total" data-label="Total">₹${caseTotal(c).toFixed(0)}</td>
+  <td class="dash-cell-status" data-label="Status"><span class="badge badge-${cls}">${status}</span></td>
 </tr>
                 `;
               }).join('')}

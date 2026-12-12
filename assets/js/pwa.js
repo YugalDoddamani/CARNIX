@@ -18,7 +18,7 @@ function ensureHelpDialog() {
   helpDialog.setAttribute("aria-labelledby", "install-dialog-title");
   helpDialog.innerHTML = `
     <div class="install-dialog-head">
-      <div class="install-app-mark" aria-hidden="true">C</div>
+      <div class="install-app-mark" aria-hidden="true"><img src="/assets/logo.webp" alt="" /></div>
       <button class="install-dialog-close" type="button" aria-label="Close install instructions">×</button>
     </div>
     <span class="install-kicker">CARNIX · LAB WORKSPACE</span>

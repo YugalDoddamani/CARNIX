@@ -1,6 +1,6 @@
 export const EXPORT_TABLES = [
   'cases', 'case_stages', 'inventory', 'expenses', 'price_list',
-  'production_tasks', 'qc_reviews', 'dispatches', 'dispatch_items', 'case_events',
+  'production_tasks', 'qc_reviews', 'dispatches', 'dispatch_items', 'case_events', 'inventory_movements',
 ];
 
 export const TABLE_FIELDS = {
@@ -14,6 +14,7 @@ export const TABLE_FIELDS = {
   dispatches: ['id', 'dispatch_ref', 'destination', 'method', 'courier_name', 'status', 'tracking_reference', 'handover_person', 'handed_over_by', 'dispatched_at', 'delivered_at', 'delivery_note', 'created_by', 'created_at', 'updated_at'],
   dispatch_items: ['id', 'dispatch_id', 'case_id', 'outcome', 'recipient', 'proof_object_path', 'outcome_note', 'created_at', 'updated_at'],
   case_events: ['id', 'case_id', 'event_type', 'actor_id', 'happened_at', 'payload'],
+  inventory_movements: ['id', 'inventory_id', 'movement_type', 'quantity_change', 'unit_cost', 'source_expense_id', 'note', 'recorded_by', 'created_at'],
 };
 
 export const IMPORT_ORDER = ['cases', 'case_stages', 'inventory', 'expenses', 'price_list', 'production_tasks'];
@@ -25,7 +26,7 @@ export const IMPORT_FIELDS = {
   price_list: ['case_type', 'label', 'price', 'active'],
   production_tasks: ['case_id', 'title', 'instructions', 'position'],
 };
-export const READ_ONLY_EXPORT_TABLES = ['qc_reviews', 'dispatches', 'dispatch_items', 'case_events'];
+export const READ_ONLY_EXPORT_TABLES = ['qc_reviews', 'dispatches', 'dispatch_items', 'case_events', 'inventory_movements'];
 
 const REQUIRED_FOR_NEW = {
   cases: ['received_date', 'doctor_name'],

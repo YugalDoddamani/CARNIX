@@ -3,7 +3,7 @@ import { notify } from '../ui-feedback.js?v=20261212-1';
 import {
   EXPORT_TABLES, IMPORT_FIELDS, IMPORT_ORDER, READ_ONLY_EXPORT_TABLES,
   TABLE_FIELDS, UUID_PATTERN, parseCSV, prepareImportRows, toCSV,
-} from '../data-transfer.js?v=20261212-admin-transfer-1';
+} from '../data-transfer.js?v=20261212-inventory-purchases-1';
 
 const PAGE_SIZE = 500;
 const MAX_IMPORT_BYTES = 25 * 1024 * 1024;
@@ -13,6 +13,7 @@ const TABLE_LABELS = {
   cases: 'Cases', case_stages: 'Case stages', inventory: 'Inventory', expenses: 'Expenses',
   price_list: 'Price list', production_tasks: 'Production tasks', qc_reviews: 'QC reviews',
   dispatches: 'Dispatches', dispatch_items: 'Dispatch items', case_events: 'Case activity events',
+  inventory_movements: 'Inventory movement history',
 };
 const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 
@@ -40,7 +41,7 @@ export async function renderDataTools() {
         <label class="data-tools-control"><span>CSV target table</span><select id="data-import-table">${tableOptions(IMPORTABLE_TABLES, 'cases')}</select></label>
         <button id="data-download-template" type="button" class="btn-ghost">Download CSV template</button>
       </div>
-      <div class="data-tools-import-rules"><strong>Protected workflow data:</strong> case status and billing/payment fields cannot be overwritten. Imports may add or edit case stages and create/edit task descriptions, but cannot change task status, assignment, or timestamps. QC reviews, dispatches, dispatch items, and case-event history are export-only. Nothing is deleted.</div>
+      <div class="data-tools-import-rules"><strong>Protected workflow data:</strong> case status and billing/payment fields cannot be overwritten. Imports may add or edit case stages and create/edit task descriptions, but cannot change task status, assignment, or timestamps. QC reviews, dispatches, dispatch items, case-event history, and inventory movement history are export-only. Nothing is deleted.</div>
       <div id="data-import-preview" class="data-import-preview" aria-live="polite"><p>Select a CSV or JSON file to validate it. Preview does not change database records.</p></div>
       <button id="data-import-apply" type="button" class="btn-primary" disabled>Apply validated import</button>
     </section>

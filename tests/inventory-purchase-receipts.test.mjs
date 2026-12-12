@@ -6,6 +6,7 @@ const helperSource = await readFile(new URL('../assets/js/inventory-purchases.js
 const purchases = await import(`data:text/javascript;base64,${Buffer.from(helperSource).toString('base64')}`);
 const migration = await readFile(new URL('../sql/20261212190000_inventory_purchase_receipts.sql', import.meta.url), 'utf8');
 const detailsMigration = await readFile(new URL('../sql/20261212200000_inventory_purchase_details.sql', import.meta.url), 'utf8');
+const editReceiptMigration = await readFile(new URL('../sql/20261212210000_edit_material_purchase_expenses.sql', import.meta.url), 'utf8');
 const expensesPage = await readFile(new URL('../assets/js/pages/expenses.js', import.meta.url), 'utf8');
 
 const basicExpense = {
@@ -71,10 +72,23 @@ test('expense category selection exposes inventory setup and calls the detailed 
   assert.match(expensesPage, /x-new-item-vendor/);
   assert.match(expensesPage, /x-new-item-notes/);
   assert.doesNotMatch(expensesPage, /x-stock-receipt/);
-  assert.match(expensesPage, /Stock receipt · locked/);
+  assert.match(expensesPage, /Edit expense/);
+  assert.match(expensesPage, /update_material_purchase_expense/);
   assert.match(expensesPage, /inventoryMovementsAvailable/);
   assert.match(expensesPage, /Fuel & Transport/);
   assert.match(expensesPage, /'Materials'/);
+});
+
+test('linked receipt expenses expose editing while keeping inventory history protected', () => {
+  assert.match(expensesPage, /Receipt-linked · delete unavailable/);
+  assert.match(expensesPage, /Category stays fixed so this expense remains linked to its stock receipt/);
+  assert.match(expensesPage, /update_material_purchase_expense/);
+  assert.match(editReceiptMigration, /CREATE OR REPLACE FUNCTION public\.update_material_purchase_expense/);
+  assert.match(editReceiptMigration, /SET unit_cost = v_unit_cost/);
+  assert.match(editReceiptMigration, /carnix\.inventory_receipt_edit/);
+  assert.match(editReceiptMigration, /stock receipt expense cannot be deleted/i);
+  assert.doesNotMatch(editReceiptMigration, /UPDATE public\.inventory\s+SET quantity/);
+  assert.match(editReceiptMigration, /GRANT EXECUTE ON FUNCTION public\.update_material_purchase_expense/);
 });
 
 test('full inventory details are validated and saved atomically with the purchase', () => {

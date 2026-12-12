@@ -8,7 +8,7 @@ import { renderPL, wirePL } from './pages/pl.js?v=20261212-ui';
 import { renderInventory, wireInventory } from './pages/inventory.js?v=20261212-modal-system-1';
 import { renderControlPanel, wireControlPanel } from './pages/control-panel.js?v=20261212-modal-system-1';
 import { renderDataTools, wireDataTools } from './pages/data-tools.js?v=20261212-modal-system-1';
-import { renderProduction, wireProduction } from './pages/production.js?v=20261212-modal-system-1';
+import { renderProduction, wireProduction } from './pages/production.js?v=20261212-production-workspace-1';
 import { renderActivityLog, wireActivityLog } from './pages/activity-log.js?v=20261212-activity-log-1';
 
 // ============================================================

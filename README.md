@@ -77,8 +77,9 @@ app.html              app shell: sidebar, topbar, mobile bottom nav
 functions/
   _middleware.js      injects window.__ENV__ into HTML responses
 assets/
-  logo.webp           sidebar/login logo
-  BILL LOGO.webp      invoice PDF logo
+  logo.webp           shared white CARNIX dental mark (theme-aware)
+  icons/              app icons and dark invoice mark derived from logo.webp
+  BILL LOGO.webp      legacy invoice logo (not used)
   PAYQR.webp          UPI QR
   css/                variables (tokens), auth, app, skeleton
   js/
@@ -98,9 +99,9 @@ Honest list, roughly in the order I plan to fix them:
 - Migrations 003–009 (case_stages, invoice numbering, RLS fixes, control
   panel, branding bucket, hardened signup trigger) are applied on the live
   Supabase project but not yet committed to `sql/` here.
-- `billing.js` references `/assets/bill-logo.webp`, but the file on disk is
-  `BILL LOGO.webp` (spaces) — invoices currently fall back to a text logo.
-  Same story for the QR (`PAYQR.webp` vs the `upi-qr.webp` fallback path).
+- The UPI QR path still differs from the local fallback asset name
+  (`PAYQR.webp` vs. `upi-qr.webp`); verify the configured public QR before
+  relying on it in invoice PDFs.
 - `app.css` has three generations of layout code and duplicate rules from
   iterative mobile fixes — needs a dedupe pass with a single breakpoint.
 - Mobile polish: iOS zooms on sub-16px inputs, stock ±/kebab buttons are

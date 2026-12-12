@@ -240,3 +240,83 @@ body:not(.is-admin) .nav-group-label.admin-only { display:none!important; }
   .install-app-button { width:35px; min-width:35px; height:35px; padding:0; }
   .install-app-button span { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; }
 }
+
+
+/* Use the supplied white dental mark across both app themes. */
+.sidebar-brand img {
+  filter: brightness(0) saturate(100%) drop-shadow(0 4px 5px rgb(32 40 50 / 9%));
+}
+:root[data-theme="dark"] .sidebar-brand img {
+  filter: drop-shadow(0 4px 5px rgb(0 0 0 / 14%));
+}
+
+/* Compact mobile rows for the dashboard's six-column Recent cases table. */
+@media(max-width:600px) {
+  .dash-section .table-wrap {
+    overflow: visible !important;
+  }
+  .dash-table {
+    width: 100% !important;
+    min-width: 0 !important;
+    table-layout: fixed;
+  }
+  .dash-table tbody tr {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      "doctor status"
+      "case status"
+      "received delivery"
+      "total total";
+    align-items: center;
+    gap: 5px 12px;
+    width: 100% !important;
+    padding: 13px 0 !important;
+    border-bottom: 1px solid var(--border) !important;
+  }
+  .dash-table tbody td {
+    display: block !important;
+    width: auto !important;
+    min-width: 0;
+    padding: 0 !important;
+    overflow-wrap: anywhere;
+    border: 0 !important;
+    font-size: 12px !important;
+  }
+  .dash-table .dash-cell-doctor { grid-area: doctor; font-size: 13px !important; font-weight: 650; }
+  .dash-table .dash-cell-case { grid-area: case; color: var(--text-muted); font-size: 11px !important; }
+  .dash-table .dash-cell-status { grid-area: status; justify-self: end; align-self: start; }
+  .dash-table .dash-cell-received,
+  .dash-table .dash-cell-delivery {
+    display: flex !important;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+  }
+  .dash-table .dash-cell-received { grid-area: received; }
+  .dash-table .dash-cell-delivery { grid-area: delivery; align-items: flex-end; text-align: right; }
+  .dash-table .dash-cell-total {
+    display: flex !important;
+    grid-area: total;
+    align-items: center;
+    justify-content: space-between;
+    padding-top: 6px !important;
+    border-top: 1px dashed var(--border) !important;
+    font-weight: 650;
+  }
+  .dash-table .dash-cell-doctor::before,
+  .dash-table .dash-cell-case::before,
+  .dash-table .dash-cell-status::before { display: none !important; }
+  .dash-table .dash-cell-received::before,
+  .dash-table .dash-cell-delivery::before,
+  .dash-table .dash-cell-total::before {
+    display: block;
+    color: var(--text-muted);
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: .045em;
+    text-transform: uppercase;
+  }
+}

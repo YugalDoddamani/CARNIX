@@ -301,7 +301,7 @@ function openActions(exp) {
     <div class="kebab-backdrop"></div>
     <div class="kebab-sheet">
       ${exp.inventoryMovement
-        ? '<div class="kebab-action" aria-disabled="true">Stock receipt · locked</div>'
+        ? '<button class="kebab-action" data-action="edit">Edit expense</button><div class="kebab-action" aria-disabled="true">Receipt-linked · delete unavailable</div>'
         : '<button class="kebab-action" data-action="edit">Edit</button><button class="kebab-action danger" data-action="delete">Delete</button>'}
     </div>`;
   document.body.appendChild(menu);
@@ -324,18 +324,6 @@ function renderForm(exp = null) {
     date: today(), category: '', vendor: '', description: '', amount: '',
     payment_type: 'One time', status: 'Paid', notes: '',
   };
-  const lockedReceipt = !!e.inventoryMovement;
-  if (lockedReceipt) {
-    const movement = e.inventoryMovement;
-    return `
-      <div class="case-modal-backdrop" id="expense-modal">
-        <div class="case-modal" role="dialog" aria-modal="true" aria-label="Expense dialog">
-          <div class="case-modal-header"><div><div class="case-modal-eyebrow">Recorded stock receipt</div><h3>${escapeHtml(e.vendor || e.category)}</h3></div><button class="modal-close" id="exp-close">×</button></div>
-          <div class="form-section"><p>This purchase added <b>${Number(movement.quantity_change)} ${escapeHtml(movement.item?.unit || '')}</b> of <b>${escapeHtml(movement.item?.name || 'inventory item')}</b> to stock.</p><p>Receipt expenses are locked to keep the expense and inventory ledger in sync. Use an inventory adjustment to correct stock.</p></div>
-          <div class="case-modal-actions"><button type="button" class="btn-primary" id="exp-cancel">Done</button></div>
-        </div>
-      </div>`;
-  }
   const eligibleItems = allInventory.filter(isEligiblePurchaseItem);
   const canReceiveStock = !isEdit;
   return `
@@ -349,13 +337,14 @@ function renderForm(exp = null) {
           <div class="form-section"><div class="form-grid">
             <label class="field"><span>Date</span><input type="date" id="x-date" value="${escapeAttr(e.date ?? '')}" required /></label>
             <label class="field"><span>Amount (₹)</span><input type="number" step="0.01" min="0.01" id="x-amount" value="${escapeAttr(e.amount ?? '')}" required /></label>
-            <label class="field"><span>Category</span><select id="x-category" required><option value="">— Select —</option>${CATEGORIES.map(c => `<option value="${escapeAttr(c)}" ${e.category === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}</select></label>
+            <label class="field"><span>Category</span><select id="x-category" required ${e.inventoryMovement ? 'disabled' : ''}><option value="">— Select —</option>${CATEGORIES.map(c => `<option value="${escapeAttr(c)}" ${e.category === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}</select>${e.inventoryMovement ? '<small class="field-hint">Category stays fixed so this expense remains linked to its stock receipt.</small>' : ''}</label>
             <label class="field"><span>Vendor</span><input type="text" id="x-vendor" value="${escapeAttr(e.vendor ?? '')}" list="vendor-list" /><datalist id="vendor-list">${[...new Set(allExpenses.map(x => x.vendor).filter(Boolean))].sort().map(v => `<option value="${escapeAttr(v)}"></option>`).join('')}</datalist></label>
             <label class="field field-wide"><span>Description</span><input type="text" id="x-description" value="${escapeAttr(e.description ?? '')}" /></label>
             <label class="field"><span>Payment type</span><select id="x-payment-type">${isEdit && e.payment_type && !PAYMENT_TYPES.includes(e.payment_type) ? `<option value="" disabled selected>Legacy value · ${escapeHtml(e.payment_type)} (kept)</option>` : ''}${PAYMENT_TYPES.map(p => `<option value="${escapeAttr(p)}" ${e.payment_type === p ? 'selected' : ''}>${escapeHtml(p)}</option>`).join('')}</select></label>
             <label class="field"><span>Status</span><select id="x-status"><option value="Paid" ${e.status === 'Paid' ? 'selected' : ''}>Paid</option><option value="Pending" ${e.status === 'Pending' ? 'selected' : ''}>Pending</option></select></label>
             <label class="field field-wide"><span>Notes</span><textarea id="x-notes" rows="2">${escapeHtml(e.notes ?? '')}</textarea></label>
           </div></div>
+          ${e.inventoryMovement ? `<div class="form-section"><div class="section-head"><h4>Inventory receipt</h4><span class="badge badge-success">${Number(e.inventoryMovement.quantity_change)} ${escapeHtml(e.inventoryMovement.item?.unit || '')} · ${escapeHtml(e.inventoryMovement.item?.name || 'item')}</span></div><p class="field-hint">Edit the expense details below. The recorded stock quantity stays unchanged; use Inventory adjustments to correct stock.</p></div>` : ''}
           ${canReceiveStock ? `
             <div class="form-section" id="stock-receipt-section" hidden>
               <div class="section-head"><h4>Inventory receipt</h4><span class="field-hint">This saves stock and the expense together.</span></div>
@@ -451,7 +440,13 @@ function wireForm(exp) {
     if (!exp || paymentTypeChanged) payload.payment_type = paymentType.value;
     let error;
     const isStockPurchase = STOCK_EXPENSE_CATEGORIES.has(payload.category);
-    if (!exp && isStockPurchase) {
+    if (exp?.inventoryMovement) {
+      const result = await supabase.rpc('update_material_purchase_expense', {
+        p_expense_id: exp.id,
+        p_expense: payload,
+      });
+      error = result.error;
+    } else if (!exp && isStockPurchase) {
       if (!inventoryMovementsAvailable) {
         error = new Error('Inventory receipts are not available until the database migration is deployed. The expense was not saved.');
       } else {
@@ -485,7 +480,7 @@ function wireForm(exp) {
       btn.disabled = false; btn.textContent = exp ? 'Save changes' : 'Add expense'; return;
     }
     close(); if (!exp) expensesPage = 1;
-    notify(!exp && STOCK_EXPENSE_CATEGORIES.has(payload.category) ? 'Purchase recorded and stock received' : (exp ? 'Expense updated' : 'Expense added'));
+    notify(exp?.inventoryMovement ? 'Expense updated; inventory receipt stays linked' : (!exp && STOCK_EXPENSE_CATEGORIES.has(payload.category) ? 'Purchase recorded and stock received' : (exp ? 'Expense updated' : 'Expense added')));
     await refreshAll();
   });
 }

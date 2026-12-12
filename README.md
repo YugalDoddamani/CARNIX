@@ -38,6 +38,7 @@ The authenticated workspace is routed with URL hashes from `app.html`:
 | `#/price-list` | Price list | Maintain the catalog used when pricing new stages | Admin only in the route guard |
 | `#/control-panel` | Control panel | Manage lab settings, branding assets, users, and operational stats | Admin only in the route guard |
 | `#/data-tools` | Import & export | Preview CSV/JSON imports and download authorized data snapshots | Admin route guard + database RPC checks |
+| `#/activity-log` | Activity log | Review recent creates, edits, and deletes with actor and field details | Admin only; admin-only database RLS |
 
 The authenticated application is separate from the public login page at `/` and the app shell at `/app.html`. `interface-preview.html` is a design preview, not a production workflow.
 
@@ -58,6 +59,10 @@ A case may have multiple `case_stages`. Each stage stores its case type, label, 
 The live schema still uses free-text doctor names on cases and invoices. It does not yet have a doctor/clinic directory, a stable human-readable case reference, a technician assignment field on cases, or a priority field. A case-event table now exists, but it records only actions after the Phase 2 migration; no earlier case history was invented or backfilled.
 
 The status constraint now accepts `in-queue`, `received`, `in-production`, `quality-check`, `ready-for-dispatch`, `dispatched`, `delivered`, `delivery-failed`, `returned`, and `complete`. Existing case statuses were left unchanged. New workflow transitions are checked in the database and surfaced on the Production & dispatch screen; direct queued-to-delivered shortcuts are rejected.
+
+### Admin activity log
+
+The proposed `#/activity-log` screen shows recent create/update/delete events with the server timestamp, actor, record type and ID, and expandable before/after field values. The database migration `sql/20261212230000_activity_audit_log.sql` installs row-level audit triggers across the core operational and finance tables and makes the history read-only to admins. Settings snapshots are redacted while field names remain visible. History begins only after this migration is deployed; it is not backfilled, and login/logout activity and file-storage changes are not included. The page displays the latest 500 events and supports actor, table, operation, date, and field filters. The migration is source-only until reviewed and deployed.
 
 ### Case audit data: what is recorded today
 

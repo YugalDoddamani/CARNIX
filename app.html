@@ -24,6 +24,7 @@
   <link rel="stylesheet" href="/assets/css/pwa.css?v=20261212-install-2" />
   <link rel="stylesheet" href="/assets/css/skeleton.css?v=20261212-ui" />
   <link rel="stylesheet" href="/assets/css/modal-system.css?v=20261212-modal-system-1" />
+  <link rel="stylesheet" href="/assets/css/activity-log.css?v=20261212-activity-log-1" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
@@ -120,6 +121,10 @@
         <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v16H4z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>
         <span>Import &amp; Export</span>
       </a>
+      <a href="#/activity-log" class="nav-item admin-only" data-route="activity-log">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/><path d="M3 12h2M19 12h2"/></svg>
+        <span>Activity log</span>
+      </a>
 
     </nav>
 
@@ -199,10 +204,11 @@
       <a class="mobile-more-link admin-only" href="#/pl" data-route="pl" role="menuitem"><span aria-hidden="true">▥</span>Reports</a>
       <a class="mobile-more-link admin-only" href="#/control-panel" data-route="control-panel" role="menuitem"><span aria-hidden="true">⚙</span>Settings</a>
       <a class="mobile-more-link admin-only" href="#/data-tools" data-route="data-tools" role="menuitem"><span aria-hidden="true">⇅</span>Import &amp; export</a>
+      <a class="mobile-more-link admin-only" href="#/activity-log" data-route="activity-log" role="menuitem"><span aria-hidden="true">◷</span>Activity log</a>
     </div>
   </nav>
 
   <script type="module" src="/assets/js/pwa.js?v=20261212-install"></script>
-  <script type="module" src="/assets/js/app.js?v=20261212-modal-system-1"></script>
+  <script type="module" src="/assets/js/app.js?v=20261212-activity-log-1"></script>
 </body>
 </html>

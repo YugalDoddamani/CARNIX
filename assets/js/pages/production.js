@@ -1,4 +1,5 @@
 import { supabase } from '../supabase.js?v=20261212-ui';
+import { notify } from '../ui-feedback.js?v=20261212-1';
 
 let state = { cases: [], tasks: [], reviews: [], dispatches: [], items: [], events: [], userId: null };
 const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
@@ -122,7 +123,6 @@ export async function renderProduction() {
 
   return `<section class="p2-page">
     <header class="p2-page-header"><div><span class="page-kicker">WORKSPACE / PRODUCTION</span><h1>Production & dispatch</h1><p>Tasks, quality checks, and manual delivery runs in one place.</p></div><button class="p2-button p2-button-secondary" type="button" data-action="refresh">Refresh</button></header>
-    <div class="p2-message" id="p2-message" role="status" hidden></div>
     <div class="p2-kpis"><div><span>Active cases</span><strong>${active.length}</strong></div><div><span>Open tasks</span><strong>${openTasks}</strong></div><div><span>Ready for dispatch</span><strong>${qcReady.length}</strong></div><div><span>Active runs</span><strong>${activeDispatches.length}</strong></div></div>
     <nav class="p2-tabs" aria-label="Production sections"><button type="button" data-action="scroll" data-target="production-board">Production board</button><button type="button" data-action="scroll" data-target="dispatch-queue">Dispatch</button><button type="button" data-action="scroll" data-target="recent-events">Recent activity</button></nav>
     <section class="p2-section" id="production-board"><div class="p2-section-heading"><div><h2>Production board</h2><p>Move a case through the guarded workflow; task steps are tracked separately from billable stages.</p></div></div>
@@ -142,12 +142,7 @@ export async function renderProduction() {
 
 function showMessage(message, error = false) {
   if (document.body.dataset.route !== 'production') return;
-  const region = document.getElementById('p2-message');
-  if (!region) return;
-  region.textContent = message;
-  region.dataset.error = error ? 'true' : 'false';
-  region.hidden = false;
-  window.setTimeout(() => { if (region.isConnected) region.hidden = true; }, 6000);
+  notify(message, { type: error ? 'error' : 'success' });
 }
 async function refresh() {
   const root = document.getElementById('app');
@@ -227,7 +222,7 @@ async function handleAction(action, button) {
     }
     if (action === 'task-block') {
       const reason = window.prompt('Why is this task blocked?');
-      if (!reason?.trim()) return;
+      if (!reason?.trim()) return false;
       update.status = 'blocked';
       update.blocked_reason = reason.trim();
     }
@@ -263,7 +258,13 @@ function wireProduction() {
     event.preventDefault();
     try {
       button.disabled = true;
-      await handleAction(button.dataset.action, button);
+      const completed = await handleAction(button.dataset.action, button);
+      if (completed === false) { button.disabled = false; return; }
+      const action = button.dataset.action;
+      if (action === 'case-status') showMessage(`Case moved to ${statusLabel(button.dataset.status)}`);
+      else if (action === 'task-assign') showMessage('Task assigned to you');
+      else if (action.startsWith('task-')) showMessage('Task updated');
+      else if (action === 'dispatch-status') showMessage('Dispatch updated');
     } catch (error) {
       showMessage(error.message || 'Action failed. Please retry.', true);
       button.disabled = false;
@@ -278,12 +279,14 @@ function wireProduction() {
     event.preventDefault();
     const submitButton = event.submitter;
     if (submitButton) submitButton.disabled = true;
+    let successMessage = 'Saved';
     try {
       if (taskForm) {
         const title = new FormData(taskForm).get('title')?.toString().trim();
         if (!title) throw new Error('Enter a task name.');
         const { error } = await supabase.from('production_tasks').insert({ case_id: taskForm.dataset.caseId, title, position: state.tasks.filter(task => task.case_id === taskForm.dataset.caseId).length, created_by: state.userId });
         if (error) throw error;
+        successMessage = 'Task added';
       }
       if (qcForm) {
         const data = new FormData(qcForm);
@@ -296,6 +299,7 @@ function wireProduction() {
         if (outcome !== 'passed' && !reason) throw new Error('Add a reason for a failed or review result.');
         const { error } = await supabase.rpc('submit_qc_review', { p_case_id: data.get('case_id'), p_outcome: outcome, p_checklist_snapshot: checklist, p_reason: reason });
         if (error) throw error;
+        successMessage = 'QC review saved';
       }
       if (dispatchForm) {
         const data = new FormData(dispatchForm);
@@ -306,8 +310,10 @@ function wireProduction() {
           p_courier_name: data.get('courier_name') || null, p_case_ids: caseIds,
         });
         if (error) throw error;
+        successMessage = 'Dispatch run created';
       }
       await refresh();
+      showMessage(successMessage);
     } catch (error) {
       showMessage(error.message || 'Could not save. Please retry.', true);
       if (submitButton?.isConnected) submitButton.disabled = false;

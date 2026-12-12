@@ -1,0 +1,53 @@
+.carnix-toast-region {
+  position: fixed;
+  z-index: 1500;
+  right: 22px;
+  bottom: 22px;
+  display: grid;
+  gap: 8px;
+  width: min(410px, calc(100vw - 32px));
+  pointer-events: none;
+}
+.carnix-toast {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--success);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 10px 30px rgb(20 32 44 / 16%);
+  font-size: 12px;
+  line-height: 1.45;
+  pointer-events: auto;
+  animation: carnix-toast-in .16s ease-out both;
+}
+.carnix-toast-error { border-left-color: var(--danger); }
+.carnix-toast-text { min-width: 0; overflow-wrap: anywhere; }
+.carnix-toast-dismiss {
+  flex: 0 0 26px;
+  width: 26px;
+  height: 26px;
+  margin: -4px -5px 0 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 19px;
+  line-height: 1;
+  cursor: pointer;
+}
+.carnix-toast-dismiss:hover { background: var(--surface-hover); color: var(--text); }
+@keyframes carnix-toast-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+@media (max-width: 860px) {
+  .carnix-toast-region {
+    right: 12px;
+    bottom: calc(72px + env(safe-area-inset-bottom));
+    left: 12px;
+    width: auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) { .carnix-toast { animation: none; } }

@@ -1,4 +1,5 @@
 import { supabase } from '../supabase.js?v=20261212-ui';
+import { notify } from '../ui-feedback.js?v=20261212-1';
 
 let allExpenses = [];
 let activeCategory = 'all';
@@ -283,7 +284,8 @@ function openActions(exp) {
     close();
     if (!confirm(`Delete "${exp.vendor || exp.category}" · ₹${Number(exp.amount).toFixed(2)}?`)) return;
     const { error } = await supabase.from('expenses').delete().eq('id', exp.id);
-    if (error) return alert(error.message);
+    if (error) { notify(error.message, { type: 'error' }); return; }
+    notify('Expense deleted');
     await refreshAll();
   };
 }
@@ -423,12 +425,14 @@ function wireForm(exp) {
     if (error) {
       msg.textContent = error.message;
       msg.className = 'auth-msg error';
+      notify(error.message, { type: 'error' });
       btn.disabled = false;
       btn.textContent = exp ? 'Save changes' : 'Add expense';
       return;
     }
 
     close();
+    notify(exp ? 'Expense updated' : 'Expense added');
     await refreshAll();
   });
 }

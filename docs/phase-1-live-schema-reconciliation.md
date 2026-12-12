@@ -29,6 +29,15 @@ Nine application tables are present: `users`, `price_list`, `cases`, `case_stage
 
 The tracked initial schema differs materially: it defines case billing columns directly on `cases`, includes `received` in the status check, and has no `case_stages` or `settings` table. The live structure therefore cannot be reconstructed by treating `001_schema.sql` as a current baseline.
 
+## Actor and timestamp traceability
+
+- `cases.created_at` is a `timestamptz` column with a `now()` default. The current case-creation insert omits this field, so PostgreSQL normally records a date and time automatically.
+- `cases.created_by` exists as a nullable FK to `users(id)`, but the current case-creation insert does not send it and no case-insert trigger populates it. The creator is therefore **not reliably captured** for newly entered cases.
+- `cases.updated_at` is maintained by a before-update trigger, but there is no `updated_by` field and no case change-history table to retain prior values or identify who made each change.
+- There is no dispatch table or dispatch event history. `cases.delivered_at` is only a `date`; the current UI's “Mark delivered” action stores today's date and does not capture a dispatcher, dispatch timestamp, delivery proof, or dispatch record. Delivery confirmation is not equivalent to dispatch tracking.
+
+The Phase 1 roadmap calls for created/updated actor references and a chronological case event history. Dispatches, dispatch items, handover person/time, method, and outcome are later Phase 2 logistics scope. They are planned requirements, not currently collected audit data.
+
 ## Authorization and triggers (catalog inspection only)
 
 RLS is enabled on all nine public application tables. Policies were inspected, but no account-based API authorization tests were run.

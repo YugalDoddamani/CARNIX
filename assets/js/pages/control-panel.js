@@ -1,4 +1,5 @@
 import { supabase } from '../supabase.js?v=20261212-ui';
+import { showAlert, showConfirm } from '../modal-dialogs.js?v=20261212-modal-system-1';
 import { invalidateSettings } from '../pdf-helpers.js?v=20261212-ui';
 
 let settings = null;
@@ -405,7 +406,7 @@ export function wireControlPanel() {
     const { error } = await supabase.from('users').update({ role: newRole }).eq('id', id);
     btn.disabled = false;
     btn.textContent = 'Save';
-    if (error) return alert(error.message);
+    if (error) { await showAlert(error.message, { title: 'Could not save user role' }); return; }
     btn.textContent = '✓';
     setTimeout(() => { btn.textContent = 'Save'; }, 1200);
   });
@@ -480,7 +481,7 @@ export function wireControlPanel() {
   });
 
   qrRemoveBtn?.addEventListener('click', async () => {
-    if (!confirm('Remove the QR code? Invoices will show a placeholder box.')) return;
+    if (!await showConfirm('Remove the QR code? Invoices will show a placeholder box.', { title: 'Remove QR code?', confirmLabel: 'Remove QR code', danger: true })) return;
     qrRemoveBtn.disabled = true;
     qrRemoveBtn.textContent = 'Removing…';
 

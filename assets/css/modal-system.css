@@ -1,0 +1,234 @@
+/* One shared visual system for application dialogs, sheets, and confirmations. */
+:root {
+  --dialog-radius: 16px;
+  --dialog-border: var(--border, #dbe3e8);
+  --dialog-shadow: 0 24px 70px rgb(10 20 32 / 22%);
+  --dialog-backdrop: rgb(12 22 35 / 54%);
+}
+
+body:has(.case-modal-backdrop:not([hidden])),
+body:has(.p2-modal-backdrop:not([hidden])) { overflow: hidden; }
+
+.case-modal-backdrop,
+.confirm-backdrop,
+.p2-modal-backdrop {
+  background: var(--dialog-backdrop) !important;
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  overscroll-behavior: contain;
+}
+
+.case-modal-backdrop:not(#case-detail),
+.confirm-backdrop,
+.p2-modal-backdrop {
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+
+.case-modal,
+.p2-modal,
+.confirm-modal,
+.app-native-dialog,
+.install-dialog {
+  box-sizing: border-box;
+  color: var(--text, #202832);
+  background: var(--surface, #fff);
+  border: 1px solid var(--dialog-border);
+  border-radius: var(--dialog-radius);
+  box-shadow: var(--dialog-shadow);
+  font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+.case-modal,
+.p2-modal {
+  width: min(620px, calc(100vw - 40px));
+  max-width: 620px;
+  max-height: min(88dvh, 820px);
+  min-height: 0;
+  overflow: auto;
+  padding: 26px;
+  overscroll-behavior: contain;
+}
+
+.case-modal-header,
+.p2-modal > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 16px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid var(--dialog-border);
+}
+
+.case-modal-header h3,
+.p2-modal > header h2 {
+  margin: 3px 0 0;
+  color: var(--text, #202832);
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -.025em;
+}
+
+.case-modal-eyebrow,
+.p2-modal > header .page-kicker {
+  color: var(--text-muted, #65727d);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .1em;
+}
+
+.case-modal .form-section {
+  padding: 17px 0;
+  border-top: 1px solid var(--dialog-border);
+}
+.case-modal .form-section:first-of-type { padding-top: 0; border-top: 0; }
+.case-modal .form-grid { gap: 14px 18px; }
+.case-modal .field { min-width: 0; }
+.case-modal .field > span { border: 0 !important; }
+.case-modal .field-hint { color: var(--text-muted, #65727d); font-size: 12px; line-height: 1.5; }
+
+.case-modal-actions,
+.p2-modal-actions,
+.app-dialog-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 17px;
+  margin-top: 18px;
+  border-top: 1px solid var(--dialog-border);
+}
+
+.case-modal-actions > button,
+.p2-modal-actions > button,
+.app-dialog-actions > button {
+  min-height: 40px;
+  padding: 9px 16px;
+  border-radius: 9px;
+  font-size: 13px;
+}
+
+.confirm-backdrop { z-index: 1500; }
+.confirm-modal {
+  width: min(440px, calc(100vw - 40px));
+  padding: 25px;
+}
+.confirm-modal h3 { margin: 0 0 10px; font-size: 20px; letter-spacing: -.02em; }
+.confirm-modal p { margin: 0; color: var(--text-muted, #65727d); font-size: 14px; line-height: 1.55; }
+.confirm-modal .case-modal-actions { margin-top: 20px; }
+
+.p2-modal-backdrop { z-index: 1400; }
+.p2-modal {
+  width: min(620px, calc(100vw - 40px));
+  max-height: min(88dvh, 820px);
+  padding: 26px;
+}
+.p2-modal .p2-field { display: flex; flex-direction: column; gap: 8px; margin: 15px 0; }
+.p2-modal .p2-field input,
+.p2-modal .p2-field select,
+.p2-modal .p2-field textarea,
+.p2-modal .p2-check-item input,
+.p2-modal .p2-check-item select {
+  min-width: 0;
+  border: 1px solid var(--dialog-border);
+  border-radius: 9px;
+  background: var(--surface, #fff);
+  color: var(--text, #202832);
+}
+
+.app-native-dialog {
+  width: min(460px, calc(100vw - 32px));
+  max-width: 460px;
+  max-height: min(86dvh, 720px);
+  padding: 25px;
+  margin: auto;
+  overflow: auto;
+}
+.app-native-dialog::backdrop {
+  background: var(--dialog-backdrop);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+}
+.app-dialog-content h2 { margin: 0; font-size: 20px; line-height: 1.3; letter-spacing: -.025em; }
+.app-dialog-content p { margin: 12px 0 0; color: var(--text-muted, #65727d); font-size: 14px; line-height: 1.6; white-space: pre-line; }
+.app-dialog-input {
+  width: 100%; min-height: 42px; padding: 10px 12px; margin-top: 16px;
+  border: 1px solid var(--dialog-border); border-radius: 9px;
+  background: var(--surface, #fff); color: var(--text, #202832); font: inherit;
+}
+.app-dialog-input:focus-visible { outline: 3px solid color-mix(in srgb, var(--primary, #315fba) 35%, transparent); outline-offset: 1px; }
+.app-dialog-actions { margin-top: 22px; }
+
+.install-dialog {
+  border-radius: var(--dialog-radius);
+  box-shadow: var(--dialog-shadow);
+}
+
+.expenses-stats-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+/* Detail drawers keep their useful side-sheet behavior while sharing the same shell. */
+.case-modal-backdrop#case-detail {
+  place-items: stretch end;
+  padding: 0;
+  background: rgb(12 22 35 / 38%) !important;
+}
+.case-modal-backdrop#case-detail .case-modal {
+  width: min(720px, 100%);
+  max-width: 720px;
+  height: 100dvh;
+  max-height: 100dvh;
+  min-height: 0;
+  padding: 28px 30px calc(28px + env(safe-area-inset-bottom));
+  border-radius: var(--dialog-radius) 0 0 var(--dialog-radius);
+  border-right: 0;
+}
+.dash-panel {
+  background: var(--surface, #fff);
+  color: var(--text, #202832);
+  box-shadow: var(--dialog-shadow);
+}
+.dash-panel-header { border-bottom-color: var(--dialog-border); }
+.dash-panel-close { border-radius: 9px; }
+
+@media (max-width: 720px) {
+  .expenses-stats-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 640px) {
+  .case-modal-backdrop:not(#case-detail),
+  .confirm-backdrop,
+  .p2-modal-backdrop { padding: 12px; }
+  .case-modal-backdrop:not(#case-detail) .case-modal,
+  .p2-modal {
+    width: min(100%, 600px);
+    max-height: calc(100dvh - 24px);
+    padding: 20px;
+    border-radius: 14px;
+  }
+  .case-modal-backdrop:not(#case-detail) .form-grid { grid-template-columns: 1fr; gap: 13px; }
+  .case-modal-header,
+  .p2-modal > header { gap: 10px; padding-bottom: 13px; margin-bottom: 14px; }
+  .case-modal-header h3,
+  .p2-modal > header h2 { font-size: 19px; }
+  .case-modal-actions,
+  .p2-modal-actions,
+  .app-dialog-actions { gap: 8px; }
+  .case-modal-actions > button,
+  .p2-modal-actions > button,
+  .app-dialog-actions > button { flex: 1 1 auto; }
+  .case-modal-backdrop#case-detail .case-modal {
+    width: 100%; max-width: none; padding: 22px 18px calc(22px + env(safe-area-inset-bottom));
+    border-radius: 0; border: 0;
+  }
+  .confirm-modal { width: 100%; padding: 21px; }
+  .confirm-modal .case-modal-actions > * { flex: 1; }
+  .app-native-dialog { padding: 21px; border-radius: 14px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .case-modal-backdrop, .p2-modal-backdrop, .app-native-dialog::backdrop { scroll-behavior: auto; }
+}

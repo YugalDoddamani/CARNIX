@@ -1,4 +1,5 @@
 import { supabase } from '../supabase.js?v=20261212-ui';
+import { showAlert, showConfirm } from '../modal-dialogs.js?v=20261212-modal-system-1';
 import { loadImage, loadSettings } from '../pdf-helpers.js?v=20261212-ui';
 
 let allInvoices = [];
@@ -327,7 +328,7 @@ export function wireBilling() {
   // Save as invoice
   saveBtn.addEventListener('click', async () => {
     if (!currentItems.length) return;
-    if (!confirm(`Create invoice for ${currentDoctor}?\n\n${currentItems.length} line items · ₹${currentTotal.toFixed(2)}`)) return;
+    if (!await showConfirm(`Create invoice for ${currentDoctor}?\n\n${currentItems.length} line items · ₹${currentTotal.toFixed(2)}`, { title: 'Create invoice?', confirmLabel: 'Create invoice' })) return;
 
     msg.textContent = ''; msg.className = 'auth-msg';
     saveBtn.disabled = true;
@@ -435,7 +436,7 @@ function openInvoiceMenu(inv) {
     close();
     const { data: items } = await supabase
       .from('invoice_items').select('*').eq('invoice_id', inv.id);
-    if (!items?.length) return alert('No items found');
+    if (!items?.length) { await showAlert('No items found', { title: 'Invoice items' }); return; }
     const doc = await buildPDF({
       doctor: inv.doctor_name,
       start: inv.start_date,
@@ -465,7 +466,7 @@ function openInvoiceMenu(inv) {
 
   menu.querySelector('[data-action="delete"]').onclick = async () => {
     close();
-    if (!confirm(`Delete ${inv.invoice_number}?\n\nCases will be unlocked and can be re-invoiced.`)) return;
+    if (!await showConfirm(`Delete ${inv.invoice_number}?\n\nCases will be unlocked and can be re-invoiced.`, { title: 'Delete invoice?', confirmLabel: 'Delete invoice', danger: true })) return;
     await supabase.from('cases')
       .update({ invoice_id: null, payment_status: false })
       .eq('invoice_id', inv.id);

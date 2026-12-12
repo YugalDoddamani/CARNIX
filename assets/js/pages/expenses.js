@@ -1,4 +1,5 @@
 import { supabase } from '../supabase.js?v=20261212-ui';
+import { showConfirm } from '../modal-dialogs.js?v=20261212-modal-system-1';
 import { notify } from '../ui-feedback.js?v=20261212-1';
 import { pageWindow, renderPagination } from '../list-pagination.js?v=20261212-list-1';
 import { buildMaterialPurchaseArgs, isEligiblePurchaseItem, PURCHASE_INVENTORY_CATEGORIES, PURCHASE_UNITS, STOCK_EXPENSE_CATEGORIES } from '../inventory-purchases.js?v=20261212-purchases-1';
@@ -31,8 +32,7 @@ const CATEGORIES = [
   'Other',
 ];
 
-const PAYMENT_TYPES = ['One time', 'EMI', 'Recurring'];
-const PAID_FROM = ['Kotak', 'Yugal', 'Muskan', 'Cash', 'Other'];
+const PAYMENT_TYPES = ['One time', 'EMI'];
 
 function escapeHtml(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({
@@ -88,7 +88,6 @@ function computeStats(list) {
     total: sum(list),
     thisMonth: sum(thisMonth),
     thisMonthCount: thisMonth.length,
-    assets: sum(list.filter(e => e.is_asset)),
   };
 }
 
@@ -117,7 +116,7 @@ function statCard(label, value, tone = '') {
 // ---------- Table rows ----------
 function renderRows(list) {
   if (!list.length) {
-    return `<tr><td colspan="7" class="empty-row">No expenses to show</td></tr>`;
+    return `<tr><td colspan="6" class="empty-row">No expenses to show</td></tr>`;
   }
   return list.map(e => `
     <tr data-id="${e.id}" class="expense-row">
@@ -130,13 +129,8 @@ function renderRows(list) {
         ${e.description && e.description !== 'Null' ? `<div class="cell-sub">${escapeHtml(e.description)}</div>` : ''}
         ${e.inventoryMovement ? `<div class="cell-sub">Stock received: ${Number(e.inventoryMovement.quantity_change)} ${escapeHtml(e.inventoryMovement.item?.unit || '')} · ${escapeHtml(e.inventoryMovement.item?.name || 'inventory item')}</div>` : ''}
       </td>
-      <td data-label="Paid from">${escapeHtml(e.paid_from || '—')}</td>
       <td data-label="Amount" class="num"><b>₹${Number(e.amount).toFixed(2)}</b></td>
-      <td data-label="Type">
-        ${e.is_asset ? '<span class="badge badge-success">Asset</span>' : ''}
-        ${e.inventoryMovement ? '<span class="badge badge-success">Stock receipt</span>' : ''}
-        ${e.frequency ? `<span class="badge badge-neutral">${escapeHtml(e.frequency)}</span>` : ''}
-      </td>
+      <td data-label="Stock receipt">${e.inventoryMovement ? '<span class="badge badge-success">Received</span>' : '—'}</td>
       <td data-label="" class="row-actions">
         <button class="kebab-btn" data-action="menu" data-id="${e.id}" aria-label="Actions">⋯</button>
       </td>
@@ -158,11 +152,10 @@ export async function renderExpenses() {
       <button class="btn-primary" id="new-expense-btn"><span aria-hidden="true">＋</span> New expense</button>
     </div>
 
-    <div class="stats-row">
+    <div class="stats-row expenses-stats-row">
       ${statCard('This month', '₹' + s.thisMonth.toFixed(0), 'primary')}
       ${statCard('Entries this month', s.thisMonthCount)}
       ${statCard('Total logged', '₹' + s.total.toFixed(0), 'warning')}
-      ${statCard('Assets', '₹' + s.assets.toFixed(0))}
     </div>
 
     <div class="filter-row">
@@ -185,9 +178,8 @@ export async function renderExpenses() {
             <th>Date</th>
             <th>Category</th>
             <th>Vendor / Description</th>
-            <th>Paid from</th>
             <th class="num">Amount</th>
-            <th>Type</th>
+            <th>Stock receipt</th>
             <th></th>
           </tr>
         </thead>
@@ -215,11 +207,9 @@ function renderMobileRows(list) {
       <div class="mcase-type">${escapeHtml(e.description && e.description !== 'Null' ? e.description : e.category)}</div>
       <div class="mcase-dates">
         <span>${fmtShort(e.date)}</span>
-        ${e.paid_from ? `<span class="mcase-arrow">·</span><span>${escapeHtml(e.paid_from)}</span>` : ''}
       </div>
       <div class="mcase-badges">
         <span class="badge badge-neutral">₹${Number(e.amount).toFixed(0)}</span>
-        ${e.is_asset ? '<span class="badge badge-success">Asset</span>' : ''}
         ${e.inventoryMovement ? '<span class="badge badge-success">Stock receipt</span>' : ''}
       </div>
     </div>
@@ -297,7 +287,6 @@ export function wireExpenses() {
         statCard('This month', '₹' + s.thisMonth.toFixed(0), 'primary'),
         statCard('Entries this month', s.thisMonthCount),
         statCard('Total logged', '₹' + s.total.toFixed(0), 'warning'),
-        statCard('Assets', '₹' + s.assets.toFixed(0)),
       ].join('');
     }
   }
@@ -321,7 +310,7 @@ function openActions(exp) {
   menu.querySelector('[data-action="edit"]')?.addEventListener('click', () => { close(); openForm(exp); });
   menu.querySelector('[data-action="delete"]')?.addEventListener('click', async () => {
     close();
-    if (!confirm(`Delete "${exp.vendor || exp.category}" · ₹${Number(exp.amount).toFixed(2)}?`)) return;
+    if (!await showConfirm(`Delete "${exp.vendor || exp.category}" · ₹${Number(exp.amount).toFixed(2)}?`, { title: 'Delete expense?', confirmLabel: 'Delete expense', danger: true })) return;
     const { error } = await supabase.from('expenses').delete().eq('id', exp.id);
     if (error) { notify(error.message, { type: 'error' }); return; }
     notify('Expense deleted'); await refreshAll();
@@ -333,15 +322,14 @@ function renderForm(exp = null) {
   const isEdit = !!exp;
   const e = exp ?? {
     date: today(), category: '', vendor: '', description: '', amount: '',
-    payment_type: 'One time', status: 'Paid', paid_from: '', frequency: '',
-    is_asset: false, notes: '',
+    payment_type: 'One time', status: 'Paid', notes: '',
   };
   const lockedReceipt = !!e.inventoryMovement;
   if (lockedReceipt) {
     const movement = e.inventoryMovement;
     return `
       <div class="case-modal-backdrop" id="expense-modal">
-        <div class="case-modal">
+        <div class="case-modal" role="dialog" aria-modal="true" aria-label="Expense dialog">
           <div class="case-modal-header"><div><div class="case-modal-eyebrow">Recorded stock receipt</div><h3>${escapeHtml(e.vendor || e.category)}</h3></div><button class="modal-close" id="exp-close">×</button></div>
           <div class="form-section"><p>This purchase added <b>${Number(movement.quantity_change)} ${escapeHtml(movement.item?.unit || '')}</b> of <b>${escapeHtml(movement.item?.name || 'inventory item')}</b> to stock.</p><p>Receipt expenses are locked to keep the expense and inventory ledger in sync. Use an inventory adjustment to correct stock.</p></div>
           <div class="case-modal-actions"><button type="button" class="btn-primary" id="exp-cancel">Done</button></div>
@@ -352,7 +340,7 @@ function renderForm(exp = null) {
   const canReceiveStock = !isEdit && inventoryMovementsAvailable;
   return `
     <div class="case-modal-backdrop" id="expense-modal">
-      <div class="case-modal">
+      <div class="case-modal" role="dialog" aria-modal="true" aria-label="Expense dialog">
         <div class="case-modal-header">
           <div><div class="case-modal-eyebrow">${isEdit ? 'Edit expense' : 'New expense'}</div><h3>${isEdit ? escapeHtml(e.vendor || e.category) : 'Add Expense'}</h3></div>
           <button class="modal-close" id="exp-close">×</button>
@@ -364,11 +352,8 @@ function renderForm(exp = null) {
             <label class="field"><span>Category</span><select id="x-category" required><option value="">— Select —</option>${CATEGORIES.map(c => `<option value="${escapeAttr(c)}" ${e.category === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}</select></label>
             <label class="field"><span>Vendor</span><input type="text" id="x-vendor" value="${escapeAttr(e.vendor ?? '')}" list="vendor-list" /><datalist id="vendor-list">${[...new Set(allExpenses.map(x => x.vendor).filter(Boolean))].sort().map(v => `<option value="${escapeAttr(v)}"></option>`).join('')}</datalist></label>
             <label class="field field-wide"><span>Description</span><input type="text" id="x-description" value="${escapeAttr(e.description ?? '')}" /></label>
-            <label class="field"><span>Payment type</span><select id="x-payment-type">${PAYMENT_TYPES.map(p => `<option value="${escapeAttr(p)}" ${e.payment_type === p ? 'selected' : ''}>${escapeHtml(p)}</option>`).join('')}</select></label>
-            <label class="field"><span>Paid from</span><select id="x-paid-from"><option value="">— Select —</option>${PAID_FROM.map(p => `<option value="${escapeAttr(p)}" ${e.paid_from === p ? 'selected' : ''}>${escapeHtml(p)}</option>`).join('')}</select></label>
-            <label class="field"><span>Frequency</span><select id="x-frequency"><option value="">None</option><option value="Repeating" ${e.frequency === 'Repeating' ? 'selected' : ''}>Repeating</option><option value="Recurring" ${e.frequency === 'Recurring' ? 'selected' : ''}>Recurring</option></select></label>
+            <label class="field"><span>Payment type</span><select id="x-payment-type">${isEdit && e.payment_type && !PAYMENT_TYPES.includes(e.payment_type) ? `<option value="" disabled selected>Legacy value · ${escapeHtml(e.payment_type)} (kept)</option>` : ''}${PAYMENT_TYPES.map(p => `<option value="${escapeAttr(p)}" ${e.payment_type === p ? 'selected' : ''}>${escapeHtml(p)}</option>`).join('')}</select></label>
             <label class="field"><span>Status</span><select id="x-status"><option value="Paid" ${e.status === 'Paid' ? 'selected' : ''}>Paid</option><option value="Pending" ${e.status === 'Pending' ? 'selected' : ''}>Pending</option></select></label>
-            <label class="field field-checkbox field-wide"><input type="checkbox" id="x-is-asset" ${e.is_asset ? 'checked' : ''} /><span>This is an asset</span></label>
             <label class="field field-wide"><span>Notes</span><textarea id="x-notes" rows="2">${escapeHtml(e.notes ?? '')}</textarea></label>
           </div></div>
           ${canReceiveStock ? `
@@ -409,6 +394,9 @@ function wireForm(exp) {
   dateInput?.addEventListener('click', () => { if (typeof dateInput.showPicker === 'function') { try { dateInput.showPicker(); } catch {} } });
 
   const category = root.querySelector('#x-category');
+  const paymentType = root.querySelector('#x-payment-type');
+  let paymentTypeChanged = false;
+  paymentType?.addEventListener('change', () => { paymentTypeChanged = true; });
   const receiptSection = root.querySelector('#stock-receipt-section');
   const receiptToggle = root.querySelector('#x-stock-receipt');
   const receiptFields = root.querySelector('#stock-receipt-fields');
@@ -456,13 +444,10 @@ function wireForm(exp) {
       vendor: root.querySelector('#x-vendor').value.trim() || null,
       description: root.querySelector('#x-description').value.trim() || null,
       amount: Number(root.querySelector('#x-amount').value),
-      payment_type: root.querySelector('#x-payment-type').value,
-      paid_from: root.querySelector('#x-paid-from').value || null,
-      frequency: root.querySelector('#x-frequency').value || null,
       status: root.querySelector('#x-status').value,
-      is_asset: root.querySelector('#x-is-asset').checked,
       notes: root.querySelector('#x-notes').value.trim() || null,
     };
+    if (!exp || paymentTypeChanged) payload.payment_type = paymentType.value;
     let error;
     if (receiptToggle?.checked) {
       try {
@@ -514,7 +499,6 @@ async function refreshAll() {
       statCard('This month', '₹' + s.thisMonth.toFixed(0), 'primary'),
       statCard('Entries this month', s.thisMonthCount),
       statCard('Total logged', '₹' + s.total.toFixed(0), 'warning'),
-      statCard('Assets', '₹' + s.assets.toFixed(0)),
     ].join('');
   }
 }

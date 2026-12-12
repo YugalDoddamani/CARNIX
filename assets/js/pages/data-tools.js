@@ -1,4 +1,5 @@
 import { supabase } from '../supabase.js?v=20261212-ui';
+import { showConfirm } from '../modal-dialogs.js?v=20261212-modal-system-1';
 import { notify } from '../ui-feedback.js?v=20261212-1';
 import {
   EXPORT_TABLES, IMPORT_FIELDS, IMPORT_ORDER, READ_ONLY_EXPORT_TABLES,
@@ -284,7 +285,7 @@ export function wireDataTools() {
     const insertCount = Object.values(plan.tablePlans).reduce((sum, value) => sum + value.inserts, 0);
     const updateCount = Object.values(plan.tablePlans).reduce((sum, value) => sum + value.updates, 0);
     const message = `Apply this import?\n\n${insertCount} row(s) will be inserted and ${updateCount} matching ID(s) upserted. Case workflow/payment status and protected operational fields will not be overwritten. Audit and dispatch history is export-only. Nothing will be deleted. The database validates and commits the entire import atomically.`;
-    if (!window.confirm(message)) return;
+    if (!await showConfirm(message, { title: 'Apply data import?', confirmLabel: 'Apply import', danger: true })) return;
 
     setBusy(applyButton, true, 'Importing…');
     fileInput.disabled = true;

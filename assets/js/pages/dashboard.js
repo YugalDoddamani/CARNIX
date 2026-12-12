@@ -2,15 +2,30 @@ import { supabase } from '../supabase.js?v=20261212-ui';
 
 let chartInstance = null;
 let chartThemeListenerAdded = false;
+let dashboardCases = [];
+
+const STATUS_LABELS = {
+  'in-queue': 'In Queue', received: 'Received', 'in-production': 'In Production',
+  'quality-check': 'Quality Check', 'ready-for-dispatch': 'Ready for Dispatch',
+  dispatched: 'Dispatched', delivered: 'Delivered', 'delivery-failed': 'Delivery Failed',
+  returned: 'Returned', complete: 'Complete',
+};
 
 async function loadData() {
-  const { data, error } = await supabase
-    .from('cases')
-    .select('*, case_stages(*)')
-    .order('received_date', { ascending: false })
-    .limit(500);
-  if (error) throw error;
-  return data ?? [];
+  const pageSize = 500;
+  const allCases = [];
+  for (let from = 0; ; from += pageSize) {
+    const { data, error } = await supabase
+      .from('cases')
+      .select('*, case_stages(*)')
+      .order('received_date', { ascending: false })
+      .order('id', { ascending: false })
+      .range(from, from + pageSize - 1);
+    if (error) throw error;
+    allCases.push(...(data ?? []));
+    if (!data || data.length < pageSize) break;
+  }
+  return allCases;
 }
 
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
@@ -44,17 +59,28 @@ function dueLabel(c) {
   return `${Math.abs(d)}d late`;
 }
 
-function statCard(label, value, sub, tone = '', icon = '') {
+function statCard(label, value, sub, filter, tone = '') {
   return `
-    <div class="kpi ${tone ? 'kpi-' + tone : ''}">
-      <div class="kpi-head">
-        <span class="kpi-label">${label}</span>
-        ${icon ? `<span class="kpi-icon">${icon}</span>` : ''}
-      </div>
-      <div class="kpi-value">${value}</div>
-      ${sub ? `<div class="kpi-sub">${sub}</div>` : ''}
-    </div>
+    <button class="kpi dash-interactive ${tone ? 'kpi-' + tone : ''}" type="button"
+      data-dashboard-open="${filter}" aria-haspopup="dialog" aria-label="Open ${escapeHtml(label)} details">
+      <span class="kpi-head">
+        <span class="kpi-label">${escapeHtml(label)}</span>
+        <span class="kpi-icon" aria-hidden="true">↗</span>
+      </span>
+      <span class="kpi-value">${value}</span>
+      ${sub ? `<span class="kpi-sub">${escapeHtml(sub)}</span>` : ''}
+    </button>
   `;
+}
+
+function snapshotCard(label, value, filter) {
+  return `<button class="dash-snapshot-item dash-interactive" type="button" data-dashboard-open="${filter}" aria-haspopup="dialog">
+    <span class="dash-snap-label">${escapeHtml(label)}</span><b>${value}</b><span class="dash-snapshot-chevron" aria-hidden="true">↗</span>
+  </button>`;
+}
+
+function localDateKey(date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
 // Build last 14 days of received counts for the chart
@@ -64,7 +90,7 @@ function buildDailyCounts(cases) {
     const d = new Date();
     d.setDate(d.getDate() - i);
     days.push({
-      iso: d.toISOString().slice(0, 10),
+      iso: localDateKey(d),
       label: d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }),
       count: 0,
       revenue: 0,
@@ -81,8 +107,118 @@ function buildDailyCounts(cases) {
   return days;
 }
 
+function dashboardFilterCases(filter) {
+  const active = dashboardCases.filter(c => !['delivered', 'complete'].includes(c.status));
+  if (filter === 'active') return active;
+  if (filter === 'overdue') return active.filter(c => c.delivery_date && daysFrom(c.delivery_date) < 0)
+    .sort((a, b) => new Date(a.delivery_date) - new Date(b.delivery_date));
+  if (filter === 'due-soon') return active.filter(c => {
+    const days = daysFrom(c.delivery_date);
+    return days >= 0 && days <= 7;
+  }).sort((a, b) => new Date(a.delivery_date) - new Date(b.delivery_date));
+  if (filter === 'due-today') return active.filter(c => daysFrom(c.delivery_date) === 0);
+  if (filter === 'due-tomorrow') return active.filter(c => daysFrom(c.delivery_date) === 1);
+  if (filter === 'unpaid') return dashboardCases.filter(c => !c.payment_status);
+  if (filter === 'delivered-month') {
+    const now = new Date();
+    return dashboardCases.filter(c => {
+      if (c.status !== 'delivered' || !c.delivered_at) return false;
+      const date = new Date(c.delivered_at);
+      return date.getMonth() === now.getMonth() && date.getFullYear() === now.getFullYear();
+    });
+  }
+  if (filter === 'delivered-all') return dashboardCases.filter(c => c.status === 'delivered');
+  if (filter === 'recent-14') {
+    const start = new Date();
+    start.setDate(start.getDate() - 13);
+    const from = localDateKey(start);
+    const to = localDateKey(new Date());
+    return dashboardCases.filter(c => c.received_date >= from && c.received_date <= to);
+  }
+  if (filter === 'all') return dashboardCases;
+  if (filter.startsWith('status:')) return dashboardCases.filter(c => c.status === filter.slice(7));
+  if (filter.startsWith('received:')) return dashboardCases.filter(c => c.received_date === filter.slice(9));
+  return [];
+}
+
+function detailStatus(c) {
+  if (!['delivered', 'complete'].includes(c.status) && c.delivery_date && daysFrom(c.delivery_date) < 0) return 'Overdue';
+  return STATUS_LABELS[c.status] ?? 'Unknown';
+}
+
+function dashboardCaseRow(c, filter) {
+  const caseType = c.case_stages?.[0]?.case_type ?? 'Case';
+  const due = c.delivery_date ? `Due ${fmtShort(c.delivery_date)}` : 'No due date';
+  return `<button class="dash-detail-row" type="button" data-dashboard-case-id="${escapeHtml(c.id)}" data-dashboard-case-filter="${escapeHtml(filter)}">
+    <span class="dash-detail-main"><b>${escapeHtml(c.doctor_name || 'Unnamed clinic')}</b><small>${escapeHtml(caseType)}${c.patient_identifier ? ` · ${escapeHtml(c.patient_identifier)}` : ''}</small></span>
+    <span class="dash-detail-side"><span class="dash-detail-status">${escapeHtml(detailStatus(c))}</span><small>${due}</small></span>
+    <span class="dash-detail-total">₹${caseTotal(c).toFixed(0)}</span>
+  </button>`;
+}
+
+function renderDashboardCaseDetail(c) {
+  const stages = c.case_stages ?? [];
+  return `<div class="dash-detail-case">
+    <button type="button" class="dash-detail-back" data-dashboard-back>← Back to list</button>
+    <div class="dash-detail-case-heading"><span class="dash-detail-status">${escapeHtml(detailStatus(c))}</span><h3>${escapeHtml(c.doctor_name || 'Unnamed clinic')}</h3><p>${escapeHtml(c.patient_identifier || 'Case')}</p></div>
+    <dl class="dash-detail-facts"><div><dt>Received</dt><dd>${fmtShort(c.received_date)}</dd></div><div><dt>Expected delivery</dt><dd>${fmtShort(c.delivery_date)}</dd></div><div><dt>Payment status</dt><dd>${c.payment_status ? 'Paid' : 'Unpaid'} · view only</dd></div></dl>
+    <section class="dash-detail-stages"><h4>Billable stages</h4>${stages.length ? stages.map(stage => `<div class="dash-detail-stage"><span>${escapeHtml(stage.case_type)}${stage.label ? ` · ${escapeHtml(stage.label)}` : ''}<small>${Number(stage.quantity)} × ₹${Number(stage.unit_price).toFixed(0)}</small></span><b>₹${Number(stage.amount).toFixed(0)}</b></div>`).join('') : '<p>No billable stages.</p>'}<div class="dash-detail-stage-total"><span>Case total</span><b>₹${caseTotal(c).toFixed(0)}</b></div></section>
+    ${c.notes ? `<section class="dash-detail-notes"><h4>Case notes</h4><p>${escapeHtml(c.notes)}</p></section>` : ''}
+    <a class="btn-primary dash-detail-open-case" href="#/cases">Open cases</a>
+  </div>`;
+}
+
+let activeDashboardPanel = { title: 'All cases', filter: 'all' };
+let dashboardHashListenerAdded = false;
+let dashboardPanelOpener = null;
+
+function openDashboardPanel(title, filter, selectedCaseId = null) {
+  activeDashboardPanel = { title, filter };
+  const root = document.getElementById('dash-detail-root');
+  const content = document.getElementById('dash-detail-content');
+  const heading = document.getElementById('dash-detail-title');
+  const subtitle = document.getElementById('dash-detail-subtitle');
+  if (!root || !content || !heading || !subtitle) return;
+  const cases = dashboardFilterCases(filter);
+  const selectedCase = selectedCaseId ? dashboardCases.find(c => c.id === selectedCaseId) : null;
+  if (root.hidden) dashboardPanelOpener = document.activeElement;
+  heading.textContent = title;
+  subtitle.textContent = selectedCase
+    ? `${selectedCase.doctor_name || 'Case'} · ${detailStatus(selectedCase)}`
+    : `${cases.length} case${cases.length === 1 ? '' : 's'}`;
+  content.innerHTML = selectedCase
+    ? renderDashboardCaseDetail(selectedCase)
+    : cases.length
+      ? `<div class="dash-detail-list">${cases.map(c => dashboardCaseRow(c, filter)).join('')}</div>`
+      : '<div class="dash-detail-empty"><span aria-hidden="true">✓</span><b>Nothing to show</b><p>There are no cases in this group right now.</p></div>';
+  root.hidden = false;
+  document.body.classList.add('dash-panel-open');
+  root.querySelector('[data-dashboard-close]')?.focus();
+}
+
+function closeDashboardPanel() {
+  const root = document.getElementById('dash-detail-root');
+  if (root && !root.hidden) root.hidden = true;
+  document.body.classList.remove('dash-panel-open');
+  if (dashboardPanelOpener?.isConnected) dashboardPanelOpener.focus();
+  dashboardPanelOpener = null;
+}
+
+function dashboardFilterTitle(filter) {
+  const titles = {
+    active: 'Active cases', overdue: 'Overdue cases', 'due-soon': 'Due in the next 7 days',
+    'due-today': 'Due today', 'due-tomorrow': 'Due tomorrow', unpaid: 'Unpaid cases',
+    'delivered-month': 'Delivered this month', 'delivered-all': 'All delivered cases', 'recent-14': 'Cases received in the last 14 days', all: 'All cases',
+  };
+  if (titles[filter]) return titles[filter];
+  if (filter.startsWith('status:')) return `${STATUS_LABELS[filter.slice(7)] ?? 'Unknown'} cases`;
+  if (filter.startsWith('received:')) return `Cases received ${fmtShort(filter.slice(9))}`;
+  return 'Cases';
+}
+
 export async function renderDashboard(user) {
   const cases = await loadData();
+  dashboardCases = cases;
 
   const active = cases.filter(c => !['delivered', 'complete'].includes(c.status));
   const overdue = active
@@ -119,55 +255,41 @@ export async function renderDashboard(user) {
     </div>
 
     <div class="kpi-row">
-      ${statCard('Active cases', active.length, `${dueSoon.length} due this week`)}
-      ${statCard('Overdue',      overdue.length, overdue.length ? 'Needs attention' : 'All on track', overdue.length ? 'danger' : '')}
-      ${statCard('Unpaid',       '₹' + unpaidTotal.toFixed(0), `${unpaidCases.length} cases pending`, 'warning')}
-      ${statCard('Delivered',    deliveredThisMonth, 'This month', 'success')}
+      ${statCard('Active cases', active.length, `${dueSoon.length} due this week`, 'active')}
+      ${statCard('Overdue', overdue.length, overdue.length ? 'Needs attention' : 'All on track', 'overdue', overdue.length ? 'danger' : '')}
+      ${statCard('Unpaid', '₹' + unpaidTotal.toFixed(0), `${unpaidCases.length} cases · view only`, 'unpaid', 'warning')}
+      ${statCard('Delivered', deliveredThisMonth, 'This month', 'delivered-month', 'success')}
     </div>
 
     <div class="dash-two-col attention-grid">
       <div class="dash-section">
         <div class="dash-card-head">
-          <div>
-            <h4>Coming up · next 7 days</h4>
-            <span class="dash-card-sub">${dueSoon.length} case${dueSoon.length === 1 ? '' : 's'}</span>
-          </div>
+          <button class="dash-section-trigger" type="button" data-dashboard-open="due-soon" aria-haspopup="dialog">
+            <span><strong>Coming up · next 7 days</strong><span class="dash-card-sub">${dueSoon.length} case${dueSoon.length === 1 ? '' : 's'}</span></span><span aria-hidden="true">↗</span>
+          </button>
         </div>
         <div class="dash-list">
           ${dueSoon.length ? dueSoon.slice(0, 6).map(c => `
-            <a class="dash-row" href="#/cases">
-              <div class="dash-row-left">
-                <b>${escapeHtml(c.doctor_name)}</b>
-                <span>${escapeHtml(c.case_stages?.[0]?.case_type ?? '—')}</span>
-              </div>
-              <div class="dash-row-right">
-                <span class="dash-date">${fmtShort(c.delivery_date)}</span>
-                <span class="dash-pill primary">${dueLabel(c)}</span>
-              </div>
-            </a>
+            <button class="dash-row" type="button" data-dashboard-case-id="${escapeHtml(c.id)}" data-dashboard-case-filter="due-soon">
+              <span class="dash-row-left"><b>${escapeHtml(c.doctor_name)}</b><span>${escapeHtml(c.case_stages?.[0]?.case_type ?? '—')}</span></span>
+              <span class="dash-row-right"><span class="dash-date">${fmtShort(c.delivery_date)}</span><span class="dash-pill primary">${dueLabel(c)}</span></span>
+            </button>
           `).join('') : '<div class="dash-empty">Nothing due this week</div>'}
         </div>
       </div>
 
       <div class="dash-section">
         <div class="dash-card-head">
-          <div>
-            <h4>Past due</h4>
-            <span class="dash-card-sub">${overdue.length} case${overdue.length === 1 ? '' : 's'}</span>
-          </div>
+          <button class="dash-section-trigger" type="button" data-dashboard-open="overdue" aria-haspopup="dialog">
+            <span><strong>Past due</strong><span class="dash-card-sub">${overdue.length} case${overdue.length === 1 ? '' : 's'}</span></span><span aria-hidden="true">↗</span>
+          </button>
         </div>
         <div class="dash-list">
           ${overdue.length ? overdue.slice(0, 6).map(c => `
-            <a class="dash-row" href="#/cases">
-              <div class="dash-row-left">
-                <b>${escapeHtml(c.doctor_name)}</b>
-                <span>${escapeHtml(c.case_stages?.[0]?.case_type ?? '—')}</span>
-              </div>
-              <div class="dash-row-right">
-                <span class="dash-date overdue">${fmtShort(c.delivery_date)}</span>
-                <span class="dash-pill danger">${dueLabel(c)}</span>
-              </div>
-            </a>
+            <button class="dash-row" type="button" data-dashboard-case-id="${escapeHtml(c.id)}" data-dashboard-case-filter="overdue">
+              <span class="dash-row-left"><b>${escapeHtml(c.doctor_name)}</b><span>${escapeHtml(c.case_stages?.[0]?.case_type ?? '—')}</span></span>
+              <span class="dash-row-right"><span class="dash-date overdue">${fmtShort(c.delivery_date)}</span><span class="dash-pill danger">${dueLabel(c)}</span></span>
+            </button>
           `).join('') : '<div class="dash-empty">No overdue cases 🎉</div>'}
         </div>
       </div>
@@ -176,33 +298,20 @@ export async function renderDashboard(user) {
     <div class="dash-main">
       <div class="dash-chart-card">
         <div class="dash-card-head">
-          <div>
-            <h4>Case volume</h4>
-            <span class="dash-card-sub">Last 14 days</span>
-          </div>
+          <button class="dash-section-trigger" type="button" data-dashboard-open="recent-14" aria-haspopup="dialog">
+            <span><strong>Case volume</strong><span class="dash-card-sub">Last 14 days · select a bar for that day</span></span><span aria-hidden="true">↗</span>
+          </button>
         </div>
         <div class="chart-wrap">
-          <canvas id="volume-chart"></canvas>
+          <canvas id="volume-chart" role="img" aria-label="Interactive case volume chart for the last 14 days. Select a bar to see cases received that day."></canvas>
         </div>
       </div>
 
       <div class="dash-snapshot">
-        <div class="dash-snapshot-item">
-          <span class="dash-snap-label">Due today</span>
-          <b>${active.filter(c => daysFrom(c.delivery_date) === 0).length}</b>
-        </div>
-        <div class="dash-snapshot-item">
-          <span class="dash-snap-label">Due tomorrow</span>
-          <b>${active.filter(c => daysFrom(c.delivery_date) === 1).length}</b>
-        </div>
-        <div class="dash-snapshot-item">
-          <span class="dash-snap-label">Delivered total</span>
-          <b>${cases.filter(c => c.status === 'delivered').length}</b>
-        </div>
-        <div class="dash-snapshot-item">
-          <span class="dash-snap-label">All-time cases</span>
-          <b>${cases.length}</b>
-        </div>
+        ${snapshotCard('Due today', active.filter(c => daysFrom(c.delivery_date) === 0).length, 'due-today')}
+        ${snapshotCard('Due tomorrow', active.filter(c => daysFrom(c.delivery_date) === 1).length, 'due-tomorrow')}
+        ${snapshotCard('Delivered total', cases.filter(c => c.status === 'delivered').length, 'delivered-all')}
+        ${snapshotCard('All-time cases', cases.length, 'all')}
       </div>
     </div>
 
@@ -212,7 +321,7 @@ export async function renderDashboard(user) {
           <h4>Recent cases</h4>
           <span class="dash-card-sub">Latest entries</span>
         </div>
-        <a href="#/cases" class="dash-link">View all →</a>
+        <button type="button" class="dash-link dash-link-button" data-dashboard-open="all" aria-haspopup="dialog">View all →</button>
       </div>
       ${recent.length ? `
         <div class="table-wrap">
@@ -230,20 +339,20 @@ export async function renderDashboard(user) {
             <tbody>
               ${recent.map(c => {
                 const overdue = !['delivered', 'complete'].includes(c.status) && c.delivery_date && daysFrom(c.delivery_date) < 0;
-                const statusLabels = { 'in-queue': 'In Queue', received: 'Received', 'in-production': 'In Production', 'quality-check': 'Quality Check', 'ready-for-dispatch': 'Ready for Dispatch', dispatched: 'Dispatched', delivered: 'Delivered', 'delivery-failed': 'Delivery Failed', returned: 'Returned', complete: 'Complete' };
-                const status = overdue ? 'Overdue' : (statusLabels[c.status] ?? 'Unknown');
+                const status = overdue ? 'Overdue' : (STATUS_LABELS[c.status] ?? 'Unknown');
+                const filter = overdue ? 'overdue' : `status:${c.status}`;
                 const cls = overdue || c.status === 'delivery-failed' ? 'danger'
                           : ['delivered', 'complete', 'ready-for-dispatch'].includes(c.status) ? 'success'
                           : c.status === 'quality-check' || c.status === 'returned' ? 'warning'
                           : 'primary';
                 return `
-                 <tr>
+                 <tr data-dashboard-case-row="${escapeHtml(c.id)}">
   <td class="dash-cell-received" data-label="Received">${fmtShort(c.received_date)}</td>
-  <td class="dash-cell-doctor" data-label="Doctor"><b>${escapeHtml(c.doctor_name)}</b></td>
+  <td class="dash-cell-doctor" data-label="Doctor"><button class="dash-case-table-trigger" type="button" data-dashboard-case-id="${escapeHtml(c.id)}" data-dashboard-case-filter="all">${escapeHtml(c.doctor_name)}</button></td>
   <td class="dash-cell-case" data-label="Case">${escapeHtml(c.case_stages?.[0]?.case_type ?? '—')}</td>
   <td class="dash-cell-delivery ${overdue ? 'cell-overdue' : ''}" data-label="Delivery">${fmtShort(c.delivery_date)}</td>
   <td class="dash-cell-total" data-label="Total">₹${caseTotal(c).toFixed(0)}</td>
-  <td class="dash-cell-status" data-label="Status"><span class="badge badge-${cls}">${status}</span></td>
+  <td class="dash-cell-status" data-label="Status"><button class="badge badge-${cls} dash-status-trigger" type="button" data-dashboard-status="${escapeHtml(filter)}" aria-haspopup="dialog">${escapeHtml(status)}</button></td>
 </tr>
                 `;
               }).join('')}
@@ -253,7 +362,13 @@ export async function renderDashboard(user) {
       ` : '<div class="dash-empty">No cases yet. Create one to see it here.</div>'}
     </div>
 
-
+    <div class="dash-panel-root" id="dash-detail-root" hidden>
+      <button class="dash-panel-backdrop" type="button" data-dashboard-close aria-label="Close dashboard details"></button>
+      <section class="dash-panel" role="dialog" aria-modal="true" aria-labelledby="dash-detail-title" aria-describedby="dash-detail-subtitle" tabindex="-1">
+        <header class="dash-panel-header"><div><span class="workspace-eyebrow">DASHBOARD DETAILS</span><h2 id="dash-detail-title">Cases</h2><p id="dash-detail-subtitle"></p></div><button type="button" class="dash-panel-close" data-dashboard-close aria-label="Close">×</button></header>
+        <div class="dash-panel-content" id="dash-detail-content"></div>
+      </section>
+    </div>
   `;
 }
 
@@ -271,35 +386,66 @@ function updateDashboardChartTheme() {
 }
 
 export function wireDashboard() {
+  if (!dashboardHashListenerAdded) {
+    window.addEventListener('hashchange', closeDashboardPanel);
+    dashboardHashListenerAdded = true;
+  }
   if (!chartThemeListenerAdded) {
     window.addEventListener('carnix:theme-change', updateDashboardChartTheme);
     chartThemeListenerAdded = true;
   }
+  const app = document.getElementById('app');
+  app?.addEventListener('click', event => {
+    const close = event.target.closest('[data-dashboard-close]');
+    if (close) { closeDashboardPanel(); return; }
+    const back = event.target.closest('[data-dashboard-back]');
+    if (back) { openDashboardPanel(activeDashboardPanel.title, activeDashboardPanel.filter); return; }
+    const status = event.target.closest('[data-dashboard-status]');
+    if (status) {
+      const filter = status.dataset.dashboardStatus;
+      openDashboardPanel(dashboardFilterTitle(filter), filter);
+      return;
+    }
+    const opener = event.target.closest('[data-dashboard-open]');
+    if (opener) {
+      const filter = opener.dataset.dashboardOpen;
+      openDashboardPanel(dashboardFilterTitle(filter), filter);
+      return;
+    }
+    const caseButton = event.target.closest('[data-dashboard-case-id]');
+    if (caseButton) {
+      const filter = caseButton.dataset.dashboardCaseFilter || 'all';
+      const title = filter === 'all' ? 'Recent cases' : dashboardFilterTitle(filter);
+      openDashboardPanel(title, filter, caseButton.dataset.dashboardCaseId);
+      return;
+    }
+    const tableRow = event.target.closest('[data-dashboard-case-row]');
+    if (tableRow) openDashboardPanel('Recent cases', 'all', tableRow.dataset.dashboardCaseRow);
+  });
+  app?.addEventListener('keydown', event => {
+    const panel = document.getElementById('dash-detail-root');
+    if (event.key === 'Escape') { closeDashboardPanel(); return; }
+    if (event.key === 'Tab' && panel && !panel.hidden) {
+      const focusable = [...panel.querySelectorAll('button:not([disabled]),a[href],input:not([disabled]),[tabindex]:not([tabindex="-1"])')];
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+    }
+  });
   const canvas = document.getElementById('volume-chart');
   if (!canvas || typeof Chart === 'undefined') return;
 
   // Destroy prior instance if any
   if (chartInstance) { chartInstance.destroy(); chartInstance = null; }
 
-  // Reload data to build the chart series (cheap — small dataset)
-  supabase
-    .from('cases')
-    .select('received_date, case_stages(amount)')
-    .order('received_date', { ascending: false })
-    .limit(500)
-    .then(({ data }) => {
-      const cases = (data ?? []).map(c => ({
-        received_date: c.received_date,
-        case_stages: c.case_stages ?? [],
-      }));
-      const daily = buildDailyCounts(cases);
+  const daily = buildDailyCounts(dashboardCases);
+  const styles = getComputedStyle(document.documentElement);
+  const primary = styles.getPropertyValue('--primary').trim() || '#1E3F73';
+  const gridColor = styles.getPropertyValue('--border').trim() || '#e2e6e8';
+  const textColor = styles.getPropertyValue('--text-muted').trim() || '#6B7280';
 
-      const styles = getComputedStyle(document.documentElement);
-      const primary = styles.getPropertyValue('--primary').trim() || '#1E3F73';
-      const gridColor = styles.getPropertyValue('--border').trim() || '#e2e6e8';
-      const textColor = styles.getPropertyValue('--text-muted').trim() || '#6B7280';
-
-      chartInstance = new Chart(canvas, {
+  chartInstance = new Chart(canvas, {
         type: 'bar',
         data: {
           labels: daily.map(d => d.label),
@@ -314,6 +460,15 @@ export function wireDashboard() {
         options: {
           responsive: true,
           maintainAspectRatio: false,
+          onClick: (_event, elements) => {
+            if (!elements.length) return;
+            const point = daily[elements[0].index];
+            const filter = `received:${point.iso}`;
+            openDashboardPanel(dashboardFilterTitle(filter), filter);
+          },
+          onHover: (event, elements) => {
+            if (event?.native?.target) event.native.target.style.cursor = elements.length ? 'pointer' : 'default';
+          },
           plugins: {
             legend: { display: false },
             tooltip: {
@@ -341,6 +496,5 @@ export function wireDashboard() {
             },
           },
         },
-      });
-    });
+  });
 }

@@ -182,6 +182,10 @@ The first Phase 1 step is the authorized live-project/catalog inspection documen
 
 The dedicated Case Workspace, doctor directory, stable case reference, and structured workflow are not yet implemented. Dispatch/QC, public customer links, and payment-gateway work are later roadmap scope and should not be added ahead of reliable case/history data.
 
+## Phase 2 — Production, quality control, and logistics
+
+Phase 2 has started with a design/read-only foundation in [`docs/phase-2-production-qc-logistics-plan.md`](docs/phase-2-production-qc-logistics-plan.md). The live schema has no production-task, QC, remake, dispatch, dispatch-item, or case-event tables, and the current case-status constraint cannot represent QC clearance or dispatch. Phase 2 implementation must wait for the Phase 1 workflow/history foundation, trusted migration reconciliation, staging, and backup/restore verification. Initial scope is manual dispatch tracking; do not claim courier tracking without a verified provider integration.
+
 ## Development and verification
 
 The main application has no package manifest, build pipeline, or standard automated unit-test suite. Use a static HTTP server or Cloudflare Pages preview; ES modules should not be tested by opening the files as `file://` URLs. If working on the separate `lab-tour/` tools, follow [`lab-tour/README.md`](lab-tour/README.md) for its own commands and dependencies.

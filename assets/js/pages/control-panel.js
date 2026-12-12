@@ -1,5 +1,5 @@
-import { supabase } from '../supabase.js';
-import { invalidateSettings } from '../pdf-helpers.js';
+import { supabase } from '../supabase.js?v=20261212-ui';
+import { invalidateSettings } from '../pdf-helpers.js?v=20261212-ui';
 
 let settings = null;
 let storageStats = null;

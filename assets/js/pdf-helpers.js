@@ -1,4 +1,4 @@
-import { supabase } from './supabase.js';
+import { supabase } from './supabase.js?v=20261212-ui';
 
 // ============================================================
 // Image loader — used for logo + QR in PDFs

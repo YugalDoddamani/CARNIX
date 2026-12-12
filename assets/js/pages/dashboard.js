@@ -1,6 +1,7 @@
-import { supabase } from '../supabase.js';
+import { supabase } from '../supabase.js?v=20261212-ui';
 
 let chartInstance = null;
+let chartThemeListenerAdded = false;
 
 async function loadData() {
   const { data, error } = await supabase
@@ -109,11 +110,12 @@ export async function renderDashboard(user) {
 
   return `
     <div class="dash-header">
-      <div>
-        <h2>Hello, ${escapeHtml(firstName)}</h2>
-        <p>${new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })} · snapshot of your lab</p>
+      <div class="dash-welcome">
+        <span class="workspace-eyebrow"><span class="live-dot"></span> OPERATIONS · ${new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</span>
+        <h2>Good ${new Date().getHours() < 12 ? 'morning' : new Date().getHours() < 17 ? 'afternoon' : 'evening'}, ${escapeHtml(firstName)}.</h2>
+        <p>Your bench at a glance. Here’s what needs attention today.</p>
       </div>
-      <a class="btn-primary" href="#/cases/new">+ New Case</a>
+      <div class="dash-hero-tools"><img src="/assets/dental-crown.webp" alt="Digital dental crown" width="78" height="78" /><a class="btn-primary" href="#/cases/new"><span aria-hidden="true">＋</span> New case</a></div>
     </div>
 
     <div class="kpi-row">
@@ -121,6 +123,54 @@ export async function renderDashboard(user) {
       ${statCard('Overdue',      overdue.length, overdue.length ? 'Needs attention' : 'All on track', overdue.length ? 'danger' : '')}
       ${statCard('Unpaid',       '₹' + unpaidTotal.toFixed(0), `${unpaidCases.length} cases pending`, 'warning')}
       ${statCard('Delivered',    deliveredThisMonth, 'This month', 'success')}
+    </div>
+
+    <div class="dash-two-col attention-grid">
+      <div class="dash-section">
+        <div class="dash-card-head">
+          <div>
+            <h4>Coming up · next 7 days</h4>
+            <span class="dash-card-sub">${dueSoon.length} case${dueSoon.length === 1 ? '' : 's'}</span>
+          </div>
+        </div>
+        <div class="dash-list">
+          ${dueSoon.length ? dueSoon.slice(0, 6).map(c => `
+            <a class="dash-row" href="#/cases">
+              <div class="dash-row-left">
+                <b>${escapeHtml(c.doctor_name)}</b>
+                <span>${escapeHtml(c.case_stages?.[0]?.case_type ?? '—')}</span>
+              </div>
+              <div class="dash-row-right">
+                <span class="dash-date">${fmtShort(c.delivery_date)}</span>
+                <span class="dash-pill primary">${dueLabel(c)}</span>
+              </div>
+            </a>
+          `).join('') : '<div class="dash-empty">Nothing due this week</div>'}
+        </div>
+      </div>
+
+      <div class="dash-section">
+        <div class="dash-card-head">
+          <div>
+            <h4>Past due</h4>
+            <span class="dash-card-sub">${overdue.length} case${overdue.length === 1 ? '' : 's'}</span>
+          </div>
+        </div>
+        <div class="dash-list">
+          ${overdue.length ? overdue.slice(0, 6).map(c => `
+            <a class="dash-row" href="#/cases">
+              <div class="dash-row-left">
+                <b>${escapeHtml(c.doctor_name)}</b>
+                <span>${escapeHtml(c.case_stages?.[0]?.case_type ?? '—')}</span>
+              </div>
+              <div class="dash-row-right">
+                <span class="dash-date overdue">${fmtShort(c.delivery_date)}</span>
+                <span class="dash-pill danger">${dueLabel(c)}</span>
+              </div>
+            </a>
+          `).join('') : '<div class="dash-empty">No overdue cases 🎉</div>'}
+        </div>
+      </div>
     </div>
 
     <div class="dash-main">
@@ -203,57 +253,28 @@ export async function renderDashboard(user) {
       ` : '<div class="dash-empty">No cases yet. Create one to see it here.</div>'}
     </div>
 
-    <div class="dash-two-col">
-      <div class="dash-section">
-        <div class="dash-card-head">
-          <div>
-            <h4>Due next 7 days</h4>
-            <span class="dash-card-sub">${dueSoon.length} case${dueSoon.length === 1 ? '' : 's'}</span>
-          </div>
-        </div>
-        <div class="dash-list">
-          ${dueSoon.length ? dueSoon.slice(0, 6).map(c => `
-            <div class="dash-row">
-              <div class="dash-row-left">
-                <b>${escapeHtml(c.doctor_name)}</b>
-                <span>${escapeHtml(c.case_stages?.[0]?.case_type ?? '—')}</span>
-              </div>
-              <div class="dash-row-right">
-                <span class="dash-date">${fmtShort(c.delivery_date)}</span>
-                <span class="dash-pill primary">${dueLabel(c)}</span>
-              </div>
-            </div>
-          `).join('') : '<div class="dash-empty">Nothing due this week</div>'}
-        </div>
-      </div>
 
-      <div class="dash-section">
-        <div class="dash-card-head">
-          <div>
-            <h4>Overdue</h4>
-            <span class="dash-card-sub">${overdue.length} case${overdue.length === 1 ? '' : 's'}</span>
-          </div>
-        </div>
-        <div class="dash-list">
-          ${overdue.length ? overdue.slice(0, 6).map(c => `
-            <div class="dash-row">
-              <div class="dash-row-left">
-                <b>${escapeHtml(c.doctor_name)}</b>
-                <span>${escapeHtml(c.case_stages?.[0]?.case_type ?? '—')}</span>
-              </div>
-              <div class="dash-row-right">
-                <span class="dash-date overdue">${fmtShort(c.delivery_date)}</span>
-                <span class="dash-pill danger">${dueLabel(c)}</span>
-              </div>
-            </div>
-          `).join('') : '<div class="dash-empty">No overdue cases 🎉</div>'}
-        </div>
-      </div>
-    </div>
   `;
 }
 
+function updateDashboardChartTheme() {
+  if (!chartInstance) return;
+  const styles = getComputedStyle(document.documentElement);
+  const primary = styles.getPropertyValue('--primary').trim();
+  const muted = styles.getPropertyValue('--text-muted').trim();
+  const border = styles.getPropertyValue('--border').trim();
+  chartInstance.data.datasets[0].backgroundColor = primary;
+  chartInstance.options.scales.x.ticks.color = muted;
+  chartInstance.options.scales.y.ticks.color = muted;
+  chartInstance.options.scales.y.grid.color = border;
+  chartInstance.update('none');
+}
+
 export function wireDashboard() {
+  if (!chartThemeListenerAdded) {
+    window.addEventListener('carnix:theme-change', updateDashboardChartTheme);
+    chartThemeListenerAdded = true;
+  }
   const canvas = document.getElementById('volume-chart');
   if (!canvas || typeof Chart === 'undefined') return;
 
@@ -275,7 +296,7 @@ export function wireDashboard() {
 
       const styles = getComputedStyle(document.documentElement);
       const primary = styles.getPropertyValue('--primary').trim() || '#1E3F73';
-      const gridColor = 'rgba(0,0,0,.06)';
+      const gridColor = styles.getPropertyValue('--border').trim() || '#e2e6e8';
       const textColor = styles.getPropertyValue('--text-muted').trim() || '#6B7280';
 
       chartInstance = new Chart(canvas, {

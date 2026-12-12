@@ -1,4 +1,4 @@
-import { supabase } from '../supabase.js';
+import { supabase } from '../supabase.js?v=20261212-ui';
 
 let allItems = [];
 
@@ -65,8 +65,9 @@ export async function renderPriceList() {
   await loadData();
 
   return `
-    <div class="page-header-actions">
-      <button class="btn-primary" id="add-price">+ Add Item</button>
+    <div class="ops-page-heading">
+      <div><span class="page-kicker">RESOURCES / CATALOGUE</span><h1>Price list</h1><p>Current rates used when entering new casework.</p></div>
+      <button class="btn-primary" id="add-price"><span aria-hidden="true">＋</span> Add item</button>
     </div>
 
     <div class="table-wrap neu-card desktop-only">

@@ -1,4 +1,4 @@
-import { supabase } from '../supabase.js';
+import { supabase } from '../supabase.js?v=20261212-ui';
 
 let allItems = [];
 let activeFilter = 'all'; // all | low | out
@@ -134,8 +134,9 @@ export async function renderInventory() {
   const filtered = filterItems();
 
   return `
-    <div class="page-header-actions">
-      <button class="btn-primary" id="new-item-btn">+ Add Item</button>
+    <div class="ops-page-heading">
+      <div><span class="page-kicker">RESOURCES / MATERIALS</span><h1>Inventory</h1><p>On-hand quantities and replenishment thresholds.</p></div>
+      <button class="btn-primary" id="new-item-btn"><span aria-hidden="true">＋</span> Add item</button>
     </div>
 
     <div class="stats-row">

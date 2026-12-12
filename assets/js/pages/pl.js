@@ -1,6 +1,7 @@
-import { supabase } from '../supabase.js';
+import { supabase } from '../supabase.js?v=20261212-ui';
 
 let chartInstance = null;
+let chartThemeListenerAdded = false;
 let currentYear = new Date().getFullYear();
 
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -116,8 +117,8 @@ export async function renderPL() {
   return `
     <div class="pl-header">
       <div>
-        <h2>Profit &amp; Loss</h2>
-        <p>Year ${currentYear} · closed cases + logged expenses</p>
+        <h1>Profit &amp; Loss</h1>
+        <p>FINANCE / REPORTING · ${currentYear} · Paid cases and recorded expenses</p>
       </div>
       <label class="pl-year">
         <span>Year</span>
@@ -227,7 +228,27 @@ export async function renderPL() {
 }
 
 // ---------- Wire ----------
+function updatePLChartTheme() {
+  if (!chartInstance) return;
+  const styles = getComputedStyle(document.documentElement);
+  const primary = styles.getPropertyValue('--primary').trim();
+  const danger = styles.getPropertyValue('--danger').trim();
+  const muted = styles.getPropertyValue('--text-muted').trim();
+  const border = styles.getPropertyValue('--border').trim();
+  chartInstance.data.datasets[0].backgroundColor = primary;
+  chartInstance.data.datasets[1].backgroundColor = danger;
+  chartInstance.options.plugins.legend.labels.color = muted;
+  chartInstance.options.scales.x.ticks.color = muted;
+  chartInstance.options.scales.y.ticks.color = muted;
+  chartInstance.options.scales.y.grid.color = border;
+  chartInstance.update('none');
+}
+
 export function wirePL() {
+  if (!chartThemeListenerAdded) {
+    window.addEventListener('carnix:theme-change', updatePLChartTheme);
+    chartThemeListenerAdded = true;
+  }
   const canvas = document.getElementById('pl-chart');
   if (!canvas || typeof Chart === 'undefined') return;
 
@@ -313,7 +334,7 @@ export function wirePL() {
                 font: { size: 10 },
                 callback: (val) => '₹' + Number(val).toLocaleString('en-IN'),
               },
-              grid: { color: 'rgba(0,0,0,.05)', drawBorder: false },
+              grid: { color: styles.getPropertyValue('--border').trim() || '#e2e6e8', drawBorder: false },
             },
           },
         },

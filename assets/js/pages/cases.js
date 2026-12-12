@@ -1,4 +1,4 @@
-import { supabase } from '../supabase.js';
+import { supabase } from '../supabase.js?v=20261212-ui';
 
 let allCases = [];
 let activeFilter = 'all';
@@ -165,8 +165,9 @@ export async function renderCases() {
   const filtered = filterCases();
 
   return `
-    <div class="page-header-actions">
-      <a class="btn-primary" href="#/cases/new">+ New Case</a>
+    <div class="ops-page-heading">
+      <div><span class="page-kicker">WORKSPACE / CASE MANAGEMENT</span><h1>Cases</h1><p>Track incoming work, stage progress and promised delivery.</p></div>
+      <a class="btn-primary" href="#/cases/new"><span aria-hidden="true">＋</span> New case</a>
     </div>
 
     <div class="stats-row">

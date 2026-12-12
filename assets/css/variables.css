@@ -1,118 +1,68 @@
 :root {
-   color-scheme: dark;
-  /* Surfaces */
-  --bg: #F8F9FA;
-  /* Dark Surfaces */
-  --bg: #0E0D0C;              /* Base app canvas */
-  --surface: #17161A;         /* Cards and containers */
-  --surface-hover: #1E2128;   /* Interactive hover states */
-  --surface-soft: #232730;    /* Inputs and inset containers */
-
-  /* Borders */
-  --border: #262930;          /* Clean 1px visual separation */
-  --border-focus: #3A3F4D;
-
-  /* Text */
-  --text: #F0F2F5;            /* Crisp primary text */
-  --text-muted: #8A909E;      /* Secondary text */
-  --text-inverse: #0E0D0C;
-
-  /* Brand Accents (Deep Navy → Vibrant Dark Slate/Indigo for contrast) */
-  --primary: #3B66F5;         /* Accessible accent for dark mode */
-  --primary-dark: #2B4EC0;
-  --primary-soft: rgba(59, 102, 245, 0.12);
-
-  /* Functional Accents */
-  --danger: #FF4D4D;
-  --danger-soft: rgba(255, 77, 77, 0.12);
-  --success: #22C55E;
-  --success-soft: rgba(34, 197, 94, 0.12);
-  --warning: #F59E0B;
-  --warning-soft: rgba(245, 158, 11, 0.12);
-
-  /* Geometry & Elevation */
-  --radius-sm: 8px;
-  --radius: 12px;
-  --radius-lg: 16px;
-
-  /* Type */
-  --font: 'Inter', system-ui, -apple-system, sans-serif;
-
-  /* Layout */
-  --sidebar-w: 240px;
+  color-scheme: light;
+  --bg: #f5f6f4;
+  --surface: #fff;
+  --surface-hover: #f2f5f8;
+  --surface-soft: #f6f8fa;
+  --border: #e2e6e8;
+  --border-focus: #98a7b3;
+  --text: #202832;
+  --text-muted: #6c7882;
+  --text-inverse: #fff;
+  --primary: #315fba;
+  --primary-dark: #244b9c;
+  --primary-soft: #eaf0fc;
+  --danger: #bc493e;
+  --danger-soft: #faeeec;
+  --success: #26784d;
+  --success-soft: #eaf4ee;
+  --warning: #9a6308;
+  --warning-soft: #faf2df;
+  --radius-sm: 6px;
+  --radius: 8px;
+  --radius-lg: 10px;
+  --font: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --sidebar-w: 244px;
   --bottom-nav-h: 60px;
-  --topbar-h: 56px;
+  --topbar-h: 66px;
+  --shadow: 0 1px 2px rgb(28 42 55 / 4%), 0 8px 24px rgb(28 42 55 / 3%);
+  --canvas-grid: rgb(31 53 67 / 3%);
 }
-
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #141719;
+  --surface: #1d2225;
+  --surface-hover: #242b2e;
+  --surface-soft: #181d20;
+  --border: #30383b;
+  --border-focus: #65747b;
+  --text: #e8eceb;
+  --text-muted: #9aa5a8;
+  --text-inverse: #141719;
+  --primary: #8ca9f3;
+  --primary-dark: #a9bef7;
+  --primary-soft: #252e42;
+  --danger: #f38b80;
+  --danger-soft: #382321;
+  --success: #7fc89d;
+  --success-soft: #203328;
+  --warning: #e9bb68;
+  --warning-soft: #392f1e;
+  --shadow: 0 2px 16px rgb(0 0 0 / 18%);
+  --canvas-grid: rgb(255 255 255 / 3%);
+}
 * { box-sizing: border-box; margin: 0; padding: 0; }
-
-html, body {
-  height: 100%;
-  font-family: var(--font);
-  color: var(--text);
-  background: var(--bg);
-  -webkit-font-smoothing: antialiased;
-}
-
-button, input, select, textarea {
-  font-family: inherit;
-  font-size: 0.95rem;
-  color: inherit;
-}
-
+html, body { min-height: 100%; font-family: var(--font); color: var(--text); background: var(--bg); -webkit-font-smoothing: antialiased; }
+button, input, select, textarea { font: inherit; color: inherit; }
 a { color: var(--primary); text-decoration: none; }
-
-/* Modern Dark Flat Cards */
-.neu-card, .card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 20px;
-}
-
-/* Modern Inputs */
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-bottom: 14px;
-}
-.field > span {
-  font-size: 0.82rem;
-  color: var(--text-muted);
-  font-weight: 500;
-}
-.field input, .field select, .neu-input {
-  padding: 12px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface-soft);
-  color: var(--text);
-  outline: none;
-  transition: border-color 0.15s ease, background 0.15s ease;
-}
-.field input:focus, .field select:focus {
-  border-color: var(--primary);
-  background: var(--surface);
-}
-
-/* Flat Primary Button */
-.btn-primary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 10px 16px;
-  border: none;
-  border-radius: var(--radius-sm);
-  background: var(--primary);
-  color: #FFFFFF;
-  font-weight: 600;
-  font-size: 0.9rem;
-  cursor: pointer;
-  transition: background 0.15s ease;
-}
-.btn-primary:hover { background: var(--primary-dark); }
-.btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
-
+.neu-card, .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; }
+.field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+.field > span { font-size: .78rem; color: var(--text-muted); font-weight: 550; }
+.field input, .field select, .field textarea, .neu-input { min-height: 40px; padding: 9px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); outline: none; transition: border-color .15s ease, box-shadow .15s ease; }
+.field input:focus, .field select:focus, .field textarea:focus, .neu-input:focus-visible { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 13%, transparent); }
+.btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 38px; padding: 9px 15px; border: 1px solid var(--primary); border-radius: var(--radius-sm); background: var(--primary); color: #fff; font-weight: 600; font-size: .88rem; cursor: pointer; transition: background .15s ease, border-color .15s ease, transform .15s ease; }
+.btn-primary:hover { background: var(--primary-dark); border-color: var(--primary-dark); }
+.btn-primary:disabled { opacity: .5; cursor: not-allowed; }
 [hidden] { display: none !important; }
+:focus-visible { outline: 3px solid color-mix(in srgb, var(--primary) 70%, white); outline-offset: 2px; }
+::selection { background: color-mix(in srgb, var(--primary) 24%, transparent); }

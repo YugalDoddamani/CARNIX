@@ -37,8 +37,15 @@ The authenticated workspace is routed with URL hashes from `app.html`:
 | `#/inventory` | Inventory | Review stock and adjust quantities | Admin and technician |
 | `#/price-list` | Price list | Maintain the catalog used when pricing new stages | Admin only in the route guard |
 | `#/control-panel` | Control panel | Manage lab settings, branding assets, users, and operational stats | Admin only in the route guard |
+| `#/data-tools` | Import & export | Preview CSV/JSON imports and download authorized data snapshots | Admin route guard + database RPC checks |
 
 The authenticated application is separate from the public login page at `/` and the app shell at `/app.html`. `interface-preview.html` is a design preview, not a production workflow.
+
+### Import and export
+
+The admin Data Tools screen exports CSV per table or a JSON snapshot across cases, case stages, inventory, expenses, price list, production tasks, QC reviews, dispatches, dispatch items, and case activity. Invoice tables and case payment/invoice-link fields are excluded. CSV/JSON imports are previewed, validated, and sent as one database transaction; matching record IDs are upserted, absent IDs receive new UUIDs, and records missing from a file are never deleted. Case workflow/payment state, task status/assignment/timestamps, QC reviews, dispatch history, and case-event history are protected from import. Related case references are checked before apply and enforced by PostgreSQL constraints.
+
+The database RPC migration is `sql/20261212184000_admin_data_transfer.sql`. It is committed as source in this branch, **not yet applied to the connected Supabase project**. The screen and database RPC both check the admin role; until that migration is applied, import and export endpoints are unavailable and fail closed. Validate against a staging project and actual admin/technician accounts before production rollout.
 
 ### Case and billing model
 
@@ -70,7 +77,7 @@ CARNIX uses two application roles:
 - **`admin`** — intended to manage finance, settings, users, and the price list, as well as normal lab work.
 - **`tech`** — intended to work with cases and inventory without admin-only finance/settings actions.
 
-The router hides admin-only screens for technician accounts, but **UI hiding is not an authorization boundary**. Supabase RLS and server-side checks must enforce access. RLS is enabled on the five new Phase 2 tables. Their grants are narrowed: case events are read-only; QC reviews are read-only directly and submitted through an RPC; dispatch creation and lifecycle changes use RPCs while dispatch records/items are read-only directly; production tasks allow read/insert/update with admin-only deletion. The existing case/case-stage policy gap remains: authenticated users can update cases and edit/delete case stages. Rollback-only smoke tests exercised the new authenticated task/QC/multi-case dispatch path under one synthetic JWT claim, but separate real admin and technician accounts have not been tested.
+The router hides admin-only screens for technician accounts, but **UI hiding is not an authorization boundary**. Supabase RLS and server-side checks must enforce access. RLS is enabled on the five new Phase 2 tables. Their grants are narrowed: case events are read-only; QC reviews are read-only directly and submitted through an RPC; dispatch creation and lifecycle changes use RPCs while dispatch records/items are read-only directly; production tasks allow read/insert/update with admin-only deletion. The existing case/case-stage policy gap remains: authenticated users can update cases and edit/delete case stages. The new `#/data-tools` route calls dedicated `SECURITY DEFINER` RPCs that independently verify `public.users.role = 'admin'`; the matching migration is in this branch but has **not** been applied to Supabase. Until it is applied, those RPCs do not exist and import/export will fail closed. The local database-RPC smoke test uses a synthetic JWT claim; separate real admin and technician accounts have not been tested.
 
 Other observed controls include admin-gated writes for finance, settings, price-list, inventory, and branding objects; authenticated case reads/inserts; and a public read policy for the public `branding` bucket. New user profiles are created by an auth trigger with the `tech` role; user-submitted metadata is not used to assign an admin role.
 
@@ -127,11 +134,12 @@ assets/
   css/                           Tokens, app/auth layouts, refinements, skeletons, PWA, and Phase 2 styles
   js/
     app.js                       Auth guard, hash router, role-based route gating
+    data-transfer.js             CSV/JSON parsing, export schemas, and import validation
     supabase.js                  Client setup from injected runtime config
     pwa.js                       Install UI and service-worker registration
     pdf-helpers.js               PDF asset/settings helpers
     pages/                       Dashboard, cases, production, billing, expenses,
-                                 P&L, inventory, price list, control panel
+                                 P&L, inventory, price list, control panel, data tools
 sql/
   001_schema.sql                 Historical initial schema and initial RLS/triggers
   002_seed_price_list.sql        Initial price-list seed data
@@ -149,6 +157,8 @@ sql/
                                   Require itemized dispatch evidence for new delivery transitions
   20261212183055_phase2_returned_case_transition.sql
                                   Allow returned dispatches to set case outcomes atomically
+  20261212184000_admin_data_transfer.sql
+                                  Pending migration: admin-only paged exports and atomic allow-listed imports
 lab-tour/                         Standalone interactive lab-tour experience and tooling
 study-desk-ui-refresh/            Separate study/learning microsite and design work
 snapshots/                        Local fictional-fixture UI screenshots

@@ -1,7 +1,9 @@
 import { supabase } from '../supabase.js?v=20261212-ui';
 import { notify } from '../ui-feedback.js?v=20261212-1';
+import { pageWindow, renderPagination } from '../list-pagination.js?v=20261212-list-1';
 
 let allCases = [];
+let casesPage = 1;
 let activeFilter = 'all';
 let searchQuery = '';
 let priceList = [];
@@ -114,7 +116,7 @@ function statusOf(c) {
 // ================= DESKTOP TABLE ROWS =================
 function renderRows(list) {
   if (!list.length) {
-    return `<tr><td colspan="6" class="empty-row">No cases yet</td></tr>`;
+    return `<tr><td colspan="6" class="empty-row">No cases to show</td></tr>`;
   }
   return list.map(c => {
     const st = statusOf(c);
@@ -147,7 +149,7 @@ function renderRows(list) {
 // ================= MOBILE LIST =================
 function renderMobileRows(list) {
   if (!list.length) {
-    return `<div class="empty-row">No cases yet</div>`;
+    return `<div class="empty-row">No cases to show</div>`;
   }
   return list.map(c => {
     const st = statusOf(c);
@@ -183,6 +185,8 @@ export async function renderCases() {
   await loadData();
   const s = computeStats(allCases);
   const filtered = filterCases();
+  const page = pageWindow(filtered, casesPage);
+  casesPage = page.page;
 
   return `
     <div class="ops-page-heading">
@@ -222,14 +226,15 @@ export async function renderCases() {
             <th></th>
           </tr>
         </thead>
-        <tbody id="cases-rows">${renderRows(filtered)}</tbody>
+        <tbody id="cases-rows">${renderRows(page.items)}</tbody>
       </table>
     </div>
 
     <!-- Mobile list -->
     <div class="mobile-cases mobile-only" id="cases-mobile">
-      ${renderMobileRows(filtered)}
+      ${renderMobileRows(page.items)}
     </div>
+    <div id="cases-pagination">${renderPagination(page, 'cases')}</div>
 
     <div id="modal-root"></div>
   `;
@@ -240,6 +245,7 @@ export function wireCases() {
   document.querySelectorAll('.chip[data-filter]').forEach(chip => {
     chip.addEventListener('click', () => {
       activeFilter = chip.dataset.filter;
+      casesPage = 1;
       document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
       chip.classList.add('active');
       paintRows();
@@ -253,6 +259,7 @@ export function wireCases() {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => {
       searchQuery = e.target.value.trim();
+      casesPage = 1;
       paintRows();
     }, 180);
   });
@@ -260,6 +267,8 @@ export function wireCases() {
     // Row / kebab clicks — scoped to #app so it's GC'd when the page is replaced
   const appRoot = document.getElementById('app');
   appRoot.addEventListener('click', (e) => {
+    const pageButton = e.target.closest('button[data-list-page="cases"]');
+    if (pageButton) { casesPage = Number(pageButton.dataset.page); paintRows(); document.querySelector('#cases-pagination [aria-current="page"]')?.focus(); return; }
     const kebab = e.target.closest('button[data-action="menu"]');
     if (kebab) { e.stopPropagation(); openActions(kebab.dataset.id, kebab); return; }
     const row = e.target.closest('tr[data-id]');
@@ -271,11 +280,15 @@ export function wireCases() {
 
   
 function paintRows() {
-  const f = filterCases();
+  const filtered = filterCases();
+  const page = pageWindow(filtered, casesPage);
+  casesPage = page.page;
   const desktop = document.getElementById('cases-rows');
   const mobile  = document.getElementById('cases-mobile');
-  if (desktop) desktop.innerHTML = renderRows(f);
-  if (mobile)  mobile.innerHTML  = renderMobileRows(f);
+  const pagination = document.getElementById('cases-pagination');
+  if (desktop) desktop.innerHTML = renderRows(page.items);
+  if (mobile) mobile.innerHTML = renderMobileRows(page.items);
+  if (pagination) pagination.innerHTML = renderPagination(page, 'cases');
 }
 
 // ================= ACTION SHEET =================
@@ -967,6 +980,7 @@ export function wireNewCase() {
       return;
     }
 
+    casesPage = 1;
     notify('Case created');
     window.location.hash = '#/cases';
   });

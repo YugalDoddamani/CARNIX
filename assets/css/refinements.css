@@ -127,6 +127,7 @@
 .bill-preview-actions { border-top:1px solid var(--border); }
 .bill-payment-preview { border-top:1px dashed var(--border); }
 .bill-history-row { border-top:1px solid var(--border); }
+.bill-history-actions .bill-download-button { padding:7px 10px; font-size:.74rem; white-space:nowrap; }
 .pl-header { align-items:center; margin-bottom:20px; }
 .pl-header h1 { font-size:25px; }
 .pl-chart-card { margin-bottom:17px; }

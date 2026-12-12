@@ -2,13 +2,13 @@ import { supabase } from './supabase.js?v=20261212-ui';
 import { renderPriceList, wirePriceList } from './pages/price-list.js?v=20261212-modal-system-1';
 import { renderCases, wireCases, renderNewCase, wireNewCase } from './pages/cases.js?v=20261212-modal-system-1';
 import { renderDashboard, wireDashboard } from './pages/dashboard.js?v=20261212-balanced-dashboard-1';
-import { renderBilling, wireBilling } from './pages/billing.js?v=20261212-modal-system-1';
+import { renderBilling, wireBilling } from './pages/billing.js?v=20261212-invoice-downloads-1';
 import { renderExpenses, wireExpenses } from './pages/expenses.js?v=20261212-modal-system-1';
 import { renderPL, wirePL } from './pages/pl.js?v=20261212-ui';
 import { renderInventory, wireInventory } from './pages/inventory.js?v=20261212-modal-system-1';
 import { renderControlPanel, wireControlPanel } from './pages/control-panel.js?v=20261212-modal-system-1';
 import { renderDataTools, wireDataTools } from './pages/data-tools.js?v=20261212-modal-system-1';
-import { renderProduction, wireProduction } from './pages/production.js?v=20261212-modal-system-1';
+import { renderProduction, wireProduction } from './pages/production.js?v=20261212-production-workspace-1';
 import { renderActivityLog, wireActivityLog } from './pages/activity-log.js?v=20261212-activity-log-1';
 
 // ============================================================

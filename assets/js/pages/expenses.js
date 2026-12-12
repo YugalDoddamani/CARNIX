@@ -54,7 +54,7 @@ function fmtLong(d) {
 async function loadData() {
   const [expensesResult, inventoryResult] = await Promise.all([
     supabase.from('expenses').select('*').order('date', { ascending: false }).limit(1000),
-    supabase.from('inventory').select('id, name, category, unit, quantity').order('name', { ascending: true }),
+    supabase.from('inventory').select('id, name, category, unit, quantity, min_quantity').order('name', { ascending: true }),
   ]);
   if (expensesResult.error) throw expensesResult.error;
   if (inventoryResult.error) throw inventoryResult.error;
@@ -337,7 +337,7 @@ function renderForm(exp = null) {
       </div>`;
   }
   const eligibleItems = allInventory.filter(isEligiblePurchaseItem);
-  const canReceiveStock = !isEdit && inventoryMovementsAvailable;
+  const canReceiveStock = !isEdit;
   return `
     <div class="case-modal-backdrop" id="expense-modal">
       <div class="case-modal" role="dialog" aria-modal="true" aria-label="Expense dialog">
@@ -358,19 +358,20 @@ function renderForm(exp = null) {
           </div></div>
           ${canReceiveStock ? `
             <div class="form-section" id="stock-receipt-section" hidden>
-              <label class="field field-checkbox field-wide"><input type="checkbox" id="x-stock-receipt" /><span>Receive this purchase into inventory</span></label>
-              <p class="field-hint">The expense and stock receipt are saved together. Equipment and assets are not treated as consumables.</p>
-              <div id="stock-receipt-fields" hidden>
-                <label class="field"><span>Inventory item</span><select id="x-inventory-id"><option value="">＋ Create a new inventory item</option>${eligibleItems.map(item => `<option value="${escapeAttr(item.id)}">${escapeHtml(item.name)} · ${Number(item.quantity)} ${escapeHtml(item.unit || '')} on hand</option>`).join('')}</select></label>
-                <div class="form-grid" id="stock-new-item-fields">
-                  <label class="field field-wide"><span>New item name</span><input type="text" id="x-new-item-name" maxlength="120" /></label>
-                  <label class="field"><span>Inventory category</span><select id="x-new-item-category">${PURCHASE_INVENTORY_CATEGORIES.map(c => `<option value="${escapeAttr(c)}" ${c === 'Consumables' ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}</select></label>
-                  <label class="field"><span>Unit</span><select id="x-new-item-unit">${PURCHASE_UNITS.map(u => `<option value="${escapeAttr(u)}">${escapeHtml(u)}</option>`).join('')}</select></label>
-                </div>
-                <label class="field"><span>Quantity received</span><input type="number" id="x-stock-quantity" min="0.01" max="99999999.99" step="0.01" value="1" /></label>
-                <p class="field-hint" id="stock-selected-item-hint"></p>
+              <div class="section-head"><h4>Inventory receipt</h4><span class="field-hint">This saves stock and the expense together.</span></div>
+              <p class="field-hint" id="stock-migration-notice" ${inventoryMovementsAvailable ? 'hidden' : ''}>The database receipt workflow is not deployed yet. You can prepare these details, but saving this materials/consumables purchase will stay disabled until deployment.</p>
+              <label class="field"><span>Inventory item</span><select id="x-inventory-id"><option value="">＋ Create a new inventory item</option>${eligibleItems.map(item => `<option value="${escapeAttr(item.id)}">${escapeHtml(item.name)} · ${Number(item.quantity)} ${escapeHtml(item.unit || '')} on hand</option>`).join('')}</select></label>
+              <div class="form-grid" id="stock-new-item-fields">
+                <label class="field field-wide"><span>Item name</span><input type="text" id="x-new-item-name" maxlength="120" /></label>
+                <label class="field"><span>Inventory category</span><select id="x-new-item-category">${PURCHASE_INVENTORY_CATEGORIES.map(c => `<option value="${escapeAttr(c)}" ${c === 'Consumables' ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}</select></label>
+                <label class="field"><span>Unit</span><select id="x-new-item-unit">${PURCHASE_UNITS.map(u => `<option value="${escapeAttr(u)}">${escapeHtml(u)}</option>`).join('')}</select></label>
+                <label class="field"><span>Minimum threshold</span><input type="number" id="x-new-item-min" min="0" max="99999999.99" step="0.01" value="0" /></label>
+                <label class="field"><span>Inventory vendor</span><input type="text" id="x-new-item-vendor" maxlength="160" value="${escapeAttr(e.vendor ?? '')}" /></label>
+                <label class="field field-wide"><span>Inventory notes</span><textarea id="x-new-item-notes" rows="2"></textarea></label>
               </div>
-            </div>` : (isEdit ? '' : `<div class="form-section"><p class="field-hint">Stock receipt workflow is not available yet. Apply the inventory purchase receipts database migration to enable atomic receipts.</p></div>`)}
+              <label class="field"><span>Purchase quantity received</span><input type="number" id="x-stock-quantity" min="0.01" max="99999999.99" step="0.01" value="1" required /></label>
+              <p class="field-hint" id="stock-selected-item-hint"></p>
+            </div>` : (isEdit && STOCK_EXPENSE_CATEGORIES.has(e.category) ? `<div class="form-section"><p class="field-hint">This existing expense is not linked to an inventory receipt. Create a new purchase to add stock; editing this record will not change inventory.</p></div>` : '')}
           <div class="case-modal-actions"><button type="button" class="btn-ghost" id="exp-cancel">Cancel</button><button type="submit" class="btn-primary" id="exp-save">${isEdit ? 'Save changes' : 'Add expense'}</button></div>
           <p class="auth-msg" id="exp-msg"></p>
         </form>
@@ -390,6 +391,8 @@ function wireForm(exp) {
   root.querySelector('#exp-close').onclick = close;
   root.querySelector('#exp-cancel').onclick = close;
   root.querySelector('.case-modal-backdrop').addEventListener('click', e => { if (e.target.id === 'expense-modal') close(); });
+  const form = root.querySelector('#exp-form');
+  if (!form) return; // linked stock receipts render a read-only summary
   const dateInput = root.querySelector('#x-date');
   dateInput?.addEventListener('click', () => { if (typeof dateInput.showPicker === 'function') { try { dateInput.showPicker(); } catch {} } });
 
@@ -398,41 +401,39 @@ function wireForm(exp) {
   let paymentTypeChanged = false;
   paymentType?.addEventListener('change', () => { paymentTypeChanged = true; });
   const receiptSection = root.querySelector('#stock-receipt-section');
-  const receiptToggle = root.querySelector('#x-stock-receipt');
-  const receiptFields = root.querySelector('#stock-receipt-fields');
+  const migrationNotice = root.querySelector('#stock-migration-notice');
+  const saveButton = root.querySelector('#exp-save');
   const inventorySelect = root.querySelector('#x-inventory-id');
   const newItemFields = root.querySelector('#stock-new-item-fields');
   const stockQty = root.querySelector('#x-stock-quantity');
-  const setReceiptVisibility = () => {
-    if (receiptSection) {
-      const newCategory = root.querySelector('#x-new-item-category');
-      if (newCategory && ['Consumables', 'Materials'].includes(newCategory.value) && ['Consumables', 'Materials'].includes(category.value)) newCategory.value = category.value;
-      const eligibleCategory = STOCK_EXPENSE_CATEGORIES.has(category.value);
-      receiptSection.hidden = !eligibleCategory;
-      if (!eligibleCategory && receiptToggle?.checked) { receiptToggle.checked = false; if (receiptFields) receiptFields.hidden = true; if (stockQty) stockQty.required = false; }
-    }
-    if (receiptToggle?.checked && receiptFields) receiptFields.hidden = false;
-  };
   const setItemFields = () => {
     const creating = !inventorySelect?.value;
     if (newItemFields) newItemFields.hidden = !creating;
     const name = root.querySelector('#x-new-item-name');
-    if (name) name.required = creating && !!receiptToggle?.checked;
+    if (name) name.required = creating && STOCK_EXPENSE_CATEGORIES.has(category.value);
     const selected = allInventory.find(item => item.id === inventorySelect?.value);
+    const itemVendor = root.querySelector('#x-new-item-vendor');
+    if (creating && itemVendor && !itemVendor.value) itemVendor.value = root.querySelector('#x-vendor').value.trim();
     const hint = root.querySelector('#stock-selected-item-hint');
-    if (hint) hint.textContent = selected ? `Unit: ${selected.unit || 'not set'} · current stock: ${Number(selected.quantity)} ${selected.unit || ''}` : 'New item starts at zero; this receipt adds the quantity below.';
+    if (hint) hint.textContent = selected
+      ? `${selected.category || 'Inventory'} · Unit: ${selected.unit || 'not set'} · ${Number(selected.quantity)} ${selected.unit || ''} on hand · Min: ${Number(selected.min_quantity || 0)}`
+      : 'For a new item, the purchase quantity below becomes its opening stock.';
   };
-  category?.addEventListener('change', () => { setReceiptVisibility(); setItemFields(); });
-  receiptToggle?.addEventListener('change', () => {
-    if (receiptFields) receiptFields.hidden = !receiptToggle.checked;
-    if (stockQty) stockQty.required = receiptToggle.checked;
+  const setReceiptVisibility = () => {
+    const stockCategory = STOCK_EXPENSE_CATEGORIES.has(category.value);
+    if (receiptSection) receiptSection.hidden = !stockCategory;
+    if (migrationNotice) migrationNotice.hidden = inventoryMovementsAvailable || !stockCategory;
+    if (saveButton) saveButton.disabled = !inventoryMovementsAvailable && stockCategory && !exp;
+    if (stockQty) stockQty.required = stockCategory && !exp;
+    if (stockCategory) {
+      const newCategory = root.querySelector('#x-new-item-category');
+      if (newCategory && ['Consumables', 'Materials'].includes(newCategory.value)) newCategory.value = category.value;
+    }
     setItemFields();
-  });
+  };
+  category?.addEventListener('change', setReceiptVisibility);
   inventorySelect?.addEventListener('change', setItemFields);
-  setReceiptVisibility(); setItemFields();
-
-  const form = root.querySelector('#exp-form');
-  if (!form) return; // linked stock receipts render a read-only summary
+  setReceiptVisibility();
   form.addEventListener('submit', async event => {
     event.preventDefault();
     const msg = root.querySelector('#exp-msg');
@@ -449,20 +450,30 @@ function wireForm(exp) {
     };
     if (!exp || paymentTypeChanged) payload.payment_type = paymentType.value;
     let error;
-    if (receiptToggle?.checked) {
-      try {
-        const itemId = inventorySelect.value || null;
-        const newItem = itemId ? null : {
-          name: root.querySelector('#x-new-item-name').value.trim(),
-          category: root.querySelector('#x-new-item-category').value,
-          unit: root.querySelector('#x-new-item-unit').value,
-        };
-        const args = buildMaterialPurchaseArgs(payload, { inventoryId: itemId, newItem, quantity: Number(stockQty.value) });
-        const result = await supabase.rpc('record_material_purchase', args);
-        error = result.error;
-      } catch (validationError) {
-        error = validationError;
+    const isStockPurchase = STOCK_EXPENSE_CATEGORIES.has(payload.category);
+    if (!exp && isStockPurchase) {
+      if (!inventoryMovementsAvailable) {
+        error = new Error('Inventory receipts are not available until the database migration is deployed. The expense was not saved.');
+      } else {
+        try {
+          const itemId = inventorySelect.value || null;
+          const newItem = itemId ? null : {
+            name: root.querySelector('#x-new-item-name').value.trim(),
+            category: root.querySelector('#x-new-item-category').value,
+            unit: root.querySelector('#x-new-item-unit').value,
+            min_quantity: Number(root.querySelector('#x-new-item-min').value),
+            vendor: root.querySelector('#x-new-item-vendor').value.trim() || null,
+            notes: root.querySelector('#x-new-item-notes').value.trim() || null,
+          };
+          const args = buildMaterialPurchaseArgs(payload, { inventoryId: itemId, newItem, quantity: Number(stockQty.value) });
+          const result = await supabase.rpc('record_material_purchase_with_details', args);
+          error = result.error;
+        } catch (validationError) {
+          error = validationError;
+        }
       }
+    } else if (exp && isStockPurchase && !exp.inventoryMovement && payload.category !== exp.category) {
+      error = new Error('Changing an expense into a materials/consumables category will not receive stock. Create a new purchase receipt instead.');
     } else {
       const result = exp
         ? await supabase.from('expenses').update(payload).eq('id', exp.id)
@@ -474,7 +485,7 @@ function wireForm(exp) {
       btn.disabled = false; btn.textContent = exp ? 'Save changes' : 'Add expense'; return;
     }
     close(); if (!exp) expensesPage = 1;
-    notify(receiptToggle?.checked ? 'Purchase recorded and stock received' : (exp ? 'Expense updated' : 'Expense added'));
+    notify(!exp && STOCK_EXPENSE_CATEGORIES.has(payload.category) ? 'Purchase recorded and stock received' : (exp ? 'Expense updated' : 'Expense added'));
     await refreshAll();
   });
 }

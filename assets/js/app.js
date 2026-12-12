@@ -1,12 +1,12 @@
-import { supabase } from './supabase.js';
-import { renderPriceList, wirePriceList } from './pages/price-list.js';
-import { renderCases, wireCases, renderNewCase, wireNewCase } from './pages/cases.js';
-import { renderDashboard, wireDashboard } from './pages/dashboard.js';
-import { renderBilling, wireBilling } from './pages/billing.js';
-import { renderExpenses, wireExpenses } from './pages/expenses.js';
-import { renderPL, wirePL } from './pages/pl.js';
-import { renderInventory, wireInventory } from './pages/inventory.js';
-import { renderControlPanel, wireControlPanel } from './pages/control-panel.js';
+import { supabase } from './supabase.js?v=20261212-ui';
+import { renderPriceList, wirePriceList } from './pages/price-list.js?v=20261212-ui';
+import { renderCases, wireCases, renderNewCase, wireNewCase } from './pages/cases.js?v=20261212-ui';
+import { renderDashboard, wireDashboard } from './pages/dashboard.js?v=20261212-ui';
+import { renderBilling, wireBilling } from './pages/billing.js?v=20261212-ui';
+import { renderExpenses, wireExpenses } from './pages/expenses.js?v=20261212-ui';
+import { renderPL, wirePL } from './pages/pl.js?v=20261212-ui';
+import { renderInventory, wireInventory } from './pages/inventory.js?v=20261212-ui';
+import { renderControlPanel, wireControlPanel } from './pages/control-panel.js?v=20261212-ui';
 
 // ============================================================
 // Skeleton loaders — one per route
@@ -237,6 +237,28 @@ function skeletonFor(key) {
 }
 
 
+// The interface theme is a local preference; business data remains server-backed.
+let savedTheme = 'light';
+try { savedTheme = localStorage.getItem('carnix-theme') || 'light'; } catch {}
+if (savedTheme === 'dark') document.documentElement.dataset.theme = 'dark';
+else document.documentElement.dataset.theme = 'light';
+const themeToggle = document.getElementById('theme-toggle');
+function syncThemeControl() {
+  const dark = document.documentElement.dataset.theme === 'dark';
+  if (!themeToggle) return;
+  themeToggle.textContent = dark ? '☀' : '◐';
+  themeToggle.setAttribute('aria-label', `Switch to ${dark ? 'light' : 'dark'} theme`);
+  themeToggle.title = `Switch to ${dark ? 'light' : 'dark'} theme`;
+}
+syncThemeControl();
+themeToggle?.addEventListener('click', () => {
+  const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem('carnix-theme', next); } catch {}
+  syncThemeControl();
+  window.dispatchEvent(new Event('carnix:theme-change'));
+});
+
 // ---------- Auth guard ----------
 const { data: { session } } = await supabase.auth.getSession();
 if (!session) {
@@ -275,12 +297,12 @@ const routes = {
   '':           { title: 'Dashboard',  render: renderDashboard },
   'cases':      { title: 'Cases',      render: renderCases },
   'cases/new':  { title: 'New Case',   render: renderNewCase },
-  'billing':    { title: 'Billing',    render: renderBilling,    adminOnly: true },
+  'billing':       { title: 'Invoices',            render: renderBilling,     adminOnly: true },
   'expenses':   { title: 'Expenses',   render: renderExpenses,   adminOnly: true },
-  'pl':         { title: 'P&L',        render: renderPL,         adminOnly: true },
-  'price-list': { title: 'Price List', render: renderPriceList,  adminOnly: true },
-  'inventory':  { title: 'Inventory',  render: renderInventory },
-  'control-panel': { title: 'Control Panel', render: renderControlPanel, adminOnly: true },
+  'pl':            { title: 'Financial Reports',    render: renderPL,          adminOnly: true },
+  'price-list':    { title: 'Price List',          render: renderPriceList,   adminOnly: true },
+  'inventory':     { title: 'Inventory',           render: renderInventory },
+  'control-panel': { title: 'Control Panel',      render: renderControlPanel, adminOnly: true },
 
 };
 
@@ -318,13 +340,17 @@ async function navigate() {
 
   const titleEl = document.getElementById('page-title');
   if (titleEl) titleEl.textContent = route.title;
+  document.body.dataset.route = key || 'dashboard';
 
   const main = document.getElementById('app');
   if (!main) { console.error('Routing failed: #app not found.'); return; }
 
   document.querySelectorAll('.nav-item, .bottom-nav-item').forEach(el => {
     const routeAttr = el.getAttribute('href')?.replace(/^#\/?/, '');
-    el.classList.toggle('active', routeAttr === key);
+    const activeRoute = key.startsWith('cases/') ? 'cases' : key;
+    el.classList.toggle('active', routeAttr === activeRoute);
+    if (routeAttr === activeRoute) el.setAttribute('aria-current', 'page');
+    else el.removeAttribute('aria-current');
   });
 
   progressStart();

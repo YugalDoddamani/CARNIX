@@ -1,5 +1,5 @@
-import { supabase } from '../supabase.js';
-import { loadImage, loadSettings } from '../pdf-helpers.js';
+import { supabase } from '../supabase.js?v=20261212-ui';
+import { loadImage, loadSettings } from '../pdf-helpers.js?v=20261212-ui';
 
 let allInvoices = [];
 let currentItems = [];
@@ -91,6 +91,10 @@ export async function renderBilling() {
   const [doctors] = await Promise.all([loadDoctors(), loadInvoices()]);
 
   return `
+    <div class="ops-page-heading">
+      <div><span class="page-kicker">FINANCE / ACCOUNTS RECEIVABLE</span><h1>Invoices</h1><p>Prepare, review and issue laboratory invoices.</p></div>
+      <span class="heading-side-note"><span class="status-dot status-dot-success"></span> Invoice preview</span>
+    </div>
     <div class="bill-filters neu-card">
       <div class="bill-filter-grid">
         <label class="field">

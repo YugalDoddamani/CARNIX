@@ -1,4 +1,4 @@
-import { supabase } from '../supabase.js';
+import { supabase } from '../supabase.js?v=20261212-ui';
 
 let allExpenses = [];
 let activeCategory = 'all';
@@ -123,8 +123,9 @@ export async function renderExpenses() {
   const filtered = filterExpenses();
 
   return `
-    <div class="page-header-actions">
-      <button class="btn-primary" id="new-expense-btn">+ New Expense</button>
+    <div class="ops-page-heading">
+      <div><span class="page-kicker">FINANCE / COSTS</span><h1>Expenses</h1><p>Record and review the lab’s operating costs.</p></div>
+      <button class="btn-primary" id="new-expense-btn"><span aria-hidden="true">＋</span> New expense</button>
     </div>
 
     <div class="stats-row">

@@ -16,7 +16,7 @@
   <link rel="stylesheet" href="/assets/css/variables.css?v=20261212-ui" />
   <link rel="stylesheet" href="/assets/css/app.css?v=20261212-ui" />
   <link rel="stylesheet" href="/assets/css/refinements.css?v=20261212-ui-3" />
-  <link rel="stylesheet" href="/assets/css/dashboard-interactions.css?v=20261212-1" />
+  <link rel="stylesheet" href="/assets/css/dashboard-interactions.css?v=20261212-mobile-ux-1" />
   <link rel="stylesheet" href="/assets/css/phase2.css?v=20261212-phase2" />
   <link rel="stylesheet" href="/assets/css/pwa.css?v=20261212-install-2" />
   <link rel="stylesheet" href="/assets/css/skeleton.css?v=20261212-ui" />
@@ -183,27 +183,18 @@
       <span>Stock</span>
     </a>
 
-    <a class="bottom-nav-item admin-only" href="#/expenses" data-route="expenses" aria-label="Expenses">
-      <span class="mobile-nav-symbol" aria-hidden="true">↗</span><span>Expenses</span>
-    </a>
-    <a class="bottom-nav-item admin-only" href="#/price-list" data-route="price-list" aria-label="Price List">
-      <span class="mobile-nav-symbol" aria-hidden="true">₹</span><span>Prices</span>
-    </a>
-    <a class="bottom-nav-item admin-only" href="#/control-panel" data-route="control-panel" aria-label="Settings">
-      <span class="mobile-nav-symbol" aria-hidden="true">⚙</span><span>Settings</span>
-    </a>
-
-    <a class="bottom-nav-item admin-only" href="#/pl" data-route="pl">
-      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <line x1="18" y1="20" x2="18" y2="10"/>
-        <line x1="12" y1="20" x2="12" y2="4"/>
-        <line x1="6" y1="20" x2="6" y2="14"/>
-      </svg>
-      <span>Reports</span>
-    </a>
+    <button class="bottom-nav-item bottom-nav-more admin-only" id="mobile-more-toggle" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="mobile-more-menu">
+      <span class="mobile-nav-symbol" aria-hidden="true">•••</span><span>More</span>
+    </button>
+    <div class="mobile-more-menu" id="mobile-more-menu" role="menu" aria-label="More sections" hidden>
+      <a class="mobile-more-link admin-only" href="#/expenses" data-route="expenses" role="menuitem"><span aria-hidden="true">↗</span>Expenses</a>
+      <a class="mobile-more-link admin-only" href="#/price-list" data-route="price-list" role="menuitem"><span aria-hidden="true">₹</span>Price list</a>
+      <a class="mobile-more-link admin-only" href="#/pl" data-route="pl" role="menuitem"><span aria-hidden="true">▥</span>Reports</a>
+      <a class="mobile-more-link admin-only" href="#/control-panel" data-route="control-panel" role="menuitem"><span aria-hidden="true">⚙</span>Settings</a>
+    </div>
   </nav>
 
   <script type="module" src="/assets/js/pwa.js?v=20261212-install"></script>
-  <script type="module" src="/assets/js/app.js?v=20261212-dashboard-details"></script>
+  <script type="module" src="/assets/js/app.js?v=20261212-mobile-ux"></script>
 </body>
 </html>

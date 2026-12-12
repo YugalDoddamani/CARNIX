@@ -1,7 +1,7 @@
 import { supabase } from './supabase.js?v=20261212-ui';
 import { renderPriceList, wirePriceList } from './pages/price-list.js?v=20261212-ui';
 import { renderCases, wireCases, renderNewCase, wireNewCase } from './pages/cases.js?v=20261212-ui';
-import { renderDashboard, wireDashboard } from './pages/dashboard.js?v=20261212-dash-details-1';
+import { renderDashboard, wireDashboard } from './pages/dashboard.js?v=20261212-mobile-ux-1';
 import { renderBilling, wireBilling } from './pages/billing.js?v=20261212-ui';
 import { renderExpenses, wireExpenses } from './pages/expenses.js?v=20261212-ui';
 import { renderPL, wirePL } from './pages/pl.js?v=20261212-ui';
@@ -287,6 +287,43 @@ const user = profile ?? {
 
 document.body.classList.toggle('is-admin', user.role === 'admin');
 
+const mobileMoreToggle = document.getElementById('mobile-more-toggle');
+const mobileMoreMenu = document.getElementById('mobile-more-menu');
+function setMobileMoreOpen(open) {
+  if (!mobileMoreToggle || !mobileMoreMenu) return;
+  mobileMoreMenu.hidden = !open;
+  mobileMoreToggle.setAttribute('aria-expanded', String(open));
+  if (open) mobileMoreMenu.querySelector('a:not([hidden])')?.focus();
+}
+mobileMoreToggle?.addEventListener('click', () => {
+  setMobileMoreOpen(mobileMoreMenu?.hidden ?? true);
+});
+document.addEventListener('click', event => {
+  if (mobileMoreMenu && !mobileMoreMenu.hidden && !event.target.closest('#mobile-more-menu, #mobile-more-toggle')) setMobileMoreOpen(false);
+});
+document.addEventListener('keydown', event => {
+  if (!mobileMoreMenu || mobileMoreMenu.hidden) return;
+  if (event.key === 'Escape') {
+    setMobileMoreOpen(false);
+    mobileMoreToggle?.focus();
+    return;
+  }
+  const items = [...mobileMoreMenu.querySelectorAll('[role="menuitem"]')]
+    .filter(item => getComputedStyle(item).display !== 'none');
+  if (!items.length) return;
+  const current = items.indexOf(document.activeElement);
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault();
+    const step = event.key === 'ArrowDown' ? 1 : -1;
+    items[(current + step + items.length) % items.length].focus();
+  } else if (event.key === 'Home') {
+    event.preventDefault(); items[0].focus();
+  } else if (event.key === 'End') {
+    event.preventDefault(); items[items.length - 1].focus();
+  }
+});
+window.addEventListener('hashchange', () => setMobileMoreOpen(false));
+
 const userInfoEl = document.getElementById('user-info');
 if (userInfoEl) {
   userInfoEl.innerHTML = `
@@ -350,13 +387,14 @@ async function navigate() {
   const main = document.getElementById('app');
   if (!main) { console.error('Routing failed: #app not found.'); return; }
 
-  document.querySelectorAll('.nav-item, .bottom-nav-item').forEach(el => {
+  document.querySelectorAll('.nav-item, .bottom-nav-item, .mobile-more-link').forEach(el => {
     const routeAttr = el.getAttribute('href')?.replace(/^#\/?/, '');
     const activeRoute = key.startsWith('cases/') ? 'cases' : key;
     el.classList.toggle('active', routeAttr === activeRoute);
     if (routeAttr === activeRoute) el.setAttribute('aria-current', 'page');
     else el.removeAttribute('aria-current');
   });
+  mobileMoreToggle?.classList.toggle('active', ['expenses', 'price-list', 'control-panel', 'pl'].includes(key));
 
   progressStart();
   main.innerHTML = skeletonFor(key);

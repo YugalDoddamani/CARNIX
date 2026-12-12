@@ -1,4 +1,4 @@
-/* Click-through dashboard metrics and case-detail side panel */
+/* Dashboard detail interactions and mobile navigation refinements */
 .dash-interactive,
 .dash-section-trigger,
 .dash-link-button,
@@ -128,4 +128,54 @@ body.dash-panel-open { overflow: hidden; }
 }
 @media (prefers-reduced-motion: reduce) {
   .dash-panel,.dash-panel-backdrop { animation: none !important; }
+}
+
+/* Recent cases become compact, divider-separated single-line rows on mobile. */
+.dash-recent-mobile { display: none; }
+.dash-mobile-recent-row { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 10px; min-height: 44px; padding: 7px 0; border-bottom: 1px solid var(--border); }
+.dash-mobile-recent-row:last-child { border-bottom: 0; }
+.dash-mobile-recent-open { display: flex; align-items: baseline; gap: 7px; min-width: 0; width: 100%; padding: 5px 0; border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; white-space: nowrap; overflow: hidden; }
+.dash-mobile-recent-open b { flex: 0 1 auto; min-width: 0; max-width: 62%; overflow: hidden; font-size: 12px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.dash-mobile-recent-open span { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--text-muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.dash-mobile-recent-status { max-width: 116px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dash-mobile-recent-open:focus-visible { outline: 3px solid color-mix(in srgb, var(--primary) 55%, transparent); outline-offset: 1px; }
+@media (max-width: 860px) {
+  .dash-recent-desktop.desktop-only { display: none !important; }
+  .dash-recent-mobile.mobile-only { display: flex !important; flex-direction: column; }
+}
+@media (max-width: 380px) {
+  .dash-mobile-recent-row { gap: 6px; }
+  .dash-mobile-recent-open { gap: 5px; }
+  .dash-mobile-recent-open b { max-width: 58%; font-size: 11px; }
+  .dash-mobile-recent-open span { font-size: 10px; }
+  .dash-mobile-recent-status { max-width: 98px; padding: 4px 7px; font-size: 10px; }
+}
+
+/* Compact mobile navigation with secondary destinations grouped under More. */
+.mobile-more-menu[hidden] { display: none !important; }
+.mobile-more-menu:not([hidden]) { display: grid; }
+.mobile-more-link {
+  display: flex; align-items: center; gap: 11px; min-height: 42px; padding: 8px 11px;
+  border-radius: 7px; color: var(--text); font-size: 12px; font-weight: 600;
+}
+.mobile-more-link > span { display: grid; place-items: center; width: 20px; color: var(--primary); font-size: 16px; }
+.mobile-more-link:hover,.mobile-more-link.active { background: var(--primary-soft); color: var(--primary); }
+.bottom-nav-more { border: 0; background: transparent; font: inherit; cursor: pointer; }
+.bottom-nav-more .mobile-nav-symbol { letter-spacing: -2px; }
+@media (min-width: 861px) {
+  #mobile-more-toggle,.mobile-more-menu { display: none !important; }
+}
+@media (max-width: 860px) {
+  .bottom-nav {
+    justify-content: space-around !important; gap: 2px !important; overflow: visible !important;
+    overscroll-behavior-x: auto !important; padding-inline: 6px !important;
+  }
+  .bottom-nav-item { flex: 1 1 0 !important; min-width: 0 !important; padding-inline: 2px !important; font-size: clamp(8px,2.4vw,10px) !important; }
+  .bottom-nav-more { color: var(--text-muted); }
+  .mobile-more-menu:not([hidden]) {
+    position: absolute; right: 8px; bottom: calc(100% + 8px); z-index: 2;
+    width: min(230px,calc(100vw - 16px)); padding: 7px;
+    border: 1px solid var(--border); border-radius: 10px; background: var(--surface);
+    box-shadow: 0 12px 36px rgb(15 24 35 / 20%);
+  }
 }

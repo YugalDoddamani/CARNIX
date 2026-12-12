@@ -143,6 +143,7 @@
 .stage-total,.detail-grid { border-color:var(--border); }
 .form-card { max-width:100%; padding:24px 27px; border:1px solid var(--border); border-radius:var(--radius); background:var(--surface); }
 .form-section { border-color:var(--border); }
+.case-edit-price-note { margin:-3px 0 10px; color:var(--text-muted); font-size:11px; line-height:1.45; }
 .stage-row { padding:14px 15px; border-color:var(--border)!important; border-radius:6px; background:var(--surface-soft); }
 /* Price list remains intentionally plain: find the rate, edit it, move on. */
 .cp-section,.pl-section,.bill-filters,.form-card { box-shadow:none; }

@@ -78,6 +78,14 @@ function fmtShort(d) {
   if (!d) return '—';
   return new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
 }
+function fmtDateTime(value) {
+  if (!value) return '—';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+function activityStatus(value) {
+  return String(value ?? 'unknown').replaceAll('-', ' ').replace(/\b\w/g, char => char.toUpperCase());
+}
 
 function statCard(label, value, tone = '') {
   return `<div class="stat-card ${tone ? 'tone-' + tone : ''}">
@@ -360,6 +368,79 @@ function confirmDelete(c) {
   };
 }
 
+// ================= CASE ACTIVITY =================
+function describeCaseEvent(event) {
+  const payload = event.payload && typeof event.payload === 'object' ? event.payload : {};
+  const statusChange = (from, to) => `${activityStatus(from)} → ${activityStatus(to)}`;
+  switch (event.event_type) {
+    case 'case.created':
+      return { title: 'Case record created', detail: payload.status ? `Initial status: ${activityStatus(payload.status)}` : '' };
+    case 'case.status_changed':
+      return { title: 'Case status changed', detail: statusChange(payload.from, payload.to) };
+    case 'case.remake_link_changed':
+      return { title: 'Remake relationship updated', detail: `${payload.from_case_id ? 'Previous link existed' : 'No previous link'} · ${payload.to_case_id ? 'Link now recorded' : 'Link removed'}` };
+    case 'production.task_created':
+      return { title: 'Production task added', detail: payload.title || '' };
+    case 'production.task_updated': {
+      const changes = [];
+      if (payload.from_status !== payload.to_status) changes.push(statusChange(payload.from_status, payload.to_status));
+      if (payload.from_assigned_to !== payload.to_assigned_to) changes.push('Assignment updated');
+      if (payload.blocked_reason) changes.push(`Blocked: ${payload.blocked_reason}`);
+      return { title: 'Production task updated', detail: [payload.title, ...changes].filter(Boolean).join(' · ') };
+    }
+    case 'production.task_deleted':
+      return { title: 'Production task removed', detail: payload.title || '' };
+    case 'qc.review_submitted':
+      return { title: 'QC review recorded', detail: [payload.outcome ? `Outcome: ${activityStatus(payload.outcome)}` : '', payload.reason].filter(Boolean).join(' · ') };
+    case 'dispatch.case_added':
+      return { title: 'Case added to a dispatch', detail: '' };
+    case 'dispatch.case_outcome_changed':
+      return { title: 'Dispatch outcome updated', detail: statusChange(payload.from, payload.to) };
+    case 'dispatch.item_deleted':
+      return { title: 'Case removed from a dispatch', detail: '' };
+    case 'dispatch.status_changed':
+      return { title: `Dispatch ${payload.dispatch_ref || 'status'} updated`, detail: statusChange(payload.from, payload.to) };
+    default:
+      return { title: activityStatus(event.event_type?.replaceAll('.', ' ')), detail: '' };
+  }
+}
+
+function renderCaseActivity(events) {
+  if (!events.length) {
+    return '<p class="case-activity-empty">No operational events are recorded for this case. This does not mean no earlier work occurred; historical activity was not backfilled.</p>';
+  }
+  return `<ol class="case-activity-list">${events.map(event => {
+    const summary = describeCaseEvent(event);
+    return `<li class="case-activity-item"><span class="case-activity-marker" aria-hidden="true"></span><div class="case-activity-copy"><div class="case-activity-top"><strong>${escapeHtml(summary.title)}</strong><time datetime="${escapeAttr(event.happened_at || '')}">${escapeHtml(fmtDateTime(event.happened_at))}</time></div>${summary.detail ? `<p>${escapeHtml(summary.detail)}</p>` : ''}</div></li>`;
+  }).join('')}</ol>`;
+}
+
+async function loadCaseActivity(caseId) {
+  const content = document.getElementById('case-activity-content');
+  if (!content || content.dataset.caseId !== caseId) return;
+  content.innerHTML = '<p class="case-activity-state" role="status">Loading recorded activity…</p>';
+  let data;
+  let error;
+  try {
+    ({ data, error } = await supabase.from('case_events')
+      .select('id,event_type,happened_at,payload')
+      .eq('case_id', caseId)
+      .order('happened_at', { ascending: false })
+      .order('id', { ascending: false })
+      .limit(50));
+  } catch (loadError) {
+    error = loadError;
+  }
+  if (!content.isConnected || content.dataset.caseId !== caseId) return;
+  if (error) {
+    content.innerHTML = `<p class="case-activity-state" role="alert">Could not load recorded activity: ${escapeHtml(error.message || 'Please try again.')} <button type="button" class="case-activity-retry">Retry</button></p>`;
+    content.querySelector('.case-activity-retry')?.addEventListener('click', () => loadCaseActivity(caseId), { once: true });
+    return;
+  }
+  const events = data ?? [];
+  content.innerHTML = `<p class="sr-only" role="status">Loaded ${events.length} recorded events. Most recent first.</p>${renderCaseActivity(events)}`;
+}
+
 // ================= DETAIL MODAL =================
 function renderDetail(c) {
   const st = statusOf(c);
@@ -410,6 +491,12 @@ function renderDetail(c) {
           </div>
         </div>
 
+        <div class="detail-section case-activity-section">
+          <div class="detail-section-head"><h4>Recorded activity</h4></div>
+          <p class="case-activity-disclosure">Showing up to 50 of the most recent operational events recorded by the app. Historical activity was not backfilled; actor names are not shown here.</p>
+          <div id="case-activity-content" data-case-id="${escapeAttr(c.id)}"><p class="case-activity-state" role="status">Loading recorded activity…</p></div>
+        </div>
+
         <div class="detail-section">
           <div class="detail-section-head"><h4>Notes</h4></div>
           <textarea id="detail-notes" rows="3" placeholder="Add notes about this case…">${escapeHtml(c.notes ?? '')}</textarea>
@@ -435,6 +522,7 @@ function openCaseDetail(id) {
   const root = document.getElementById('modal-root');
   root.innerHTML = renderDetail(c);
   wireDetail(c);
+  loadCaseActivity(c.id);
 }
 
 function wireDetail(c) {

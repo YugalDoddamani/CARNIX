@@ -105,7 +105,6 @@ function renderDeliveryCalendar() {
   const cells = Math.ceil((firstWeekday + daysInMonth) / 7) * 7;
   const deliveries = calendarDeliveriesByDate(dashboardCases, dashboardCalendarMonth);
   const selectedDate = dashboardCalendarSelectedDate || today();
-  const selectedCases = deliveries.get(selectedDate) || [];
   const todayKey = today();
   const dayCells = Array.from({ length: cells }, (_, index) => {
     const day = index - firstWeekday + 1;
@@ -115,25 +114,21 @@ function renderDeliveryCalendar() {
     const classes = ['dash-calendar-day', dateKey === selectedDate ? 'is-selected' : '', dateKey === todayKey ? 'is-today' : '', count ? 'has-deliveries' : ''].filter(Boolean).join(' ');
     const dateText = parseCalendarDate(dateKey).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
     const accessibleLabel = `${dateText}${count ? `, ${count} delivery case${count === 1 ? '' : 's'}` : ', no deliveries'}`;
-    return `<button class="${classes}" type="button" data-dashboard-calendar-date="${dateKey}" aria-pressed="${dateKey === selectedDate}" aria-label="${escapeHtml(accessibleLabel)}"><span class="dash-calendar-number">${day}</span><span class="dash-calendar-marker" aria-hidden="true">${count ? `<i></i>${count > 1 ? `<b>${count}</b>` : ''}` : ''}</span></button>`;
+    const visibleDots = Math.min(count, 4);
+    const additionalCount = count - visibleDots;
+    const markers = `${'<i></i>'.repeat(visibleDots)}${additionalCount ? `<b>+${additionalCount}</b>` : ''}`;
+    return `<button class="${classes}" type="button" data-dashboard-calendar-date="${dateKey}" aria-pressed="${dateKey === selectedDate}" aria-label="${escapeHtml(accessibleLabel)}"><span class="dash-calendar-number">${day}</span><span class="dash-calendar-marker" aria-hidden="true">${markers}</span></button>`;
   }).join('');
   const selectedDateText = parseCalendarDate(selectedDate).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
-  return `<div class="dash-calendar-layout">
-    <section class="dash-calendar-card" aria-label="Delivery calendar">
-      <header class="dash-calendar-header"><h3>Delivery calendar</h3><div class="dash-calendar-nav"><button type="button" data-dashboard-calendar-month="-1" aria-label="Previous month">‹</button><h4 aria-live="polite">${escapeHtml(monthName)}</h4><button type="button" data-dashboard-calendar-month="1" aria-label="Next month">›</button></div></header>
-      <div class="dash-calendar-weekdays" aria-hidden="true">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(day => `<span>${day}</span>`).join('')}</div>
-      <div class="dash-calendar-grid" role="group" aria-label="${escapeHtml(monthName)} dates">${dayCells}</div>
-    </section>
-    <section class="dash-calendar-list" aria-live="polite">
-      <header class="dash-calendar-list-header"><h3>${escapeHtml(selectedDateText)}</h3><span>${selectedCases.length} case${selectedCases.length === 1 ? '' : 's'}</span></header>
-      ${selectedCases.length ? `<div class="dash-calendar-cases">${selectedCases.map(item => {
-        const types = [...new Set((item.case_stages || []).map(stage => stage.case_type).filter(Boolean))].join(', ');
-        return `<button class="dash-calendar-case" type="button" data-dashboard-case-id="${escapeHtml(item.id)}" data-dashboard-case-filter="delivery:${selectedDate}"><span><b>${escapeHtml(item.doctor_name || 'Unnamed clinic')}</b><small>${escapeHtml(item.patient_identifier || types || 'Case')}${item.patient_identifier && types ? ` · ${escapeHtml(types)}` : ''}</small></span><span class="dash-calendar-case-status">${escapeHtml(detailStatus(item))}</span></button>`;
-      }).join('')}</div>` : '<p class="dash-calendar-empty">No deliveries scheduled for this date.</p>'}
-    </section>
-  </div>`;
+  const selectedCount = deliveries.get(selectedDate)?.length || 0;
+  const selectedFilter = `delivery:${selectedDate}`;
+  return `<section class="dash-calendar-card" aria-label="Delivery calendar">
+    <header class="dash-calendar-header"><h3>Delivery calendar</h3><div class="dash-calendar-nav"><button type="button" data-dashboard-calendar-month="-1" aria-label="Previous month">‹</button><h4 aria-live="polite">${escapeHtml(monthName)}</h4><button type="button" data-dashboard-calendar-month="1" aria-label="Next month">›</button></div></header>
+    <div class="dash-calendar-weekdays" aria-hidden="true">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(day => `<span>${day}</span>`).join('')}</div>
+    <div class="dash-calendar-grid" role="group" aria-label="${escapeHtml(monthName)} dates">${dayCells}</div>
+    <footer class="dash-calendar-footer"><span>${escapeHtml(selectedDateText)} · ${selectedCount} case${selectedCount === 1 ? '' : 's'}</span><button type="button" data-dashboard-open="${selectedFilter}" aria-haspopup="dialog">View cases</button></footer>
+  </section>`;
 }
-
 function paintDeliveryCalendar() {
   const root = document.getElementById('dash-delivery-calendar');
   if (root) root.innerHTML = renderDeliveryCalendar();
@@ -528,6 +523,8 @@ export function wireDashboard() {
         dashboardCalendarSelectedDate = calendarDay.dataset.dashboardCalendarDate;
         paintDeliveryCalendar();
         app.querySelector(`[data-dashboard-calendar-date="${dashboardCalendarSelectedDate}"]`)?.focus();
+        const filter = `delivery:${dashboardCalendarSelectedDate}`;
+        openDashboardPanel(dashboardFilterTitle(filter), filter);
         return;
       }
       const close = event.target.closest('[data-dashboard-close]');

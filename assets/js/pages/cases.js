@@ -1,7 +1,9 @@
 import { supabase } from '../supabase.js?v=20261212-ui';
 import { notify } from '../ui-feedback.js?v=20261212-1';
+import { pageWindow, renderPagination } from '../list-pagination.js?v=20261212-list-1';
 
 let allCases = [];
+let casesPage = 1;
 let activeFilter = 'all';
 let searchQuery = '';
 let priceList = [];
@@ -78,6 +80,14 @@ function fmtShort(d) {
   if (!d) return '—';
   return new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
 }
+function fmtDateTime(value) {
+  if (!value) return '—';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+function activityStatus(value) {
+  return String(value ?? 'unknown').replaceAll('-', ' ').replace(/\b\w/g, char => char.toUpperCase());
+}
 
 function statCard(label, value, tone = '') {
   return `<div class="stat-card ${tone ? 'tone-' + tone : ''}">
@@ -106,7 +116,7 @@ function statusOf(c) {
 // ================= DESKTOP TABLE ROWS =================
 function renderRows(list) {
   if (!list.length) {
-    return `<tr><td colspan="6" class="empty-row">No cases yet</td></tr>`;
+    return `<tr><td colspan="6" class="empty-row">No cases to show</td></tr>`;
   }
   return list.map(c => {
     const st = statusOf(c);
@@ -139,7 +149,7 @@ function renderRows(list) {
 // ================= MOBILE LIST =================
 function renderMobileRows(list) {
   if (!list.length) {
-    return `<div class="empty-row">No cases yet</div>`;
+    return `<div class="empty-row">No cases to show</div>`;
   }
   return list.map(c => {
     const st = statusOf(c);
@@ -175,6 +185,8 @@ export async function renderCases() {
   await loadData();
   const s = computeStats(allCases);
   const filtered = filterCases();
+  const page = pageWindow(filtered, casesPage);
+  casesPage = page.page;
 
   return `
     <div class="ops-page-heading">
@@ -214,14 +226,15 @@ export async function renderCases() {
             <th></th>
           </tr>
         </thead>
-        <tbody id="cases-rows">${renderRows(filtered)}</tbody>
+        <tbody id="cases-rows">${renderRows(page.items)}</tbody>
       </table>
     </div>
 
     <!-- Mobile list -->
     <div class="mobile-cases mobile-only" id="cases-mobile">
-      ${renderMobileRows(filtered)}
+      ${renderMobileRows(page.items)}
     </div>
+    <div id="cases-pagination">${renderPagination(page, 'cases')}</div>
 
     <div id="modal-root"></div>
   `;
@@ -232,6 +245,7 @@ export function wireCases() {
   document.querySelectorAll('.chip[data-filter]').forEach(chip => {
     chip.addEventListener('click', () => {
       activeFilter = chip.dataset.filter;
+      casesPage = 1;
       document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
       chip.classList.add('active');
       paintRows();
@@ -245,6 +259,7 @@ export function wireCases() {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => {
       searchQuery = e.target.value.trim();
+      casesPage = 1;
       paintRows();
     }, 180);
   });
@@ -252,6 +267,8 @@ export function wireCases() {
     // Row / kebab clicks — scoped to #app so it's GC'd when the page is replaced
   const appRoot = document.getElementById('app');
   appRoot.addEventListener('click', (e) => {
+    const pageButton = e.target.closest('button[data-list-page="cases"]');
+    if (pageButton) { casesPage = Number(pageButton.dataset.page); paintRows(); document.querySelector('#cases-pagination [aria-current="page"]')?.focus(); return; }
     const kebab = e.target.closest('button[data-action="menu"]');
     if (kebab) { e.stopPropagation(); openActions(kebab.dataset.id, kebab); return; }
     const row = e.target.closest('tr[data-id]');
@@ -263,11 +280,15 @@ export function wireCases() {
 
   
 function paintRows() {
-  const f = filterCases();
+  const filtered = filterCases();
+  const page = pageWindow(filtered, casesPage);
+  casesPage = page.page;
   const desktop = document.getElementById('cases-rows');
   const mobile  = document.getElementById('cases-mobile');
-  if (desktop) desktop.innerHTML = renderRows(f);
-  if (mobile)  mobile.innerHTML  = renderMobileRows(f);
+  const pagination = document.getElementById('cases-pagination');
+  if (desktop) desktop.innerHTML = renderRows(page.items);
+  if (mobile) mobile.innerHTML = renderMobileRows(page.items);
+  if (pagination) pagination.innerHTML = renderPagination(page, 'cases');
 }
 
 // ================= ACTION SHEET =================
@@ -360,6 +381,79 @@ function confirmDelete(c) {
   };
 }
 
+// ================= CASE ACTIVITY =================
+function describeCaseEvent(event) {
+  const payload = event.payload && typeof event.payload === 'object' ? event.payload : {};
+  const statusChange = (from, to) => `${activityStatus(from)} → ${activityStatus(to)}`;
+  switch (event.event_type) {
+    case 'case.created':
+      return { title: 'Case record created', detail: payload.status ? `Initial status: ${activityStatus(payload.status)}` : '' };
+    case 'case.status_changed':
+      return { title: 'Case status changed', detail: statusChange(payload.from, payload.to) };
+    case 'case.remake_link_changed':
+      return { title: 'Remake relationship updated', detail: `${payload.from_case_id ? 'Previous link existed' : 'No previous link'} · ${payload.to_case_id ? 'Link now recorded' : 'Link removed'}` };
+    case 'production.task_created':
+      return { title: 'Production task added', detail: payload.title || '' };
+    case 'production.task_updated': {
+      const changes = [];
+      if (payload.from_status !== payload.to_status) changes.push(statusChange(payload.from_status, payload.to_status));
+      if (payload.from_assigned_to !== payload.to_assigned_to) changes.push('Assignment updated');
+      if (payload.blocked_reason) changes.push(`Blocked: ${payload.blocked_reason}`);
+      return { title: 'Production task updated', detail: [payload.title, ...changes].filter(Boolean).join(' · ') };
+    }
+    case 'production.task_deleted':
+      return { title: 'Production task removed', detail: payload.title || '' };
+    case 'qc.review_submitted':
+      return { title: 'QC review recorded', detail: [payload.outcome ? `Outcome: ${activityStatus(payload.outcome)}` : '', payload.reason].filter(Boolean).join(' · ') };
+    case 'dispatch.case_added':
+      return { title: 'Case added to a dispatch', detail: '' };
+    case 'dispatch.case_outcome_changed':
+      return { title: 'Dispatch outcome updated', detail: statusChange(payload.from, payload.to) };
+    case 'dispatch.item_deleted':
+      return { title: 'Case removed from a dispatch', detail: '' };
+    case 'dispatch.status_changed':
+      return { title: `Dispatch ${payload.dispatch_ref || 'status'} updated`, detail: statusChange(payload.from, payload.to) };
+    default:
+      return { title: activityStatus(event.event_type?.replaceAll('.', ' ')), detail: '' };
+  }
+}
+
+function renderCaseActivity(events) {
+  if (!events.length) {
+    return '<p class="case-activity-empty">No operational events are recorded for this case. This does not mean no earlier work occurred; historical activity was not backfilled.</p>';
+  }
+  return `<ol class="case-activity-list">${events.map(event => {
+    const summary = describeCaseEvent(event);
+    return `<li class="case-activity-item"><span class="case-activity-marker" aria-hidden="true"></span><div class="case-activity-copy"><div class="case-activity-top"><strong>${escapeHtml(summary.title)}</strong><time datetime="${escapeAttr(event.happened_at || '')}">${escapeHtml(fmtDateTime(event.happened_at))}</time></div>${summary.detail ? `<p>${escapeHtml(summary.detail)}</p>` : ''}</div></li>`;
+  }).join('')}</ol>`;
+}
+
+async function loadCaseActivity(caseId) {
+  const content = document.getElementById('case-activity-content');
+  if (!content || content.dataset.caseId !== caseId) return;
+  content.innerHTML = '<p class="case-activity-state" role="status">Loading recorded activity…</p>';
+  let data;
+  let error;
+  try {
+    ({ data, error } = await supabase.from('case_events')
+      .select('id,event_type,happened_at,payload')
+      .eq('case_id', caseId)
+      .order('happened_at', { ascending: false })
+      .order('id', { ascending: false })
+      .limit(50));
+  } catch (loadError) {
+    error = loadError;
+  }
+  if (!content.isConnected || content.dataset.caseId !== caseId) return;
+  if (error) {
+    content.innerHTML = `<p class="case-activity-state" role="alert">Could not load recorded activity: ${escapeHtml(error.message || 'Please try again.')} <button type="button" class="case-activity-retry">Retry</button></p>`;
+    content.querySelector('.case-activity-retry')?.addEventListener('click', () => loadCaseActivity(caseId), { once: true });
+    return;
+  }
+  const events = data ?? [];
+  content.innerHTML = `<p class="sr-only" role="status">Loaded ${events.length} recorded events. Most recent first.</p>${renderCaseActivity(events)}`;
+}
+
 // ================= DETAIL MODAL =================
 function renderDetail(c) {
   const st = statusOf(c);
@@ -410,6 +504,12 @@ function renderDetail(c) {
           </div>
         </div>
 
+        <div class="detail-section case-activity-section">
+          <div class="detail-section-head"><h4>Recorded activity</h4></div>
+          <p class="case-activity-disclosure">Showing up to 50 of the most recent operational events recorded by the app. Historical activity was not backfilled; actor names are not shown here.</p>
+          <div id="case-activity-content" data-case-id="${escapeAttr(c.id)}"><p class="case-activity-state" role="status">Loading recorded activity…</p></div>
+        </div>
+
         <div class="detail-section">
           <div class="detail-section-head"><h4>Notes</h4></div>
           <textarea id="detail-notes" rows="3" placeholder="Add notes about this case…">${escapeHtml(c.notes ?? '')}</textarea>
@@ -435,6 +535,7 @@ function openCaseDetail(id) {
   const root = document.getElementById('modal-root');
   root.innerHTML = renderDetail(c);
   wireDetail(c);
+  loadCaseActivity(c.id);
 }
 
 function wireDetail(c) {
@@ -879,6 +980,7 @@ export function wireNewCase() {
       return;
     }
 
+    casesPage = 1;
     notify('Case created');
     window.location.hash = '#/cases';
   });

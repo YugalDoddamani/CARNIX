@@ -1,7 +1,9 @@
 import { supabase } from '../supabase.js?v=20261212-ui';
 import { notify } from '../ui-feedback.js?v=20261212-1';
+import { pageWindow, renderPagination } from '../list-pagination.js?v=20261212-list-1';
 
 let allItems = [];
+let inventoryPage = 1;
 let activeFilter = 'all'; // all | low | out
 let searchQuery = '';
 
@@ -73,7 +75,7 @@ function statCard(label, value, tone = '') {
 // ---------- Rows ----------
 function renderRows(list) {
   if (!list.length) {
-    return `<tr><td colspan="6" class="empty-row">No items yet</td></tr>`;
+    return `<tr><td colspan="6" class="empty-row">No items to show</td></tr>`;
   }
   return list.map(it => {
     const st = stockStatus(it);
@@ -107,7 +109,7 @@ function renderRows(list) {
 }
 
 function renderMobileRows(list) {
-  if (!list.length) return `<div class="empty-row">No items yet</div>`;
+  if (!list.length) return `<div class="empty-row">No items to show</div>`;
   return list.map(it => {
     const st = stockStatus(it);
     const qty = Number(it.quantity) || 0;
@@ -133,6 +135,8 @@ export async function renderInventory() {
   await loadData();
   const s = computeStats(allItems);
   const filtered = filterItems();
+  const page = pageWindow(filtered, inventoryPage);
+  inventoryPage = page.page;
 
   return `
     <div class="ops-page-heading">
@@ -169,13 +173,14 @@ export async function renderInventory() {
             <th></th>
           </tr>
         </thead>
-        <tbody id="inv-rows">${renderRows(filtered)}</tbody>
+        <tbody id="inv-rows">${renderRows(page.items)}</tbody>
       </table>
     </div>
 
     <div class="mobile-cases mobile-only" id="inv-rows-mobile">
-      ${renderMobileRows(filtered)}
+      ${renderMobileRows(page.items)}
     </div>
+    <div id="inventory-pagination">${renderPagination(page, 'inventory')}</div>
 
     <div id="modal-root"></div>
   `;
@@ -186,6 +191,7 @@ export function wireInventory() {
   document.querySelectorAll('.chip[data-filter]').forEach(chip => {
     chip.addEventListener('click', () => {
       activeFilter = chip.dataset.filter;
+      inventoryPage = 1;
       document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
       chip.classList.add('active');
       paint();
@@ -198,6 +204,7 @@ export function wireInventory() {
     clearTimeout(timer);
     timer = setTimeout(() => {
       searchQuery = e.target.value.trim();
+      inventoryPage = 1;
       paint();
     }, 180);
   });
@@ -206,6 +213,8 @@ export function wireInventory() {
 
   const appRoot = document.getElementById('app');
   appRoot.addEventListener('click', async (e) => {
+    const pageButton = e.target.closest('button[data-list-page="inventory"]');
+    if (pageButton) { inventoryPage = Number(pageButton.dataset.page); paint(); document.querySelector('#inventory-pagination [aria-current="page"]')?.focus(); return; }
     const stockBtn = e.target.closest('button[data-action="inc"], button[data-action="dec"]');
     if (stockBtn) {
       e.stopPropagation();
@@ -378,6 +387,7 @@ function wireForm(item) {
     }
 
     close();
+    if (!item) inventoryPage = 1;
     notify(item ? 'Inventory item updated' : 'Inventory item added');
     await refreshAll();
   });
@@ -385,11 +395,15 @@ function wireForm(item) {
 
 // ---------- Paint / refresh ----------
 function paint() {
-  const f = filterItems();
+  const filtered = filterItems();
+  const page = pageWindow(filtered, inventoryPage);
+  inventoryPage = page.page;
   const dt = document.getElementById('inv-rows');
   const mb = document.getElementById('inv-rows-mobile');
-  if (dt) dt.innerHTML = renderRows(f);
-  if (mb) mb.innerHTML = renderMobileRows(f);
+  const pagination = document.getElementById('inventory-pagination');
+  if (dt) dt.innerHTML = renderRows(page.items);
+  if (mb) mb.innerHTML = renderMobileRows(page.items);
+  if (pagination) pagination.innerHTML = renderPagination(page, 'inventory');
 }
 
 async function refreshAll() {

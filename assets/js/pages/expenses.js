@@ -1,7 +1,9 @@
 import { supabase } from '../supabase.js?v=20261212-ui';
 import { notify } from '../ui-feedback.js?v=20261212-1';
+import { pageWindow, renderPagination } from '../list-pagination.js?v=20261212-list-1';
 
 let allExpenses = [];
+let expensesPage = 1;
 let activeCategory = 'all';
 let activeMonth = ''; // YYYY-MM, empty = all
 let searchQuery = '';
@@ -92,7 +94,7 @@ function statCard(label, value, tone = '') {
 // ---------- Table rows ----------
 function renderRows(list) {
   if (!list.length) {
-    return `<tr><td colspan="7" class="empty-row">No expenses yet</td></tr>`;
+    return `<tr><td colspan="7" class="empty-row">No expenses to show</td></tr>`;
   }
   return list.map(e => `
     <tr data-id="${e.id}" class="expense-row">
@@ -122,6 +124,8 @@ export async function renderExpenses() {
   await loadData();
   const s = computeStats(allExpenses);
   const filtered = filterExpenses();
+  const page = pageWindow(filtered, expensesPage);
+  expensesPage = page.page;
 
   return `
     <div class="ops-page-heading">
@@ -162,20 +166,21 @@ export async function renderExpenses() {
             <th></th>
           </tr>
         </thead>
-        <tbody id="expense-rows">${renderRows(filtered)}</tbody>
+        <tbody id="expense-rows">${renderRows(page.items)}</tbody>
       </table>
     </div>
 
     <div class="mobile-cases mobile-only" id="expense-rows-mobile">
-      ${renderMobileRows(filtered)}
+      ${renderMobileRows(page.items)}
     </div>
+    <div id="expenses-pagination">${renderPagination(page, 'expenses')}</div>
 
     <div id="modal-root"></div>
   `;
 }
 
 function renderMobileRows(list) {
-  if (!list.length) return `<div class="empty-row">No expenses yet</div>`;
+  if (!list.length) return `<div class="empty-row">No expenses to show</div>`;
   return list.map(e => `
     <div class="mcase-row" data-id="${e.id}">
       <div class="mcase-head">
@@ -200,6 +205,7 @@ export function wireExpenses() {
   document.querySelectorAll('.chip[data-cat]').forEach(chip => {
     chip.addEventListener('click', () => {
       activeCategory = chip.dataset.cat;
+      expensesPage = 1;
       document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
       chip.classList.add('active');
       paintRows();
@@ -209,6 +215,7 @@ export function wireExpenses() {
   const monthInput = document.getElementById('exp-month');
   monthInput?.addEventListener('change', () => {
     activeMonth = monthInput.value || '';
+    expensesPage = 1;
     paintRows();
   });
 
@@ -218,6 +225,7 @@ export function wireExpenses() {
     clearTimeout(timer);
     timer = setTimeout(() => {
       searchQuery = e.target.value.trim();
+      expensesPage = 1;
       paintRows();
     }, 180);
   });
@@ -226,6 +234,8 @@ export function wireExpenses() {
 
    const appRoot = document.getElementById('app');
   appRoot.addEventListener('click', (e) => {
+    const pageButton = e.target.closest('button[data-list-page="expenses"]');
+    if (pageButton) { expensesPage = Number(pageButton.dataset.page); paintRows(); document.querySelector('#expenses-pagination [aria-current="page"]')?.focus(); return; }
     // Kebab → actions menu
     const kebab = e.target.closest('button[data-action="menu"]');
     if (kebab) {
@@ -244,11 +254,15 @@ export function wireExpenses() {
   });
 
   function paintRows() {
-    const f = filterExpenses();
+    const filtered = filterExpenses();
+    const page = pageWindow(filtered, expensesPage);
+    expensesPage = page.page;
     const dt = document.getElementById('expense-rows');
     const mb = document.getElementById('expense-rows-mobile');
-    if (dt) dt.innerHTML = renderRows(f);
-    if (mb) mb.innerHTML = renderMobileRows(f);
+    const pagination = document.getElementById('expenses-pagination');
+    if (dt) dt.innerHTML = renderRows(page.items);
+    if (mb) mb.innerHTML = renderMobileRows(page.items);
+    if (pagination) pagination.innerHTML = renderPagination(page, 'expenses');
 
     const s = computeStats(allExpenses);
     const stats = document.querySelector('.stats-row');
@@ -432,6 +446,7 @@ function wireForm(exp) {
     }
 
     close();
+    if (!exp) expensesPage = 1;
     notify(exp ? 'Expense updated' : 'Expense added');
     await refreshAll();
   });
@@ -440,11 +455,15 @@ function wireForm(exp) {
 // ---------- Refresh ----------
 async function refreshAll() {
   await loadData();
-  const f = filterExpenses();
+  const filtered = filterExpenses();
+  const page = pageWindow(filtered, expensesPage);
+  expensesPage = page.page;
   const dt = document.getElementById('expense-rows');
   const mb = document.getElementById('expense-rows-mobile');
-  if (dt) dt.innerHTML = renderRows(f);
-  if (mb) mb.innerHTML = renderMobileRows(f);
+  const pagination = document.getElementById('expenses-pagination');
+  if (dt) dt.innerHTML = renderRows(page.items);
+  if (mb) mb.innerHTML = renderMobileRows(page.items);
+  if (pagination) pagination.innerHTML = renderPagination(page, 'expenses');
 
   const s = computeStats(allExpenses);
   const stats = document.querySelector('.stats-row');

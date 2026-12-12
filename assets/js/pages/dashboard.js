@@ -13,19 +13,39 @@ const STATUS_LABELS = {
 
 async function loadData() {
   const pageSize = 500;
-  const allCases = [];
-  for (let from = 0; ; from += pageSize) {
-    const { data, error } = await supabase
-      .from('cases')
-      .select('*, case_stages(*)')
-      .order('received_date', { ascending: false })
-      .order('id', { ascending: false })
-      .range(from, from + pageSize - 1);
-    if (error) throw error;
-    allCases.push(...(data ?? []));
-    if (!data || data.length < pageSize) break;
+  const concurrency = 4;
+  const queryPage = (from, to, includeCount = false) => supabase
+    .from('cases')
+    .select('id,received_date,doctor_name,patient_identifier,delivery_date,delivered_at,status,payment_status,notes,case_stages(case_type,label,quantity,unit_price,amount)', includeCount ? { count: 'exact' } : undefined)
+    .order('received_date', { ascending: false })
+    .order('id', { ascending: false })
+    .range(from, to);
+
+  const { data: firstPage, count, error } = await queryPage(0, pageSize - 1, true);
+  if (error) throw error;
+  const allCases = [...(firstPage ?? [])];
+  const total = count ?? allCases.length;
+  const offsets = [];
+  for (let from = pageSize; from < total; from += pageSize) offsets.push(from);
+
+  // Keep pages bounded and concurrent: the dashboard still supports its all-time
+  // drill-down, but avoids serial round trips and fetching columns it never uses.
+  for (let index = 0; index < offsets.length; index += concurrency) {
+    const pages = await Promise.all(offsets.slice(index, index + concurrency).map(from => queryPage(from, from + pageSize - 1)));
+    for (const page of pages) {
+      if (page.error) throw page.error;
+      allCases.push(...(page.data ?? []));
+    }
   }
-  return allCases;
+  if (count == null && allCases.length === pageSize) {
+    for (let from = pageSize; ; from += pageSize) {
+      const { data, error: pageError } = await queryPage(from, from + pageSize - 1);
+      if (pageError) throw pageError;
+      allCases.push(...(data ?? []));
+      if (!data || data.length < pageSize) break;
+    }
+  }
+  return [...new Map(allCases.map(item => [item.id, item])).values()];
 }
 
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
@@ -73,8 +93,8 @@ function statCard(label, value, sub, filter, tone = '') {
   `;
 }
 
-function snapshotCard(label, value, filter) {
-  return `<button class="dash-snapshot-item dash-interactive" type="button" data-dashboard-open="${filter}" aria-haspopup="dialog">
+function snapshotCard(label, value, filter, tone = '') {
+  return `<button class="dash-snapshot-item dash-interactive ${tone ? `dash-snapshot-${tone}` : ''}" type="button" data-dashboard-open="${filter}" aria-haspopup="dialog">
     <span class="dash-snap-label">${escapeHtml(label)}</span><b>${value}</b><span class="dash-snapshot-chevron" aria-hidden="true">↗</span>
   </button>`;
 }
@@ -261,6 +281,8 @@ export async function renderDashboard(user) {
     const now = new Date();
     return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
   }).length;
+  const awaitingQC = cases.filter(c => c.status === 'quality-check').length;
+  const readyForDispatch = cases.filter(c => c.status === 'ready-for-dispatch').length;
 
   const daily = buildDailyCounts(cases);
   const recent = cases.slice(0, 6);
@@ -332,8 +354,8 @@ export async function renderDashboard(user) {
       <div class="dash-snapshot">
         ${snapshotCard('Due today', active.filter(c => daysFrom(c.delivery_date) === 0).length, 'due-today')}
         ${snapshotCard('Due tomorrow', active.filter(c => daysFrom(c.delivery_date) === 1).length, 'due-tomorrow')}
-        ${snapshotCard('Delivered total', cases.filter(c => c.status === 'delivered').length, 'delivered-all')}
-        ${snapshotCard('All-time cases', cases.length, 'all')}
+        ${snapshotCard('Awaiting QC', awaitingQC, 'status:quality-check', awaitingQC ? 'warning' : '')}
+        ${snapshotCard('Ready to dispatch', readyForDispatch, 'status:ready-for-dispatch', readyForDispatch ? 'success' : '')}
       </div>
     </div>
 

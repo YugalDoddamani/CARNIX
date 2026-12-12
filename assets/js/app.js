@@ -1,7 +1,7 @@
 import { supabase } from './supabase.js?v=20261212-ui';
 import { renderPriceList, wirePriceList } from './pages/price-list.js?v=20261212-feedback-1';
 import { renderCases, wireCases, renderNewCase, wireNewCase } from './pages/cases.js?v=20261212-list-pagination-1';
-import { renderDashboard, wireDashboard } from './pages/dashboard.js?v=20261212-mobile-ux-1';
+import { renderDashboard, wireDashboard } from './pages/dashboard.js?v=20261212-balanced-dashboard-1';
 import { renderBilling, wireBilling } from './pages/billing.js?v=20261212-ui';
 import { renderExpenses, wireExpenses } from './pages/expenses.js?v=20261212-list-pagination-1';
 import { renderPL, wirePL } from './pages/pl.js?v=20261212-ui';

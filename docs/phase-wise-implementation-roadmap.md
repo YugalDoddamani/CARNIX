@@ -490,6 +490,8 @@ Do not automatically deduct materials from every case until recipes/consumption 
 
 ## 5.1 Dashboard redesign
 
+The current dashboard query now requests only fields used by its cards/detail panel and fetches later pages in bounded concurrent batches. It still loads the full case history for all-time counts and client-side drill-downs; replace that with database summaries and on-demand filtered detail queries as volume grows.
+
 Prioritize actionable information in this order:
 
 1. Cases needing action today.
@@ -562,31 +564,53 @@ This is deliberately last. It depends on reliable internal case, dispatch and bi
 - [ ] Allow invoice PDF download.
 - [ ] Keep internal notes, technician details and lab-only attachments private.
 
-## 6.2 Case submission
+## 6.2 Case submission and installable clinic portal
 
-- [ ] Create a clinic-facing case submission form.
-- [ ] Allow supported case types and required information only.
-- [ ] Allow prescription/reference attachments.
-- [ ] Validate uploads and file types.
-- [ ] Create a case in a review/received state.
-- [ ] Notify the lab that a submission needs review.
+Start with an authenticated, phone-friendly clinic portal. It may be installable as a PWA and share the CARNIX backend, but must have a separate clinic-facing entry point and strict clinic-level data isolation.
+
+- [ ] Create a clinic-facing case submission form with clinic identity taken from the signed-in membership, never trusted from a browser-supplied clinic ID.
+- [ ] Allow supported case types and conditional prescription fields only.
+- [ ] Add a stage-level tooth target selector for tooth-specific work (FDI numbering); use upper/lower/both-arch coverage for appliances that are not tooth-specific.
+- [ ] Keep treatment targets separate from tooth condition. Selecting a tooth must not silently mark it missing or diagnose it; do not build a full clinical odontogram in the first release.
+- [ ] Allow secure prescription/reference and scan uploads. Use private storage, scoped access, file-type/size limits, and a retention policy; do not expose public object URLs.
+- [ ] Create the case in a submitted/review state and notify the lab that it needs review.
 - [ ] Allow the lab to accept, request clarification or reject the submission.
 - [ ] Avoid treating an online submission as an accepted production job until the lab confirms it.
+- [ ] Keep clinic-facing notes/attachments distinct from internal lab notes and files.
 
-## 6.3 Communication
+## 6.3 Pickup requests
 
-- [ ] Add contact preferences per clinic.
-- [ ] Start with copyable status messages or email notifications.
-- [ ] Consider WhatsApp Business integration only after confirming provider, template and consent requirements.
+Model pickup requests separately from case production status. A requested collection does not mean a case has been collected or received by the lab.
+
+- [ ] Let clinic users request a pickup, optionally linking one or more submitted cases and adding a collection note.
+- [ ] Add a lab pickup inbox with clinic, requested time/window, note, and linked cases.
+- [ ] Let lab staff confirm, reschedule, decline, assign a collector, mark collected, and finally mark received at the lab.
+- [ ] Keep the pickup lifecycle explicit (requested, confirmed, collected, received, cancelled) and append changes to the audit/activity history.
+- [ ] Notify the clinic when the lab confirms or changes the pickup plan.
+- [ ] Pilot with a manual collector workflow before considering route optimization or courier APIs.
+
+## 6.4 Communication and assisted WhatsApp intake
+
+Treat the clinic portal as the structured source of truth. WhatsApp is an optional convenience channel, not an automatic database writer in the first release.
+
+- [ ] Add contact preferences per clinic and start with in-app/email notifications where appropriate.
+- [ ] Consider WhatsApp Business integration only after confirming provider, templates, opt-in/consent, and operational ownership.
+- [ ] Receive webhook messages through a trusted server-side function; keep provider secrets out of browser code.
+- [ ] Match verified sender numbers to clinic records and show incoming messages in a lab triage inbox.
+- [ ] Allow staff to classify a message as a pickup request, case submission, case change, question, or other; require human confirmation before changing a case or scheduling a pickup.
+- [ ] Make webhook handling idempotent and retain a traceable message/request reference.
+- [ ] Automate classification or responses only after the manual flow is reliable and measured.
 - [ ] Keep a record of important outbound notifications.
 - [ ] Never send patient-sensitive information in a notification unless there is a clear, approved need.
 
 ### Phase 6 exit criteria
 
-- Each clinic can only access its own records.
+- Each clinic can only access its own records and private attachments.
 - Public and clinic-facing pages expose no internal lab data.
-- Submitted cases enter a controlled review process.
+- Submitted cases enter a controlled review process; tooth targets and appliance scope are stored as structured prescription data.
+- Pickup requests have their own audited lifecycle and do not impersonate case receipt or production status.
 - Case and invoice updates are consistent with the internal application.
+- WhatsApp requests enter a human-reviewed inbox before they can alter operational records.
 
 ---
 
@@ -651,6 +675,8 @@ This is a target direction, not a ready-to-run SQL migration. Confirm exact colu
 |---|---|
 | `users` | CARNIX users and roles |
 | `doctors` / `clinics` | Doctor and clinic directory |
+| `clinic_memberships` | Authenticated clinic users and their allowed clinic scope |
+| `pickup_requests` | Clinic collection requests and their independent collection lifecycle |
 | `cases` | Main case record |
 | `case_stages` | Billable components and price snapshots |
 | `production_tasks` | Work steps and assignments |
@@ -671,8 +697,9 @@ This is a target direction, not a ready-to-run SQL migration. Confirm exact colu
 
 ### Important relationship rules
 
-- A doctor/clinic can have many cases.
-- A case can have many billable stages and production tasks.
+- A clinic can have multiple portal memberships and many cases; each portal user can only access the clinics explicitly linked to their membership.
+- A clinic can have many pickup requests; a pickup may link to cases but never changes case production status merely because it was requested.
+- A case can have many billable stages and production tasks. Stage-level tooth targets belong to the treatment stage; appliance arch scope is distinct from tooth condition.
 - A case can have many events and attachments.
 - A dispatch can contain many cases; a case can have multiple dispatch history records over time, but should not be in conflicting active dispatches.
 - An invoice has many invoice items and can have many payment records.

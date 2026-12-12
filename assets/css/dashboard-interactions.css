@@ -46,6 +46,8 @@
 }
 .dash-row:hover { background: var(--surface-hover); }
 .dash-snapshot-item { width: 100%; text-align: left; color: var(--text); cursor: pointer; }
+.dash-snapshot-warning b { color: var(--warning); }
+.dash-snapshot-success b { color: var(--success); }
 .dash-snapshot-chevron { color: var(--primary); font-size: 14px; opacity: .7; }
 .dash-status-trigger { cursor: pointer; border: 0; padding: 4px 10px; font-size: .72rem; font-weight: 600; letter-spacing: .02em; }
 .dash-table tbody tr[data-dashboard-case-row] { cursor: pointer; }

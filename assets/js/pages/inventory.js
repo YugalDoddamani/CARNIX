@@ -1,4 +1,5 @@
 import { supabase } from '../supabase.js?v=20261212-ui';
+import { notify } from '../ui-feedback.js?v=20261212-1';
 
 let allItems = [];
 let activeFilter = 'all'; // all | low | out
@@ -241,8 +242,10 @@ async function adjustStock(id, delta) {
     // Revert
     item.quantity = next - delta;
     paint();
-    alert(error.message);
+    notify(error.message, { type: 'error' });
+    return;
   }
+  notify(`${item.name} stock updated`);
 }
 
 // ---------- Actions menu ----------
@@ -268,7 +271,8 @@ function openActions(item) {
     close();
     if (!confirm(`Delete "${item.name}"? This cannot be undone.`)) return;
     const { error } = await supabase.from('inventory').delete().eq('id', item.id);
-    if (error) return alert(error.message);
+    if (error) { notify(error.message, { type: 'error' }); return; }
+    notify('Inventory item deleted');
     await refreshAll();
   };
 }
@@ -367,12 +371,14 @@ function wireForm(item) {
     if (error) {
       msg.textContent = error.message;
       msg.className = 'auth-msg error';
+      notify(error.message, { type: 'error' });
       btn.disabled = false;
       btn.textContent = item ? 'Save changes' : 'Add item';
       return;
     }
 
     close();
+    notify(item ? 'Inventory item updated' : 'Inventory item added');
     await refreshAll();
   });
 }

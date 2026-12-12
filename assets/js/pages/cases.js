@@ -1,4 +1,5 @@
 import { supabase } from '../supabase.js?v=20261212-ui';
+import { notify } from '../ui-feedback.js?v=20261212-1';
 
 let allCases = [];
 let activeFilter = 'all';
@@ -316,7 +317,8 @@ function openActions(id, anchorEl) {
     }
     const { error } = await supabase
       .from('cases').update({ status: 'in-queue', delivered_at: null }).eq('id', c.id);
-    if (error) return alert(error.message);
+    if (error) { notify(error.message, { type: 'error' }); return; }
+    notify('Case reopened');
     await refresh();
   };
 
@@ -351,8 +353,9 @@ function confirmDelete(c) {
     btn.disabled = true;
     btn.textContent = 'Deleting…';
     const { error } = await supabase.from('cases').delete().eq('id', c.id);
-    if (error) { alert(error.message); btn.disabled = false; btn.textContent = 'Delete permanently'; return; }
+    if (error) { notify(error.message, { type: 'error' }); btn.disabled = false; btn.textContent = 'Delete permanently'; return; }
     root.remove();
+    notify('Case deleted');
     await refresh();
   };
 }
@@ -445,8 +448,9 @@ function wireDetail(c) {
     const notes = root.querySelector('#detail-notes').value.trim() || null;
     const { error } = await supabase.from('cases').update({ notes }).eq('id', c.id);
     const msg = root.querySelector('#detail-msg');
-    if (error) { msg.textContent = error.message; msg.className = 'auth-msg error'; return; }
+    if (error) { msg.textContent = error.message; msg.className = 'auth-msg error'; notify(error.message, { type: 'error' }); return; }
     msg.textContent = 'Notes saved'; msg.className = 'auth-msg ok';
+    notify('Case notes saved');
     setTimeout(() => { msg.textContent = ''; msg.className = 'auth-msg'; }, 1500);
   };
 
@@ -458,8 +462,9 @@ function wireDetail(c) {
   root.querySelector('#detail-reopen')?.addEventListener('click', async () => {
     const { error } = await supabase.from('cases')
       .update({ status: 'in-queue', delivered_at: null }).eq('id', c.id);
-    if (error) return alert(error.message);
+    if (error) { notify(error.message, { type: 'error' }); return; }
     root.innerHTML = '';
+    notify('Case reopened');
     await refresh();
   });
 
@@ -654,6 +659,7 @@ function wireEdit(c) {
 
     if (upErr) {
       msg.textContent = upErr.message; msg.className = 'auth-msg error';
+      notify(upErr.message, { type: 'error' });
       saveBtn.disabled = false; saveBtn.textContent = 'Save changes'; return;
     }
 
@@ -663,10 +669,12 @@ function wireEdit(c) {
 
     if (insErr) {
       msg.textContent = insErr.message; msg.className = 'auth-msg error';
+      notify(insErr.message, { type: 'error' });
       saveBtn.disabled = false; saveBtn.textContent = 'Save changes'; return;
     }
 
     root.innerHTML = '';
+    notify('Case updated');
     await refresh();
   });
 }
@@ -855,6 +863,7 @@ export function wireNewCase() {
 
     if (caseErr) {
       msg.textContent = caseErr.message; msg.className = 'auth-msg error';
+      notify(caseErr.message, { type: 'error' });
       saveBtn.disabled = false; saveBtn.textContent = 'Save Case';
       return;
     }
@@ -865,11 +874,12 @@ export function wireNewCase() {
     if (stageErr) {
       await supabase.from('cases').delete().eq('id', caseRow.id);
       msg.textContent = stageErr.message; msg.className = 'auth-msg error';
+      notify(stageErr.message, { type: 'error' });
       saveBtn.disabled = false; saveBtn.textContent = 'Save Case';
       return;
     }
 
+    notify('Case created');
     window.location.hash = '#/cases';
-    window.location.reload();
   });
 }

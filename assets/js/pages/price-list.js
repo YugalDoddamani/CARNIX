@@ -1,4 +1,5 @@
 import { supabase } from '../supabase.js?v=20261212-ui';
+import { notify } from '../ui-feedback.js?v=20261212-1';
 
 let allItems = [];
 
@@ -137,7 +138,8 @@ function openActions(item) {
     close();
     if (!confirm(`Delete "${item.case_type}"? This cannot be undone.`)) return;
     const { error } = await supabase.from('price_list').delete().eq('id', item.id);
-    if (error) return alert(error.message);
+    if (error) { notify(error.message, { type: 'error' }); return; }
+    notify('Price item deleted');
     await refreshAll();
   };
 }
@@ -235,12 +237,14 @@ function wireForm(item) {
     if (error) {
       msg.textContent = error.message;
       msg.className = 'auth-msg error';
+      notify(error.message, { type: 'error' });
       btn.disabled = false;
       btn.textContent = item ? 'Save changes' : 'Add item';
       return;
     }
 
     close();
+    notify(item ? 'Price item updated' : 'Price item added');
     await refreshAll();
   });
 }

@@ -464,14 +464,21 @@ function wireDetail(c) {
 // ================= EDIT MODAL =================
 function renderEditForm(c) {
   const stageRows = (c.case_stages ?? []).map(s => {
-    const opts = priceList.map(p => `
+    const savedPrice = Number(s.unit_price ?? 0);
+    const opts = [`
+      <option value="saved-${escapeAttr(s.id)}"
+        data-label="${escapeAttr(s.label ?? '')}"
+        data-price="${savedPrice}"
+        data-type="${escapeAttr(s.case_type)}"
+        selected>
+        Keep saved · ${escapeHtml(s.case_type)} · ₹${savedPrice.toFixed(2)}
+      </option>`, ...priceList.map(p => `
       <option value="${p.id}"
         data-label="${escapeAttr(p.label)}"
         data-price="${p.price}"
-        data-type="${escapeAttr(p.case_type)}"
-        ${p.case_type === s.case_type ? 'selected' : ''}>
-        ${escapeHtml(p.case_type)}
-      </option>`).join('');
+        data-type="${escapeAttr(p.case_type)}">
+        Use current price · ${escapeHtml(p.case_type)}
+      </option>`)].join('');
     return `
       <div class="stage-row">
         <div class="stage-fields">
@@ -526,6 +533,7 @@ function renderEditForm(c) {
               <h4>Stages</h4>
               <button type="button" class="btn-ghost" id="edit-add-stage">+ Add stage</button>
             </div>
+            <p class="case-edit-price-note">Saved stage prices stay unchanged unless you choose a current catalog price.</p>
             <div id="edit-stages">${stageRows}</div>
             <div class="case-total-row"><span>Case total</span><b id="edit-total">₹0.00</b></div>
           </div>
@@ -618,7 +626,7 @@ function wireEdit(c) {
       return {
         position:   i,
         case_type:  opt?.dataset.type ?? '',
-        label:      opt?.dataset.label ?? '',
+        label:      opt?.dataset.label || null,
         unit_price: Number(opt?.dataset.price ?? 0),
         quantity:   Number(row.querySelector('.stage-qty').value) || 1,
       };

@@ -203,6 +203,7 @@ Dashboard mobile layout and app installation flows have previously been checked 
 - **Backup/staging proof:** no recent backup, restore test, staging project, or production/Preview mapping was verified in the read-only audit.
 - **Case authorization:** authenticated users can currently update cases and all authenticated users can edit/delete case stages under observed RLS policies. Stage-test and correct before relying on role separation.
 - **Case foundation:** no stable case code, doctor directory, assignment field, workflow event table, or Phase 1 Case Workspace yet.
+- **Case-stage edit atomicity:** the current editor writes the case header, deletes stage rows, and inserts replacements in separate requests. A failure can leave a partial edit; a reviewed database-side transaction/RPC is needed before broad stage-edit workflows are considered reliable. The current UI now preserves stored unit prices by default, but that does not make the save atomic.
 - **UPI QR fallback:** PDF helper configuration points to `/assets/upi-qr.webp`, while the repository contains `assets/PAYQR.webp`. Verify the configured Storage URL/public QR and correct fallback behavior before relying on the local asset.
 - **CSS cleanup:** `assets/css/app.css` and related refinements contain iterative layout rules that could benefit from a careful, regression-tested dedupe pass.
 - **Touch ergonomics:** review small controls and date picker behavior on iOS/Android; changes must preserve phone workflows.

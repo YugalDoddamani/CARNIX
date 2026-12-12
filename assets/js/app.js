@@ -9,6 +9,7 @@ import { renderInventory, wireInventory } from './pages/inventory.js?v=20261212-
 import { renderControlPanel, wireControlPanel } from './pages/control-panel.js?v=20261212-modal-system-1';
 import { renderDataTools, wireDataTools } from './pages/data-tools.js?v=20261212-modal-system-1';
 import { renderProduction, wireProduction } from './pages/production.js?v=20261212-modal-system-1';
+import { renderActivityLog, wireActivityLog } from './pages/activity-log.js?v=20261212-activity-log-1';
 
 // ============================================================
 // Skeleton loaders — one per route
@@ -347,6 +348,7 @@ const routes = {
   'inventory':     { title: 'Inventory',           render: renderInventory },
   'control-panel': { title: 'Control Panel',      render: renderControlPanel, adminOnly: true },
   'data-tools':    { title: 'Import & Export',     render: renderDataTools,    adminOnly: true },
+  'activity-log':  { title: 'Activity log',         render: renderActivityLog, adminOnly: true },
 };
 
 function currentRoute() {
@@ -395,7 +397,7 @@ async function navigate() {
     if (routeAttr === activeRoute) el.setAttribute('aria-current', 'page');
     else el.removeAttribute('aria-current');
   });
-  mobileMoreToggle?.classList.toggle('active', ['expenses', 'price-list', 'control-panel', 'data-tools', 'pl'].includes(key));
+  mobileMoreToggle?.classList.toggle('active', ['expenses', 'price-list', 'control-panel', 'data-tools', 'activity-log', 'pl'].includes(key));
 
   progressStart();
   main.innerHTML = skeletonFor(key);
@@ -415,6 +417,7 @@ async function navigate() {
      if (key === 'inventory')  wireInventory();
      if (key === 'control-panel') wireControlPanel();
      if (key === 'data-tools') wireDataTools();
+     if (key === 'activity-log') wireActivityLog();
   } catch (err) {
     console.error('Page render error:', err);
     main.innerHTML = `<p style="color:var(--danger)">Error loading page: ${escapeHtml(err.message)}</p>`;

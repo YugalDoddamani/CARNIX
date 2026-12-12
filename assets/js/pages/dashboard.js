@@ -84,7 +84,7 @@ function buildDailyCounts(cases) {
 export async function renderDashboard(user) {
   const cases = await loadData();
 
-  const active = cases.filter(c => c.status !== 'delivered');
+  const active = cases.filter(c => !['delivered', 'complete'].includes(c.status));
   const overdue = active
     .filter(c => c.delivery_date && daysFrom(c.delivery_date) < 0)
     .sort((a, b) => new Date(a.delivery_date) - new Date(b.delivery_date));
@@ -229,12 +229,12 @@ export async function renderDashboard(user) {
             </thead>
             <tbody>
               ${recent.map(c => {
-                const overdue = c.status !== 'delivered' && c.delivery_date && daysFrom(c.delivery_date) < 0;
-                const status = overdue ? 'Overdue'
-                            : c.status === 'delivered' ? 'Delivered'
-                            : 'In Queue';
-                const cls = overdue ? 'danger'
-                          : c.status === 'delivered' ? 'success'
+                const overdue = !['delivered', 'complete'].includes(c.status) && c.delivery_date && daysFrom(c.delivery_date) < 0;
+                const statusLabels = { 'in-queue': 'In Queue', received: 'Received', 'in-production': 'In Production', 'quality-check': 'Quality Check', 'ready-for-dispatch': 'Ready for Dispatch', dispatched: 'Dispatched', delivered: 'Delivered', 'delivery-failed': 'Delivery Failed', returned: 'Returned', complete: 'Complete' };
+                const status = overdue ? 'Overdue' : (statusLabels[c.status] ?? 'Unknown');
+                const cls = overdue || c.status === 'delivery-failed' ? 'danger'
+                          : ['delivered', 'complete', 'ready-for-dispatch'].includes(c.status) ? 'success'
+                          : c.status === 'quality-check' || c.status === 'returned' ? 'warning'
                           : 'primary';
                 return `
                  <tr>

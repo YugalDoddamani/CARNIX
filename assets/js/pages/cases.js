@@ -31,7 +31,7 @@ const caseTotal = c => (c.case_stages ?? []).reduce((s, st) => s + Number(st.amo
 
 function isOverdue(c) {
   if (!c.delivery_date) return false;
-  if (c.status === 'delivered') return false;
+  if (['delivered', 'complete'].includes(c.status)) return false;
   return new Date(c.delivery_date) < new Date(today());
 }
 
@@ -87,8 +87,19 @@ function statCard(label, value, tone = '') {
 
 function statusOf(c) {
   if (isOverdue(c)) return { label: 'Overdue', cls: 'danger' };
-  if (c.status === 'delivered') return { label: 'Delivered', cls: 'success' };
-  return { label: 'In Queue', cls: 'primary' };
+  const labels = {
+    'in-queue': { label: 'In Queue', cls: 'primary' },
+    received: { label: 'Received', cls: 'primary' },
+    'in-production': { label: 'In Production', cls: 'primary' },
+    'quality-check': { label: 'Quality Check', cls: 'warning' },
+    'ready-for-dispatch': { label: 'Ready for Dispatch', cls: 'success' },
+    dispatched: { label: 'Dispatched', cls: 'primary' },
+    delivered: { label: 'Delivered', cls: 'success' },
+    'delivery-failed': { label: 'Delivery Failed', cls: 'danger' },
+    returned: { label: 'Returned', cls: 'warning' },
+    complete: { label: 'Complete', cls: 'success' },
+  };
+  return labels[c.status] ?? { label: 'Unknown', cls: 'warning' };
 }
 
 // ================= DESKTOP TABLE ROWS =================
@@ -278,7 +289,7 @@ function openActions(id, anchorEl) {
         <span>Edit case</span>
       </button>
       <button class="kebab-action" data-action="deliver">
-        <span>${isDelivered ? 'Reopen case' : 'Mark delivered'}</span>
+        <span>${isDelivered ? 'Reopen case' : 'Manage production & delivery'}</span>
       </button>
       <button class="kebab-action danger" data-action="delete">
         <span>Delete</span>
@@ -299,15 +310,13 @@ function openActions(id, anchorEl) {
 
   menu.querySelector('[data-action="deliver"]').onclick = async () => {
     close();
-    if (isDelivered) {
-      const { error } = await supabase
-        .from('cases').update({ status: 'in-queue', delivered_at: null }).eq('id', c.id);
-      if (error) return alert(error.message);
-    } else {
-      const { error } = await supabase
-        .from('cases').update({ status: 'delivered', delivered_at: today() }).eq('id', c.id);
-      if (error) return alert(error.message);
+    if (!isDelivered) {
+      window.location.hash = '#/production';
+      return;
     }
+    const { error } = await supabase
+      .from('cases').update({ status: 'in-queue', delivered_at: null }).eq('id', c.id);
+    if (error) return alert(error.message);
     await refresh();
   };
 
@@ -406,7 +415,7 @@ function renderDetail(c) {
 
         <div class="case-modal-actions">
           ${c.status !== 'delivered'
-            ? `<button class="btn-primary" id="detail-deliver">Mark Delivered</button>`
+            ? `<button class="btn-primary" id="detail-production">Open Production</button>`
             : `<button class="btn-ghost" id="detail-reopen">Reopen</button>`}
           <button class="btn-ghost" id="detail-edit">Edit</button>
           <button class="btn-ghost danger" id="detail-delete">Delete</button>
@@ -441,12 +450,9 @@ function wireDetail(c) {
     setTimeout(() => { msg.textContent = ''; msg.className = 'auth-msg'; }, 1500);
   };
 
-  root.querySelector('#detail-deliver')?.addEventListener('click', async () => {
-    const { error } = await supabase.from('cases')
-      .update({ status: 'delivered', delivered_at: today() }).eq('id', c.id);
-    if (error) return alert(error.message);
+  root.querySelector('#detail-production')?.addEventListener('click', () => {
     root.innerHTML = '';
-    await refresh();
+    window.location.hash = '#/production';
   });
 
   root.querySelector('#detail-reopen')?.addEventListener('click', async () => {

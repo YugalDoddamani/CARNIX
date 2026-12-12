@@ -16,6 +16,7 @@
   <link rel="stylesheet" href="/assets/css/variables.css?v=20261212-ui" />
   <link rel="stylesheet" href="/assets/css/app.css?v=20261212-ui" />
   <link rel="stylesheet" href="/assets/css/refinements.css?v=20261212-ui-3" />
+  <link rel="stylesheet" href="/assets/css/phase2.css?v=20261212-phase2" />
   <link rel="stylesheet" href="/assets/css/pwa.css?v=20261212-install-2" />
   <link rel="stylesheet" href="/assets/css/skeleton.css?v=20261212-ui" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
@@ -49,6 +50,13 @@
           <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
         </svg>
         <span>Cases</span>
+      </a>
+
+      <a href="#/production" class="nav-item" data-route="production">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 7h16M4 12h10M4 17h16"/><circle cx="17" cy="12" r="2"/>
+        </svg>
+        <span>Production</span>
       </a>
 
       <span class="nav-group-label">Finance</span>
@@ -149,6 +157,13 @@
       <span>Cases</span>
     </a>
 
+    <a class="bottom-nav-item" href="#/production" data-route="production">
+      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M4 7h16M4 12h10M4 17h16"/><circle cx="17" cy="12" r="2"/>
+      </svg>
+      <span>Production</span>
+    </a>
+
     <a class="bottom-nav-item admin-only" href="#/billing" data-route="billing">
       <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <path d="M4 3h16v18l-3-2-3 2-3-2-3 2-4-2z"/>
@@ -188,6 +203,6 @@
   </nav>
 
   <script type="module" src="/assets/js/pwa.js?v=20261212-install"></script>
-  <script type="module" src="/assets/js/app.js?v=20261212-ui"></script>
+  <script type="module" src="/assets/js/app.js?v=20261212-phase2"></script>
 </body>
 </html>

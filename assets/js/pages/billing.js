@@ -1,8 +1,10 @@
 import { supabase } from '../supabase.js?v=20261212-ui';
 import { showAlert, showConfirm } from '../modal-dialogs.js?v=20261212-modal-system-1';
 import { loadImage, loadSettings } from '../pdf-helpers.js?v=20261212-ui';
+import { pageWindow, renderPagination } from '../list-pagination.js?v=20261212-list-1';
 
 let allInvoices = [];
+let invoicePage = 1;
 let currentItems = [];
 let currentTotal = 0;
 let currentDoctor = '';
@@ -41,13 +43,20 @@ async function loadDoctors() {
 }
 
 async function loadInvoices() {
-  const { data, error } = await supabase
-    .from('invoices')
-    .select('*')
-    .order('generated_at', { ascending: false })
-    .limit(30);
-  if (error) throw error;
-  allInvoices = data ?? [];
+  const rows = [];
+  for (let page = 0; ; page += 1) {
+    const { data, error } = await supabase
+      .from('invoices')
+      .select('*')
+      .order('generated_at', { ascending: false })
+      .order('id', { ascending: false })
+      .range(page * 1000, (page + 1) * 1000 - 1);
+    if (error) throw error;
+    rows.push(...(data ?? []));
+    if (!data || data.length < 1000) break;
+  }
+  allInvoices = rows;
+  invoicePage = Math.min(invoicePage, Math.max(1, Math.ceil(allInvoices.length / 20)));
 }
 
 // ---------- Preview ----------
@@ -153,7 +162,7 @@ export async function renderBilling() {
 
       <div class="bill-preview-actions">
         <button class="btn-ghost" id="b-pdf" disabled>Download PDF</button>
-        <button class="btn-primary" id="b-save" disabled>Save as Invoice</button>
+        <button class="btn-primary" id="b-save" disabled>Save Invoice</button>
       </div>
       <p class="auth-msg" id="b-msg"></p>
     </div>
@@ -161,8 +170,8 @@ export async function renderBilling() {
     <div class="bill-history-card">
       <div class="dash-card-head">
         <div>
-          <h4>Recent invoices</h4>
-          <span class="dash-card-sub">Last 30</span>
+          <h4>Saved invoices</h4>
+          <span class="dash-card-sub">All saved invoices · download anytime</span>
         </div>
       </div>
       <div id="b-history">
@@ -176,10 +185,12 @@ function renderHistory() {
   if (!allInvoices.length) {
     return `<div class="empty-row">No invoices yet</div>`;
   }
+  const page = pageWindow(allInvoices, invoicePage, 20);
+  invoicePage = page.page;
   return `
     <div class="bill-history">
-      ${allInvoices.map(inv => `
-        <div class="bill-history-row" data-id="${inv.id}">
+      ${page.items.map(inv => `
+        <div class="bill-history-row" data-id="${escapeAttr(inv.id)}">
           <div class="bill-history-main">
             <div class="bill-history-top">
               <b class="bill-history-num">${escapeHtml(inv.invoice_number ?? '—')}</b>
@@ -194,12 +205,14 @@ function renderHistory() {
           <div class="bill-history-right">
             <b>₹${Number(inv.total).toFixed(2)}</b>
             <div class="bill-history-actions">
-              <button class="kebab-btn" data-action="menu" data-id="${inv.id}" aria-label="Invoice actions">⋯</button>
+              <button class="btn-ghost bill-download-button" type="button" data-action="download" data-id="${escapeAttr(inv.id)}">Download PDF</button>
+              <button class="kebab-btn" type="button" data-action="menu" data-id="${escapeAttr(inv.id)}" aria-label="More actions for invoice ${escapeAttr(inv.invoice_number ?? '')}">⋯</button>
             </div>
           </div>
         </div>
       `).join('')}
     </div>
+    ${renderPagination(page, 'invoice-history')}
   `;
 }
 
@@ -373,45 +386,79 @@ export function wireBilling() {
         .from('cases').update({ invoice_id: inv.id }).in('id', caseIds);
       if (linkErr) throw linkErr;
 
-      msg.textContent = `Invoice ${num} saved.`;
+      msg.textContent = `Invoice ${num} saved. You can download it from the invoice list whenever you need it.`;
       msg.className = 'auth-msg ok';
 
       await loadInvoices();
+      invoicePage = 1;
       document.getElementById('b-history').innerHTML = renderHistory();
-
-      const doc = await buildPDF({
-        doctor: currentDoctor,
-        start: currentStart,
-        end: currentEnd,
-        items: currentItems,
-        total: currentTotal,
-        invoiceNumber: num,
-      });
-      doc.save(`${num}.pdf`);
-
       refresh();
     } catch (err) {
       msg.textContent = err.message ?? String(err);
       msg.className = 'auth-msg error';
     } finally {
       saveBtn.disabled = false;
-      saveBtn.textContent = 'Save as Invoice';
+      saveBtn.textContent = 'Save Invoice';
     }
   });
 
-  // Invoice history kebab
+  // Saved invoice downloads, history pagination, and remaining invoice actions.
   document.getElementById('b-history')?.addEventListener('click', async (e) => {
-    const kebab = e.target.closest('button[data-action="menu"]');
-    if (!kebab) return;
+    const pageButton = e.target.closest('button[data-list-page="invoice-history"]');
+    if (pageButton) {
+      invoicePage = Number(pageButton.dataset.page);
+      document.getElementById('b-history').innerHTML = renderHistory();
+      return;
+    }
+    const actionButton = e.target.closest('button[data-action]');
+    if (!actionButton) return;
     e.stopPropagation();
-    const id = kebab.dataset.id;
-    const inv = allInvoices.find(i => i.id === id);
+    const inv = allInvoices.find(i => i.id === actionButton.dataset.id);
     if (!inv) return;
-    openInvoiceMenu(inv);
+    if (actionButton.dataset.action === 'menu') {
+      openInvoiceMenu(inv);
+      return;
+    }
+    if (actionButton.dataset.action === 'download') {
+      actionButton.disabled = true;
+      try {
+        await downloadInvoicePdf(inv);
+      } catch (err) {
+        await showAlert(err.message ?? String(err), { title: 'Could not download invoice' });
+      } finally {
+        if (actionButton.isConnected) actionButton.disabled = false;
+      }
+    }
   });
 }
 
 // ---------- Invoice actions menu ----------
+async function downloadInvoicePdf(inv) {
+  const { data: items, error } = await supabase
+    .from('invoice_items').select('*').eq('invoice_id', inv.id);
+  if (error) throw error;
+  if (!items?.length) {
+    await showAlert('No items found', { title: 'Invoice items' });
+    return;
+  }
+  const doc = await buildPDF({
+    doctor: inv.doctor_name,
+    start: inv.start_date,
+    end: inv.end_date,
+    items: items.map(item => ({
+      date: null,
+      case_type: item.description,
+      label: '',
+      unit_price: Number(item.unit_price),
+      quantity: Number(item.quantity),
+      amount: Number(item.amount),
+    })),
+    total: Number(inv.total),
+    invoiceNumber: inv.invoice_number ?? 'DRAFT',
+  });
+  doc.save(`${inv.invoice_number ?? 'invoice'}.pdf`);
+}
+
 function openInvoiceMenu(inv) {
   document.getElementById('inv-menu')?.remove();
   const menu = document.createElement('div');
@@ -434,25 +481,11 @@ function openInvoiceMenu(inv) {
 
   menu.querySelector('[data-action="pdf"]').onclick = async () => {
     close();
-    const { data: items } = await supabase
-      .from('invoice_items').select('*').eq('invoice_id', inv.id);
-    if (!items?.length) { await showAlert('No items found', { title: 'Invoice items' }); return; }
-    const doc = await buildPDF({
-      doctor: inv.doctor_name,
-      start: inv.start_date,
-      end: inv.end_date,
-      items: items.map(i => ({
-        date: null,
-        case_type: i.description,
-        label: '',
-        unit_price: Number(i.unit_price),
-        quantity: Number(i.quantity),
-        amount: Number(i.amount),
-      })),
-      total: Number(inv.total),
-      invoiceNumber: inv.invoice_number ?? 'DRAFT',
-    });
-    doc.save(`${inv.invoice_number ?? 'invoice'}.pdf`);
+    try {
+      await downloadInvoicePdf(inv);
+    } catch (err) {
+      await showAlert(err.message ?? String(err), { title: 'Could not download invoice' });
+    }
   };
 
   menu.querySelector('[data-action="paid"]')?.addEventListener('click', async () => {

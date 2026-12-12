@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 const helperSource = await readFile(new URL('../assets/js/inventory-purchases.js', import.meta.url), 'utf8');
 const purchases = await import(`data:text/javascript;base64,${Buffer.from(helperSource).toString('base64')}`);
 const migration = await readFile(new URL('../sql/20261212190000_inventory_purchase_receipts.sql', import.meta.url), 'utf8');
+const detailsMigration = await readFile(new URL('../sql/20261212200000_inventory_purchase_details.sql', import.meta.url), 'utf8');
 const expensesPage = await readFile(new URL('../assets/js/pages/expenses.js', import.meta.url), 'utf8');
 
 const basicExpense = {
@@ -63,10 +64,27 @@ test('database workflow is admin-only, atomic, ledger-backed, and protects recei
   assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.record_material_purchase/);
 });
 
-test('expense page calls the purchase RPC and marks receipt expenses read-only', () => {
-  assert.match(expensesPage, /rpc\('record_material_purchase'/);
+test('expense category selection exposes inventory setup and calls the detailed purchase RPC', () => {
+  assert.match(expensesPage, /rpc\('record_material_purchase_with_details'/);
+  assert.match(expensesPage, /stock-receipt-section/);
+  assert.match(expensesPage, /x-new-item-min/);
+  assert.match(expensesPage, /x-new-item-vendor/);
+  assert.match(expensesPage, /x-new-item-notes/);
+  assert.doesNotMatch(expensesPage, /x-stock-receipt/);
   assert.match(expensesPage, /Stock receipt · locked/);
   assert.match(expensesPage, /inventoryMovementsAvailable/);
   assert.match(expensesPage, /Fuel & Transport/);
   assert.match(expensesPage, /'Materials'/);
+});
+
+test('full inventory details are validated and saved atomically with the purchase', () => {
+  assert.match(detailsMigration, /record_material_purchase_with_details/);
+  assert.match(detailsMigration, /min_quantity = v_min_quantity/);
+  assert.match(detailsMigration, /vendor = coalesce\(v_vendor/);
+  assert.match(detailsMigration, /notes = v_notes/);
+  assert.match(detailsMigration, /GRANT EXECUTE ON FUNCTION public\.record_material_purchase_with_details/);
+
+  assert.throws(() => purchases.buildMaterialPurchaseArgs(basicExpense, {
+    newItem: { name: 'Powder', category: 'Materials', unit: 'kg', min_quantity: -1 }, quantity: 1,
+  }), /minimum threshold/i);
 });

@@ -35,6 +35,10 @@ export function buildMaterialPurchaseArgs(expense, { inventoryId = null, newItem
     if (name.length > 120) throw new Error('Inventory item names must be 120 characters or fewer.');
     if (!PURCHASE_UNITS.includes(newItem.unit)) throw new Error('Choose a supported inventory unit.');
     if (!PURCHASE_INVENTORY_CATEGORIES.includes(newItem.category)) throw new Error('Equipment and tools are not consumable inventory.');
+    const minimum = Number(newItem.min_quantity ?? 0);
+    if (!Number.isFinite(minimum) || minimum < 0 || minimum >= 100000000 || Number(minimum.toFixed(2)) !== minimum) {
+      throw new Error('Minimum threshold must be non-negative with at most two decimal places.');
+    }
   }
 
   const purchaseExpense = Object.fromEntries(Object.entries(expense).filter(([field]) => field !== 'is_asset'));

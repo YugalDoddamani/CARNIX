@@ -17,3 +17,14 @@ test('dashboard mobile layouts constrain rows and detail content to the viewport
   assert.match(styles, /@media \(max-width: 600px\)[\s\S]*?\.dash-row \{ display: grid; grid-template-columns: minmax\(0, 1fr\) auto/);
   assert.match(styles, /\.dash-panel-content \{ overflow-x: hidden; \}/);
 });
+
+test('dashboard delivery calendar marks active cases by due date and lists cases for a selected day', () => {
+  assert.match(page, /function calendarDeliveriesByDate\(cases, month\)/);
+  assert.match(page, /\['delivered', 'complete'\]\.includes\(item\.status\)\) continue;/);
+  assert.match(page, /data-dashboard-calendar-month="-1"/);
+  assert.match(page, /data-dashboard-calendar-date="\$\{dateKey\}"/);
+  assert.match(page, /dash-calendar-case[\s\S]*?data-dashboard-case-id=/);
+  assert.match(page, /filter\.startsWith\('delivery:'\)/);
+  assert.match(styles, /\.dash-calendar-grid \{ display: grid; grid-template-columns: repeat\(7, minmax\(0, 1fr\)\)/);
+  assert.match(styles, /@media \(max-width: 860px\)[\s\S]*?\.dash-calendar-layout \{ grid-template-columns: minmax\(0, 1fr\)/);
+});

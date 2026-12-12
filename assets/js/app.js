@@ -7,6 +7,7 @@ import { renderExpenses, wireExpenses } from './pages/expenses.js?v=20261212-lis
 import { renderPL, wirePL } from './pages/pl.js?v=20261212-ui';
 import { renderInventory, wireInventory } from './pages/inventory.js?v=20261212-list-pagination-1';
 import { renderControlPanel, wireControlPanel } from './pages/control-panel.js?v=20261212-ui';
+import { renderDataTools, wireDataTools } from './pages/data-tools.js?v=20261212-admin-transfer-1';
 import { renderProduction, wireProduction } from './pages/production.js?v=20261212-feedback-1';
 
 // ============================================================
@@ -345,7 +346,7 @@ const routes = {
   'price-list':    { title: 'Price List',          render: renderPriceList,   adminOnly: true },
   'inventory':     { title: 'Inventory',           render: renderInventory },
   'control-panel': { title: 'Control Panel',      render: renderControlPanel, adminOnly: true },
-
+  'data-tools':    { title: 'Import & Export',     render: renderDataTools,    adminOnly: true },
 };
 
 function currentRoute() {
@@ -394,7 +395,7 @@ async function navigate() {
     if (routeAttr === activeRoute) el.setAttribute('aria-current', 'page');
     else el.removeAttribute('aria-current');
   });
-  mobileMoreToggle?.classList.toggle('active', ['expenses', 'price-list', 'control-panel', 'pl'].includes(key));
+  mobileMoreToggle?.classList.toggle('active', ['expenses', 'price-list', 'control-panel', 'data-tools', 'pl'].includes(key));
 
   progressStart();
   main.innerHTML = skeletonFor(key);
@@ -413,6 +414,7 @@ async function navigate() {
      if (key === 'pl')         wirePL();
      if (key === 'inventory')  wireInventory();
      if (key === 'control-panel') wireControlPanel();
+     if (key === 'data-tools') wireDataTools();
   } catch (err) {
     console.error('Page render error:', err);
     main.innerHTML = `<p style="color:var(--danger)">Error loading page: ${escapeHtml(err.message)}</p>`;

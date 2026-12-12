@@ -3379,3 +3379,23 @@ body {
     border-bottom: none !important;
   }
 }
+
+/* Desktop expense right-click context menu */
+.expense-context-menu .kebab-backdrop {
+  background: transparent;
+  backdrop-filter: none;
+  animation: none;
+}
+.expense-context-menu .kebab-sheet {
+  left: 8px;
+  right: auto;
+  top: 8px;
+  bottom: auto;
+  width: max-content;
+  min-width: 216px;
+  max-width: min(280px, calc(100vw - 16px));
+  border: 1px solid var(--border, rgba(0,0,0,.08));
+  border-radius: 12px;
+  box-shadow: 0 14px 42px rgba(0,0,0,.2);
+  animation: none;
+}

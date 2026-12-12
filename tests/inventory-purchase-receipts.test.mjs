@@ -7,7 +7,9 @@ const purchases = await import(`data:text/javascript;base64,${Buffer.from(helper
 const migration = await readFile(new URL('../sql/20261212190000_inventory_purchase_receipts.sql', import.meta.url), 'utf8');
 const detailsMigration = await readFile(new URL('../sql/20261212200000_inventory_purchase_details.sql', import.meta.url), 'utf8');
 const editReceiptMigration = await readFile(new URL('../sql/20261212210000_edit_material_purchase_expenses.sql', import.meta.url), 'utf8');
+const contextActionsMigration = await readFile(new URL('../sql/20261212220000_expense_context_actions.sql', import.meta.url), 'utf8');
 const expensesPage = await readFile(new URL('../assets/js/pages/expenses.js', import.meta.url), 'utf8');
+const appCss = await readFile(new URL('../assets/css/app.css', import.meta.url), 'utf8');
 
 const basicExpense = {
   date: '2026-12-12', category: 'Materials', vendor: 'Supplier', amount: 125.5,
@@ -80,7 +82,7 @@ test('expense category selection exposes inventory setup and calls the detailed 
 });
 
 test('linked receipt expenses expose editing while keeping inventory history protected', () => {
-  assert.match(expensesPage, /Receipt-linked · delete unavailable/);
+  assert.match(expensesPage, /Delete expense and reverse stock/);
   assert.match(expensesPage, /Category stays fixed so this expense remains linked to its stock receipt/);
   assert.match(expensesPage, /update_material_purchase_expense/);
   assert.match(editReceiptMigration, /CREATE OR REPLACE FUNCTION public\.update_material_purchase_expense/);
@@ -89,6 +91,20 @@ test('linked receipt expenses expose editing while keeping inventory history pro
   assert.match(editReceiptMigration, /stock receipt expense cannot be deleted/i);
   assert.doesNotMatch(editReceiptMigration, /UPDATE public\.inventory\s+SET quantity/);
   assert.match(editReceiptMigration, /GRANT EXECUTE ON FUNCTION public\.update_material_purchase_expense/);
+});
+
+test('expense rows offer desktop context menus, mobile long-press, and synced receipt deletion', () => {
+  assert.match(expensesPage, /addEventListener\('contextmenu'/);
+  assert.match(expensesPage, /addEventListener\('pointerdown'/);
+  assert.match(expensesPage, /setTimeout\(\(\) => \{/);
+  assert.match(expensesPage, /delete_material_purchase_expense/);
+  assert.match(expensesPage, /receipt quantity reversed in inventory/);
+  assert.match(contextActionsMigration, /CREATE OR REPLACE FUNCTION public\.delete_material_purchase_expense/);
+  assert.match(contextActionsMigration, /movement_type, quantity_change/);
+  assert.match(contextActionsMigration, /set_config\('carnix\.inventory_ledger_skip'/);
+  assert.match(contextActionsMigration, /stock receipt must be reversed through the inventory receipt workflow/i);
+  assert.match(contextActionsMigration, /GRANT EXECUTE ON FUNCTION public\.delete_material_purchase_expense/);
+  assert.match(appCss, /expense-context-menu \.kebab-sheet/);
 });
 
 test('full inventory details are validated and saved atomically with the purchase', () => {

@@ -45,6 +45,15 @@ The current live schema still uses free-text doctor names on cases and invoices.
 
 Current case workflow values are constrained in the live database to `in-queue`, `delivered`, and `complete`. The live database does not accept `received` under the current status constraint. A proposed workflow must map existing records explicitly and retain their prior meaning. Do not assume the UI alone can enforce a safe transition.
 
+### Case audit data: what is recorded today
+
+- **When a case is created:** `cases.created_at` is a `timestamptz` with a database `now()` default. The current create form omits the timestamp, so PostgreSQL normally records the date and time automatically.
+- **Who created a case:** `cases.created_by` exists as a nullable user reference, but the create form does not populate it and no insert trigger fills it. The creator is **not reliably recorded today**.
+- **Later edits:** `updated_at` is refreshed by a trigger, but there is no `updated_by` field or event log to show who changed what and when.
+- **Dispatch/delivery:** there are no dispatch tables or dispatch events. The `delivered_at` field is a date only; “Mark delivered” records the date, not the person who dispatched it, dispatch time, courier/handover, proof of delivery, or a full dispatch record.
+
+The Phase 1 plan includes reliable created/updated actor fields and chronological case events (actor, timestamp, and optional note). Dispatch records, dispatch items, handover person/time, delivery method, and dispatch outcome belong to the later Phase 2 logistics work. These are planned requirements, not data the app currently collects. See the [live schema reconciliation](docs/phase-1-live-schema-reconciliation.md).
+
 ### Billing behavior and historical records
 
 The billing screen gathers eligible uninvoiced work for a doctor and date range, creates an invoice with line-item snapshots, assigns an invoice number through the `next_invoice_number` database function, and provides a PDF export. Invoice records include an optional unique invoice number, status, total, generated/paid timestamps, and invoice items. The live relationship from cases to invoices uses `ON DELETE SET NULL`; invoice items reference invoices with `ON DELETE CASCADE`.
@@ -107,6 +116,8 @@ _redirects                       Cloudflare URL behavior
 functions/_middleware.js         Runtime injection of Supabase public config
 assets/
   logo.webp                      Supplied shared white dental-lab mark
+  dental-crown-chrome.png        Polished chrome molar art near the New case action
+  dental-crown.webp              Original ceramic crown illustration retained as an asset
   icons/                         PWA icons and dark invoice mark
   BILL LOGO.webp                 Legacy logo asset; current invoice PDF uses icons/
   PAYQR.webp                     Local QR asset; configured/storage fallback must be verified

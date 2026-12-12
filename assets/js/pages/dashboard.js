@@ -115,7 +115,7 @@ export async function renderDashboard(user) {
         <h2>Good ${new Date().getHours() < 12 ? 'morning' : new Date().getHours() < 17 ? 'afternoon' : 'evening'}, ${escapeHtml(firstName)}.</h2>
         <p>Your bench at a glance. Here’s what needs attention today.</p>
       </div>
-      <div class="dash-hero-tools"><img src="/assets/dental-crown.webp" alt="Digital dental crown" width="78" height="78" /><a class="btn-primary" href="#/cases/new"><span aria-hidden="true">＋</span> New case</a></div>
+      <div class="dash-hero-tools"><img src="/assets/dental-crown-chrome.png" alt="Polished chrome dental crown" width="78" height="78" /><a class="btn-primary" href="#/cases/new"><span aria-hidden="true">＋</span> New case</a></div>
     </div>
 
     <div class="kpi-row">

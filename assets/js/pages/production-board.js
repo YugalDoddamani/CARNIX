@@ -29,7 +29,7 @@ export async function renderProductionBoard() {
     .order('delivery_date', { ascending: true, nullsFirst: false }).limit(1000);
   if (error) throw error;
   cases = data ?? [];
-  return `<section class="flow-board"><header class="ops-page-heading"><div><h1>Production</h1><p>Technicians update each case when work starts and when production is complete.</p></div><a href="#/notifications" class="btn-ghost">Notifications</a></header><div class="filter-row"><input id="flow-search" class="search-input" type="search" placeholder="Search doctor or case" value="${escape(search)}"/></div><div class="flow-columns" id="flow-columns">${renderColumns()}</div></section>`;
+  return `<section class="flow-board"><header class="ops-page-heading"><div><h1>Production</h1><p>Technicians update each case when work starts and when production is complete.</p></div></header><div class="filter-row"><input id="flow-search" class="search-input" type="search" placeholder="Search doctor or case" value="${escape(search)}"/></div><div class="flow-columns" id="flow-columns">${renderColumns()}</div></section>`;
 }
 
 export function wireProductionBoard() {

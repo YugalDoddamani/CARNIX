@@ -10,8 +10,7 @@ import { renderControlPanel, wireControlPanel } from './pages/control-panel.js?v
 import { renderDataTools, wireDataTools } from './pages/data-tools.js?v=20261212-modal-system-1';
 import { renderProductionBoard, wireProductionBoard } from './pages/production-board.js?v=20261216-management';
 import { renderDispatch, wireDispatch } from './pages/dispatch.js?v=20261216-management';
-import { renderNotifications } from './pages/notifications.js?v=20261213-notifications';
-import { renderTickets, wireTickets } from './pages/tickets.js?v=20261216-issue-center';
+import { renderTickets, wireTickets } from './pages/tickets.js?v=20261216-ticket-workspace';
 import { renderActivityLog, wireActivityLog } from './pages/activity-log.js?v=20261212-activity-log-1';
 
 // ============================================================
@@ -351,7 +350,6 @@ const routes = {
   'cases/new':  { title: 'New Case',   render: renderNewCase, caseEntryOnly: true },
   'production':  { title: 'Production', render: renderProductionBoard },
   'dispatch':    { title: 'Dispatch', render: renderDispatch, dispatchOnly: true },
-  'notifications': { title: 'Notifications', render: renderNotifications },
   'tickets':       { title: 'Issue tickets', render: renderTickets },
   'billing':       { title: 'Invoices',            render: renderBilling,     managementOnly: true },
   'expenses':   { title: 'Expenses',   render: renderExpenses,   managementOnly: true },
@@ -443,7 +441,7 @@ async function navigate() {
     if (routeAttr === activeRoute) el.setAttribute('aria-current', 'page');
     else el.removeAttribute('aria-current');
   });
-  mobileMoreToggle?.classList.toggle('active', ['dispatch', 'notifications', 'tickets', 'expenses', 'price-list', 'control-panel', 'data-tools', 'activity-log', 'pl'].includes(key));
+  mobileMoreToggle?.classList.toggle('active', ['dispatch', 'tickets', 'expenses', 'price-list', 'control-panel', 'data-tools', 'activity-log', 'pl'].includes(key));
 
   progressStart();
   main.innerHTML = skeletonFor(key);
@@ -480,8 +478,17 @@ navigate();
 
 // ---------- Logout ----------
 document.getElementById('logout-btn')?.addEventListener('click', async () => {
-  await supabase.auth.signOut();
-  window.location.replace('/');
+  if (!window.confirm('Are you sure you want to sign out of CARNIX?')) return;
+  const button = document.getElementById('logout-btn');
+  if (button) button.disabled = true;
+  try {
+    const { error } = await supabase.auth.signOut();
+    if (error) throw error;
+    window.location.replace('/');
+  } catch (error) {
+    if (button) button.disabled = false;
+    window.alert(`Unable to sign out: ${error.message || 'Please try again.'}`);
+  }
 });
 
 // Auto-logout on session expiry

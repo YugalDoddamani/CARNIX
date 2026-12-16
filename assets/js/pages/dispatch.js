@@ -1,37 +1,46 @@
 import { supabase } from '../supabase.js?v=20261212-ui';
 import { barcode39Svg } from '../barcode39.js?v=20261213-trays';
 import { notify } from '../ui-feedback.js?v=20261212-1';
-import { renderDeliveryPlanner, wireDeliveryPlanner } from './delivery-planning.js?v=20261216-tray-agent-board';
+import { renderDeliveryPlanner, setDeliveryPlanningDate, wireDeliveryPlanner } from './delivery-planning.js?v=20261217-dispatch-workflow';
 
 let cases = [];
 let caseRecords = [];
 let trays = [];
 let dispatches = [];
 let items = [];
+let routeAssignedCaseIds = new Set();
 let scheduledCases = [];
 let dailyCapacity = null;
 let selectedDate = '';
+let selectedTrayId = '';
+let plannerDateSynced = false;
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 const dateLabel = value => value ? new Date(`${value}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'No date';
 const codeLabel = code => `<span class="tray-barcode">${barcode39Svg(code)}</span>`;
 
 async function loadDispatchData() {
-  const [caseResult, trayResult, dispatchResult, itemResult, scheduledResult, settingsResult] = await Promise.all([
+  const canPlanRoutes = ['admin','management','dispatcher'].includes(document.body.dataset.role);
+  const routeAssignmentsRequest = canPlanRoutes
+    ? supabase.from('delivery_stop_cases').select('case_id').limit(5000)
+    : Promise.resolve({ data: [], error: null });
+  const [caseResult, trayResult, dispatchResult, itemResult, scheduledResult, settingsResult, routeAssignmentsResult] = await Promise.all([
     supabase.from('cases').select('id,doctor_name,patient_identifier,delivery_date,status,tray_id,case_stages(case_type)').order('delivery_date').limit(5000),
     supabase.from('dispatch_trays').select('id,tray_code,active,created_at').order('tray_code'),
     supabase.from('dispatches').select('id,dispatch_ref,tray_id,delivery_date,destination,method,courier_name,status,dispatched_at').order('created_at', { ascending: false }).limit(150),
     supabase.from('dispatch_items').select('id,dispatch_id,case_id,tray_slot,outcome').limit(2000),
     supabase.from('cases').select('id,delivery_date,status').not('delivery_date', 'is', null).limit(5000),
     supabase.from('settings').select('daily_dispatch_capacity').eq('id', 1).maybeSingle(),
+    routeAssignmentsRequest,
   ]);
-  const failed = [caseResult, trayResult, dispatchResult, itemResult, scheduledResult, settingsResult].find(result => result.error);
+  const failed = [caseResult, trayResult, dispatchResult, itemResult, scheduledResult, settingsResult, routeAssignmentsResult].find(result => result.error);
   if (failed) throw failed.error;
   caseRecords = caseResult.data ?? [];
   cases = caseRecords.filter(item => item.status === 'ready-for-dispatch');
   trays = trayResult.data ?? [];
   dispatches = dispatchResult.data ?? [];
   items = itemResult.data ?? [];
+  routeAssignedCaseIds = new Set((routeAssignmentsResult.data ?? []).map(item => item.case_id));
   scheduledCases = scheduledResult.data ?? [];
   dailyCapacity = settingsResult.data?.daily_dispatch_capacity != null ? Number(settingsResult.data.daily_dispatch_capacity) : null;
   if (!selectedDate) selectedDate = cases.find(item => item.delivery_date)?.delivery_date || new Date().toISOString().slice(0, 10);
@@ -42,13 +51,19 @@ function activeDispatchCaseIds() {
   return new Set(items.filter(item => openDispatchIds.has(item.dispatch_id) || ['planned','handed-over'].includes(item.outcome)).map(item => item.case_id));
 }
 
-function renderReadyCases() {
-  const rows = cases.filter(item => item.delivery_date === selectedDate);
+function renderReadyCases(trayId = selectedTrayId) {
   const activeIds = activeDispatchCaseIds();
-  return rows.map(item => {
-    const tray = trays.find(row => row.id === item.tray_id);
-    return `<label class="dispatch-case-choice"><input type="checkbox" name="case_ids" value="${escape(item.id)}" ${activeIds.has(item.id) ? 'disabled' : ''}/><span><b>${escape(item.patient_identifier || item.doctor_name || 'Case')}</b><small>${escape(item.doctor_name)} · ${(item.case_stages || []).map(stage => escape(stage.case_type)).join(', ')} · ${tray ? `Assigned ${escape(tray.tray_code)}` : 'No tray assigned'}</small></span><time>${dateLabel(item.delivery_date)}</time></label>`;
-  }).join('') || '<p class="empty-row">No completed cases are scheduled for this date.</p>';
+  const rows = cases.filter(item => item.delivery_date === selectedDate && !activeIds.has(item.id));
+  const selectedTray = trays.find(tray => tray.id === trayId);
+  const eligibleRows = rows.filter(item => !item.tray_id || item.tray_id === trayId);
+  const caseChoices = eligibleRows.map(item => {
+    const preassigned = item.tray_id === trayId && Boolean(trayId);
+    return `<label class="dispatch-case-choice"><input type="checkbox" name="case_ids" value="${escape(item.id)}" ${preassigned ? 'checked' : ''}/><span><b>${escape(item.patient_identifier || item.doctor_name || 'Case')}</b><small>${escape(item.doctor_name)} · ${(item.case_stages || []).map(stage => escape(stage.case_type)).join(', ')} · ${preassigned ? 'Preassigned to this tray' : 'Not yet assigned to a tray'}</small></span><time>${dateLabel(item.delivery_date)}</time></label>`;
+  }).join('');
+  const note = selectedTray
+    ? `Cases already assigned to ${escape(selectedTray.tray_code)} are selected for you. You can also include unassigned cases for ${dateLabel(selectedDate)}.`
+    : `Choose a tray to see the ready cases scheduled for ${dateLabel(selectedDate)}.`;
+  return `<p class="dispatch-selection-hint">${note}</p>${caseChoices || `<p class="empty-row">${selectedTray ? `No ready cases for ${escape(selectedTray.tray_code)} on this date. Assign a tray on the case first, or choose another date.` : 'No completed cases are scheduled for this date.'}</p>`}`;
 }
 
 function activeDispatchTrayIds() {
@@ -57,27 +72,40 @@ function activeDispatchTrayIds() {
 
 function renderTrayInventory() {
   const openTrayIds = activeDispatchTrayIds();
-  const unassignedDispatchCases = activeDispatchCaseIds();
-  const ready = cases.filter(item => !unassignedDispatchCases.has(item.id));
+  const availableCount = trays.filter(tray => tray.active && !openTrayIds.has(tray.id)).length;
   const trayRows = trays.map(tray => {
     const assigned = caseRecords.filter(item => item.tray_id === tray.id && ['in-queue','received','in-production','quality-check','ready-for-dispatch'].includes(item.status)).length;
     const open = openTrayIds.has(tray.id);
     const status = !tray.active ? 'Inactive' : open ? 'On dispatch' : assigned ? `${assigned}/30 cases assigned` : 'Available';
-    return `<div class="dispatch-inventory-tray"><b>${escape(tray.tray_code)}</b><span>${status}</span>${tray.active ? `<button type="button" class="btn-ghost" data-print-tray="${escape(tray.tray_code)}">Print label</button>` : ''}</div>`;
+    return `<div><span>${escape(tray.tray_code)} · ${status}</span>${tray.active ? `<button type="button" class="btn-ghost" data-print-tray="${escape(tray.tray_code)}">Print label</button>` : ''}</div>`;
   }).join('');
-  const caseRows = ready.map(item => {
-    const tray = trays.find(row => row.id === item.tray_id);
-    return `<div class="dispatch-inventory-case"><span><b>${escape(item.patient_identifier || item.doctor_name || 'Case')}</b><small>${escape(item.doctor_name)} · ${(item.case_stages || []).map(stage => escape(stage.case_type)).join(', ')}</small></span><span class="dispatch-assigned-tray">${tray ? escape(tray.tray_code) : 'No tray assigned'}</span><time>${dateLabel(item.delivery_date)}</time></div>`;
-  }).join('');
-  return `<section class="dispatch-inventory"><div class="dispatch-inventory-column"><h2>Available ready cases <small>${ready.length}</small></h2>${caseRows || '<p class="empty-row">No unassigned ready cases.</p>'}</div><div class="dispatch-inventory-column"><h2>Tray pool <small>${trays.filter(tray => tray.active && !openTrayIds.has(tray.id)).length} available</small></h2>${trayRows || '<p class="empty-row">No default trays are registered.</p>'}</div></section>`;
+  return `<details class="dispatch-tray-register dispatch-tray-pool"><summary>Tray pool <span>${availableCount} available of ${trays.length}</span></summary><p class="dispatch-selection-hint">Choose a preassigned tray in the dispatch form. This list is for checking availability, printing labels, or adding physical trays.</p><form id="tray-register-form"><label class="field"><span>Add a physical tray barcode</span><input name="tray_code" required pattern="TRAY-[A-Z0-9]{4,12}" placeholder="TRAY-0021" maxlength="17"/><small>Most work uses the numbered default tray pool.</small></label><button class="btn-ghost" type="submit">Register tray</button></form><div id="tray-label"></div><div class="registered-tray-list">${trayRows || '<p class="empty-row">No trays registered yet.</p>'}</div></details>`;
 }
 
 function renderRuns() {
-  return dispatches.map(dispatch => {
+  const openDispatches = dispatches.filter(dispatch => ['preparing','dispatched','in-transit','delivery-failed'].includes(dispatch.status));
+  return openDispatches.map(dispatch => {
     const tray = trays.find(item => item.id === dispatch.tray_id);
     const runItems = items.filter(item => item.dispatch_id === dispatch.id);
-    return `<article class="dispatch-run-card"><header><div><span class="badge badge-primary">${escape(dispatch.status)}</span><h3>${escape(dateLabel(dispatch.delivery_date))} · ${escape(dispatch.destination)}</h3><p>${escape(tray?.tray_code || dispatch.dispatch_ref)} · ${runItems.length}/30 slots · ${escape(dispatch.method)}${dispatch.courier_name ? ` · ${escape(dispatch.courier_name)}` : ''}</p></div>${dispatch.status === 'preparing' ? `<button class="btn-primary" data-handover="${escape(dispatch.id)}">Mark tray dispatched</button>` : ['dispatched','in-transit'].includes(dispatch.status) ? `<button class="btn-ghost" data-delivered="${escape(dispatch.id)}">Confirm delivered</button>` : `<small>${dispatch.dispatched_at ? `Handed over ${new Date(dispatch.dispatched_at).toLocaleString('en-IN')}` : ''}</small>`}</header><div class="dispatch-slot-grid">${runItems.sort((a,b)=>a.tray_slot-b.tray_slot).map(item=>{const record=caseRecords.find(row=>row.id===item.case_id);return `<span><b>${String(item.tray_slot || '—').padStart(2,'0')}</b>${escape(record?.patient_identifier || record?.doctor_name || 'Case')}</span>`}).join('')}</div></article>`;
+    const canPlanRoutes = ['admin','management','dispatcher'].includes(document.body.dataset.role);
+    const needsAssignment = canPlanRoutes && runItems.some(item => !routeAssignedCaseIds.has(item.case_id));
+    const actions = dispatch.status === 'preparing'
+      ? `<button class="btn-primary" data-handover="${escape(dispatch.id)}" ${needsAssignment ? 'disabled title="Assign every case to an agent in Step 2 first."' : ''}>Mark tray dispatched</button>`
+      : ['dispatched','in-transit'].includes(dispatch.status)
+        ? `<button class="btn-ghost" data-delivered="${escape(dispatch.id)}">Confirm delivered</button>`
+        : `<small>${dispatch.dispatched_at ? `Handed over ${new Date(dispatch.dispatched_at).toLocaleString('en-IN')}` : ''}</small>`;
+    return `<article class="dispatch-run-card"><header><div><span class="badge badge-primary">${escape(dispatch.status)}</span><h3>${escape(dateLabel(dispatch.delivery_date))} · ${escape(dispatch.destination)}</h3><p>${escape(tray?.tray_code || dispatch.dispatch_ref)} · ${runItems.length}/30 slots · ${escape(dispatch.method)}${dispatch.courier_name ? ` · ${escape(dispatch.courier_name)}` : ''}</p>${needsAssignment ? '<small class="dispatch-handover-hint">Assign every case to an agent in Step 2 before handover.</small>' : ''}</div>${actions}</header><div class="dispatch-slot-grid">${runItems.sort((a,b)=>a.tray_slot-b.tray_slot).map(item=>{const record=caseRecords.find(row=>row.id===item.case_id);return `<span><b>${String(item.tray_slot || '—').padStart(2,'0')}</b>${escape(record?.patient_identifier || record?.doctor_name || 'Case')}</span>`}).join('')}</div></article>`;
   }).join('') || '<p class="empty-row">No trays have been dispatched yet.</p>';
+}
+
+function renderDispatchBuilder(readyDates) {
+  const usableTrays = trays.filter(tray => tray.active && !activeDispatchTrayIds().has(tray.id));
+  const activeIds = activeDispatchCaseIds();
+  const readyCount = cases.filter(item => item.delivery_date === selectedDate && !activeIds.has(item.id)).length;
+  const eligibleCount = cases.filter(item => item.delivery_date === selectedDate && !activeIds.has(item.id) && (!item.tray_id || item.tray_id === selectedTrayId)).length;
+  return `<section class="dispatch-builder dispatch-builder-primary"><header><div><span class="dispatch-step">STEP 1</span><h2>Prepare a tray for dispatch</h2><p>Cases assigned to the selected tray are preselected. Create the dispatch here; it will appear in the agent planner below. Assign it to an agent before marking the tray dispatched.</p><small>A tray holds up to 30 numbered case positions.</small></div><span class="dispatch-ready-count">${readyCount} ready on ${dateLabel(selectedDate)}</span></header>
+    <form id="dispatch-create-form"><div class="form-grid"><label class="field"><span>Tray</span><select name="tray_code" id="dispatch-tray" required ${usableTrays.length ? '' : 'disabled'}>${usableTrays.map(tray => `<option value="${escape(tray.tray_code)}" ${tray.id === selectedTrayId ? 'selected' : ''}>${escape(tray.tray_code)}</option>`).join('') || '<option value="">No available trays</option>'}</select></label><label class="field"><span>Dispatch date</span><select name="delivery_date" id="dispatch-date" required>${readyDates.map(date => `<option value="${escape(date)}" ${date === selectedDate ? 'selected' : ''}>${dateLabel(date)}</option>`).join('') || `<option value="${escape(selectedDate)}">${dateLabel(selectedDate)}</option>`}</select></label><label class="field"><span>Destination / clinic</span><input name="destination" maxlength="160" placeholder="Clinic or route destination" required/></label><label class="field"><span>Delivery method</span><input name="method" value="Delivery agent" maxlength="80" required/></label><label class="field"><span>Courier / person (optional)</span><input name="courier_name" maxlength="120"/></label></div><fieldset class="dispatch-case-fieldset"><legend>Ready cases · ${dateLabel(selectedDate)}</legend><div id="dispatch-case-options">${renderReadyCases()}</div></fieldset><button type="submit" class="btn-primary" ${!usableTrays.length || !eligibleCount ? 'disabled' : ''}>Create dispatch and pack tray</button><p class="auth-msg" id="dispatch-message"></p></form>
+  </section>`;
 }
 
 export async function renderDispatch() {
@@ -85,19 +113,23 @@ export async function renderDispatch() {
   const role = document.body.dataset.role;
   const canRegister = ['admin','management','reception','dispatcher'].includes(role);
   const canPlanRoutes = ['admin','management','dispatcher'].includes(role);
-  const deliveryPlanner = canPlanRoutes ? await renderDeliveryPlanner() : '';
   const readyDates = [...new Set(cases.map(item => item.delivery_date).filter(Boolean))].sort();
   if (readyDates.length && !readyDates.includes(selectedDate)) selectedDate = readyDates[0];
-  return `<section class="dispatch-page"><header class="ops-page-heading"><div><h1>Dispatch</h1><p>Move ready clinic cases to an agent, then set the order of clinic visits.</p></div></header>
+  const usableTrays = trays.filter(tray => tray.active && !activeDispatchTrayIds().has(tray.id));
+  if (!usableTrays.some(tray => tray.id === selectedTrayId)) {
+    selectedTrayId = cases.find(item => item.delivery_date === selectedDate && item.tray_id && usableTrays.some(tray => tray.id === item.tray_id))?.tray_id || usableTrays[0]?.id || '';
+  }
+  if (!plannerDateSynced) {
+    setDeliveryPlanningDate(selectedDate);
+    plannerDateSynced = true;
+  }
+  const deliveryPlanner = canPlanRoutes ? await renderDeliveryPlanner() : '';
+  const openRuns = dispatches.some(dispatch => ['preparing','dispatched','in-transit','delivery-failed'].includes(dispatch.status));
+  return `<section class="dispatch-page"><header class="ops-page-heading"><div><h1>Dispatch</h1><p>Follow the steps: create a tray dispatch, assign clinics to an agent, then hand over the tray.</p></div></header>
+    ${canRegister ? renderDispatchBuilder(readyDates) : ''}
     ${deliveryPlanner}
+    ${canRegister && openRuns ? `<section class="dispatch-runs"><span class="dispatch-step">STEP 3</span><h2>Hand over prepared trays</h2><p>Only mark a tray dispatched after its clinic cases have been assigned to an agent above.</p><div class="dispatch-run-list">${renderRuns()}</div></section>` : ''}
     ${renderTrayInventory()}
-    ${canRegister ? `<details class="dispatch-tray-register dispatch-manage-trays"><summary>Manage trays and pack ready cases · default tray pool available</summary><form id="tray-register-form"><label class="field"><span>Register a tray barcode</span><input name="tray_code" required pattern="TRAY-[A-Z0-9]{4,12}" placeholder="TRAY-0001" maxlength="17"/><small>Register and print a label for a physical tray.</small></label><button class="btn-ghost" type="submit">Register tray</button></form><div id="tray-label"></div><div class="registered-tray-list">${trays.map(tray => `<div><span>${escape(tray.tray_code)}${tray.active ? '' : ' · inactive'}</span><button type="button" class="btn-ghost" data-print-tray="${escape(tray.tray_code)}">Print label</button></div>`).join('') || '<p class="empty-row">No trays registered yet.</p>'}</div>
-      <section class="dispatch-builder"><header><div><h2>Pack ready cases into a tray</h2><p>Select completed cases and record which tray they are in. Each tray has 30 numbered positions.</p></div></header>
-        <p>${dailyCapacity == null ? `${(scheduledCases || []).filter(item=>item.delivery_date===selectedDate).length} cases currently scheduled.` : `${(scheduledCases || []).filter(item=>item.delivery_date===selectedDate).length} of ${dailyCapacity} cases scheduled for this date.`}</p>
-        <form id="dispatch-create-form"><div class="form-grid"><label class="field"><span>Scan tray barcode</span><input name="tray_code" list="tray-codes" required autocomplete="off" placeholder="Scan or choose a tray"/><datalist id="tray-codes">${trays.filter(tray=>tray.active&&!activeDispatchTrayIds().has(tray.id)).map(tray=>`<option value="${escape(tray.tray_code)}"></option>`).join('')}</datalist></label><label class="field"><span>Dispatch date</span><select name="delivery_date" id="dispatch-date" required>${readyDates.map(date=>`<option value="${escape(date)}" ${date===selectedDate?'selected':''}>${dateLabel(date)}</option>`).join('') || `<option value="${escape(selectedDate)}">${dateLabel(selectedDate)}</option>`}</select></label><label class="field"><span>Destination</span><input name="destination" maxlength="160" required/></label><label class="field"><span>Delivery method</span><input name="method" maxlength="80" placeholder="Agent or courier" required/></label><label class="field"><span>Courier / person (optional)</span><input name="courier_name" maxlength="120"/></label></div><fieldset class="dispatch-case-fieldset"><legend>Ready cases for ${dateLabel(selectedDate)}</legend><div id="dispatch-case-options">${renderReadyCases()}</div></fieldset><button type="submit" class="btn-primary" ${!trays.some(tray=>tray.active&&!activeDispatchTrayIds().has(tray.id))||!cases.length?'disabled':''}>Pack selected cases</button><p class="auth-msg" id="dispatch-message"></p></form>
-      </section>
-      <section class="dispatch-runs"><h2>Current and recent tray records</h2><div class="dispatch-run-list">${renderRuns()}</div></section>
-    </details>` : ''}
   </section>`;
 }
 
@@ -106,30 +138,24 @@ export function wireDispatch() {
   if (!root || root.dataset.dispatchWired) return;
   root.dataset.dispatchWired = 'true';
   wireDeliveryPlanner();
-  root.addEventListener('keydown', event => {
-    if (event.key !== 'Enter' || event.target.name !== 'tray_code' || !event.target.closest('#dispatch-create-form')) return;
-    event.preventDefault();
-    document.getElementById('dispatch-date')?.focus();
+  root.addEventListener('carnix:delivery-plan-saved', async () => {
+    root.innerHTML = await renderDispatch();
   });
   root.addEventListener('change', event => {
-    if (event.target.id === 'dispatch-date') {
-      selectedDate = event.target.value;
-      const panel = document.getElementById('dispatch-case-options');
-      if (panel) panel.innerHTML = renderReadyCases();
-      const legend = document.querySelector('.dispatch-case-fieldset legend');
-      if (legend) legend.textContent = `Completed cases for ${dateLabel(selectedDate)}`;
-      return;
-    }
-    if (event.target.name === 'case_ids') {
-      const selectedIds = [...root.querySelectorAll('#dispatch-create-form input[name="case_ids"]:checked')].map(input => input.value);
-      const selectedCases = cases.filter(item => selectedIds.includes(item.id));
-      const trayIds = [...new Set(selectedCases.map(item => item.tray_id).filter(Boolean))];
-      if (trayIds.length === 1) {
-        const assignedTray = trays.find(tray => tray.id === trayIds[0]);
-        const trayInput = root.querySelector('#dispatch-create-form input[name="tray_code"]');
-        if (assignedTray && trayInput && !trayInput.value.trim()) trayInput.value = assignedTray.tray_code;
-      }
-    }
+    if (event.target.id === 'dispatch-date') selectedDate = event.target.value;
+    else if (event.target.id === 'dispatch-tray') selectedTrayId = trays.find(tray => tray.tray_code === event.target.value)?.id || '';
+    else return;
+    const panel = root.querySelector('#dispatch-case-options');
+    if (panel) panel.innerHTML = renderReadyCases(selectedTrayId);
+    const legend = root.querySelector('.dispatch-case-fieldset legend');
+    if (legend) legend.textContent = `Ready cases · ${dateLabel(selectedDate)}`;
+    const activeIds = activeDispatchCaseIds();
+    const eligibleCount = cases.filter(item => item.delivery_date === selectedDate && !activeIds.has(item.id) && (!item.tray_id || item.tray_id === selectedTrayId)).length;
+    const canUseTray = trays.some(tray => tray.active && !activeDispatchTrayIds().has(tray.id));
+    const submit = root.querySelector('#dispatch-create-form button[type="submit"]');
+    if (submit) submit.disabled = !canUseTray || !eligibleCount;
+    const count = root.querySelector('.dispatch-ready-count');
+    if (count) count.textContent = `${cases.filter(item => item.delivery_date === selectedDate && !activeIds.has(item.id)).length} ready on ${dateLabel(selectedDate)}`;
   });
   root.addEventListener('submit', async event => {
     const form = event.target;
@@ -163,7 +189,10 @@ export function wireDispatch() {
       p_courier_name: data.get('courier_name') || null, p_case_ids: selected,
     });
     if (error) { notify(error.message, { type: 'error' }); return; }
-    notify('Tray packed and recorded');
+    selectedDate = data.get('delivery_date');
+    setDeliveryPlanningDate(selectedDate);
+    plannerDateSynced = true;
+    notify('Dispatch created and tray packed. Assign the clinic group in Step 2 below before marking handover.');
     root.innerHTML = await renderDispatch();
   });
   root.addEventListener('click', async event => {

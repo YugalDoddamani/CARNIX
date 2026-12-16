@@ -2,6 +2,9 @@ import { supabase } from '../supabase.js?v=20261212-ui';
 import { notify } from '../ui-feedback.js?v=20261212-1';
 
 let planDate = new Date().toLocaleDateString('en-CA');
+export function setDeliveryPlanningDate(value) {
+  if (value) planDate = value;
+}
 let doctors = [];
 let readyCases = [];
 let assignedCaseIds = new Set();
@@ -77,7 +80,7 @@ function renderSourceGroups() {
       <summary><span class="dispatch-tray-code">${esc(trayCode)}</span><span>${trayCaseCount} case${trayCaseCount === 1 ? '' : 's'} ready</span></summary>
       <div class="dispatch-source-groups">${trayGroups.map(group => renderSourceGroup(group)).join('') || '<p class="dispatch-empty-note">No unassigned cases in this tray.</p>'}</div>
     </details>`;
-  }).join('') || '<div class="dispatch-board-empty"><span aria-hidden="true">▣</span><b>No trays waiting for delivery</b><p>Pack ready cases into a tray below. They will appear here for assignment.</p></div>';
+  }).join('') || '<div class="dispatch-board-empty"><span aria-hidden="true">▣</span><b>No trays waiting for delivery</b><p>Create a dispatch in Step 1 above. Its packed tray will appear here for agent assignment.</p></div>';
 }
 
 function renderSourceGroup(group) {
@@ -132,7 +135,7 @@ export async function renderDeliveryPlanner() {
   await loadPlanningData();
   const hasDrafts = [...draftByAgent.values()].some(stops => stops.length);
   return `<section class="delivery-planner dispatch-interactive-planner">
-    <header class="delivery-planner-heading"><div><span class="page-kicker">SIMPLE ROUTE PLANNER</span><h2>Assign cases to delivery agents</h2><p>Choose a clinic group and assign it, or drag it to an agent. Add pickups with one tap.</p></div><label class="delivery-date-picker"><span>Dispatch date</span><input type="date" id="delivery-plan-date" value="${esc(planDate)}" /></label></header>
+    <header class="delivery-planner-heading"><div><span class="dispatch-step">STEP 2</span><span class="page-kicker">SIMPLE ROUTE PLANNER</span><h2>Assign cases to delivery agents</h2><p>After creating a dispatch above, select or drag its clinic group to an agent. Save the assignment before handing over the tray.</p></div><label class="delivery-date-picker"><span>Dispatch date</span><input type="date" id="delivery-plan-date" value="${esc(planDate)}" /></label></header>
     ${unmatchedCases ? `<p class="dispatch-profile-warning"><b>${unmatchedCases} case${unmatchedCases === 1 ? '' : 's'} need a doctor profile.</b> Link the case to a saved doctor before assigning it.</p>` : ''}
     ${agents.length ? `<div class="dispatch-plan-board">
       <section class="dispatch-tray-column"><header class="dispatch-column-heading"><div><h3>Ready cases in trays</h3><p>Drag a clinic to an agent, or select it first.</p></div><span class="dispatch-column-count">${sourceGroups.reduce((n, group) => n + group.cases.length, 0)}</span></header>
@@ -144,7 +147,7 @@ export async function renderDeliveryPlanner() {
     </div>
     ${hasDrafts ? `<footer class="dispatch-save-bar"><span>Assignments are not saved yet.</span><button type="button" class="btn-primary" data-save-dispatch-plan>Save assignments &amp; notify agents</button></footer>` : ''}`
     : '<div class="dispatch-board-empty"><b>No Delivery Agents available</b><p>Create a Delivery Agent account in Control Panel → Users first.</p></div>'}
-    <section class="delivery-planned-routes"><header><div><h3>Need to create a tray?</h3><p>Pack ready cases first; the tray will then appear in the list above.</p></div></header></section>
+    <section class="delivery-planned-routes"><header><div><h3>Next: hand over the prepared tray</h3><p>After saving agent assignments, use the Step 3 handover action below to mark the tray dispatched.</p></div></header></section>
   </section>`;
 }
 
@@ -210,6 +213,7 @@ async function saveDraftAssignments() {
     notify(`${notice}${pushWarnings ? ' Some agents may not have push enabled.' : ' Agents notified.'}${saveError ? ` Remaining assignments were not saved: ${saveError}` : ''}`, { type: saveError || pushWarnings ? 'error' : 'success' });
     selectedSources.clear();
     await refreshPlanner();
+    document.getElementById('app')?.dispatchEvent(new CustomEvent('carnix:delivery-plan-saved'));
   } else {
     notify(saveError || 'Could not save these assignments.', { type: 'error' });
     if (button) { button.disabled = false; button.textContent = 'Save assignments & notify agents'; }

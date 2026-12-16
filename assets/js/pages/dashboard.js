@@ -6,6 +6,7 @@ let dashboardCases = [];
 let dashboardCalendarMonth = null;
 let dashboardCalendarSelectedDate = null;
 let dashboardInteractionsWired = false;
+let dailyDispatchCapacity = null;
 
 const STATUS_LABELS = {
   'in-queue': 'In Queue', received: 'Received', 'in-production': 'In Production',
@@ -111,9 +112,11 @@ function renderDeliveryCalendar() {
     if (day < 1 || day > daysInMonth) return '<span class="dash-calendar-blank" aria-hidden="true"></span>';
     const dateKey = calendarDateKey(year, monthIndex, day);
     const count = deliveries.get(dateKey)?.length || 0;
-    const classes = ['dash-calendar-day', dateKey === selectedDate ? 'is-selected' : '', dateKey === todayKey ? 'is-today' : '', count ? 'has-deliveries' : ''].filter(Boolean).join(' ');
+    const capacityCount = dashboardCases.filter(item => item.delivery_date === dateKey).length;
+    const atCapacity = dailyDispatchCapacity != null && capacityCount >= dailyDispatchCapacity;
+    const classes = ['dash-calendar-day', dateKey === selectedDate ? 'is-selected' : '', dateKey === todayKey ? 'is-today' : '', count ? 'has-deliveries' : '', atCapacity ? 'is-at-capacity' : ''].filter(Boolean).join(' ');
     const dateText = parseCalendarDate(dateKey).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
-    const accessibleLabel = `${dateText}${count ? `, ${count} delivery case${count === 1 ? '' : 's'}` : ', no deliveries'}`;
+    const accessibleLabel = `${dateText}${count ? `, ${count} delivery case${count === 1 ? '' : 's'}` : ', no deliveries'}${atCapacity ? ', daily dispatch cap reached' : ''}`;
     const visibleDots = Math.min(count, 4);
     const additionalCount = count - visibleDots;
     const markers = `${'<i></i>'.repeat(visibleDots)}${additionalCount ? `<b>+${additionalCount}</b>` : ''}`;
@@ -121,12 +124,13 @@ function renderDeliveryCalendar() {
   }).join('');
   const selectedDateText = parseCalendarDate(selectedDate).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
   const selectedCount = deliveries.get(selectedDate)?.length || 0;
+  const selectedCapacityCount = dashboardCases.filter(item => item.delivery_date === selectedDate).length;
   const selectedFilter = `delivery:${selectedDate}`;
   return `<section class="dash-calendar-card" aria-label="Delivery calendar">
     <header class="dash-calendar-header"><h3>Delivery calendar</h3><div class="dash-calendar-nav"><button type="button" data-dashboard-calendar-month="-1" aria-label="Previous month">‹</button><h4 aria-live="polite">${escapeHtml(monthName)}</h4><button type="button" data-dashboard-calendar-month="1" aria-label="Next month">›</button></div></header>
     <div class="dash-calendar-weekdays" aria-hidden="true">${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(day => `<span>${day}</span>`).join('')}</div>
     <div class="dash-calendar-grid" role="group" aria-label="${escapeHtml(monthName)} dates">${dayCells}</div>
-    <footer class="dash-calendar-footer"><span>${escapeHtml(selectedDateText)} · ${selectedCount} case${selectedCount === 1 ? '' : 's'}</span><button type="button" data-dashboard-open="${selectedFilter}" aria-haspopup="dialog">View cases</button></footer>
+    <footer class="dash-calendar-footer"><span>${escapeHtml(selectedDateText)} · ${selectedCount} active case${selectedCount === 1 ? '' : 's'}${dailyDispatchCapacity != null ? ` · ${selectedCapacityCount}/${dailyDispatchCapacity} slots booked${selectedCapacityCount >= dailyDispatchCapacity ? ' · cap reached' : ` · ${dailyDispatchCapacity - selectedCapacityCount} places left`}` : ''}</span><button type="button" data-dashboard-open="${selectedFilter}" aria-haspopup="dialog">View cases</button></footer>
   </section>`;
 }
 function paintDeliveryCalendar() {
@@ -332,8 +336,13 @@ function dashboardFilterTitle(filter) {
 }
 
 export async function renderDashboard(user) {
-  const cases = await loadData();
+  const [cases, settingsResult] = await Promise.all([
+    loadData(),
+    supabase.from('settings').select('daily_dispatch_capacity').eq('id', 1).maybeSingle(),
+  ]);
   dashboardCases = cases;
+  dailyDispatchCapacity = settingsResult.data?.daily_dispatch_capacity != null && Number.isInteger(Number(settingsResult.data.daily_dispatch_capacity))
+    ? Number(settingsResult.data.daily_dispatch_capacity) : null;
 
   const active = cases.filter(c => !['delivered', 'complete'].includes(c.status));
   const overdue = active

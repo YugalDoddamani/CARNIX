@@ -1,0 +1,60 @@
+.issue-center { max-width: 1180px; margin: 0 auto; min-width: 0; }
+.issue-center > * { min-width: 0; }
+.issue-create-card,
+.issue-ticket-card { padding: 20px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-card, none); }
+.issue-create-card { margin: 18px 0 28px; }
+.issue-create-card h2,
+.issue-list-section h2 { margin: 0; color: var(--text); font-size: 16px; }
+.issue-create-card > form { margin-top: 16px; }
+.issue-field-wide { grid-column: 1 / -1; }
+.issue-private-note { margin: 10px 0 0; color: var(--text-muted); font-size: 12px; }
+.issue-create-card .form-actions { margin-top: 8px; }
+.issue-open-count { flex: 0 0 auto; padding: 7px 10px; border: 1px solid var(--border); border-radius: 999px; color: var(--text-muted); font-size: 12px; }
+.issue-list-section .section-head { margin-bottom: 12px; }
+.issue-list-section .section-head > span { color: var(--text-muted); font-size: 12px; }
+.issue-ticket-list { display: grid; gap: 12px; }
+.issue-ticket-card { overflow: hidden; }
+.issue-ticket-head { display: flex; justify-content: space-between; gap: 12px; }
+.issue-ticket-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 9px; color: var(--text-muted); font-size: 11px; }
+.issue-ticket-meta > strong { color: var(--primary); font-variant-numeric: tabular-nums; }
+.issue-status,
+.issue-priority { display: inline-flex; align-items: center; min-height: 22px; padding: 2px 8px; border-radius: 999px; background: var(--surface-hover); color: var(--text-muted); font-size: 10px; font-weight: 650; text-transform: capitalize; }
+.issue-status-open { background: var(--warning-soft); color: var(--warning); }
+.issue-status-in-progress { background: var(--primary-soft); color: var(--primary); }
+.issue-status-resolved,
+.issue-status-closed { background: var(--success-soft); color: var(--success); }
+.issue-priority-high { background: var(--danger-soft); color: var(--danger); }
+.issue-ticket-head h2 { margin: 9px 0 5px; overflow-wrap: anywhere; color: var(--text); font-size: 16px; }
+.issue-ticket-head small { display: block; color: var(--text-muted); font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
+.issue-ticket-description { margin: 14px 0; color: var(--text); font-size: 13px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.issue-resolution { margin: 12px 0; padding: 11px 13px; border-left: 3px solid var(--success); border-radius: 4px; background: var(--success-soft); }
+.issue-resolution b { color: var(--success); font-size: 11px; }
+.issue-resolution p { margin: 4px 0 0; color: var(--text); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.issue-replies { margin-top: 15px; padding-top: 13px; border-top: 1px solid var(--border); }
+.issue-replies h3 { margin: 0 0 10px; color: var(--text-muted); font-size: 12px; }
+.issue-replies ol { display: grid; gap: 9px; margin: 0; padding: 0; list-style: none; }
+.issue-comment { min-width: 0; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--bg); }
+.issue-comment > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 9px; }
+.issue-comment strong { color: var(--text); font-size: 11px; }
+.issue-comment span,
+.issue-comment time { color: var(--text-muted); font-size: 10px; }
+.issue-comment p { margin: 6px 0 0; color: var(--text); font-size: 12px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.issue-no-replies { color: var(--text-muted); font-size: 11px; }
+.issue-comment-form,
+.issue-manage-form { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: end; gap: 10px; margin-top: 12px; }
+.issue-comment-form .field,
+.issue-manage-form .field { min-width: 0; margin: 0; }
+.issue-comment-form textarea,
+.issue-manage-form textarea { width: 100%; resize: vertical; }
+.issue-manage-form { grid-template-columns: minmax(160px,.4fr) minmax(0,1fr) auto; margin-top: 14px; padding-top: 13px; border-top: 1px solid var(--border); }
+.issue-manage-form .btn-primary { white-space: nowrap; }
+@media (max-width: 640px) {
+  .issue-create-card,
+  .issue-ticket-card { padding: 15px; }
+  .issue-field-wide { grid-column: auto; }
+  .issue-open-count { font-size: 10px; padding: 6px 8px; }
+  .issue-comment-form,
+  .issue-manage-form { grid-template-columns: 1fr; }
+  .issue-comment-form button,
+  .issue-manage-form button { justify-self: start; }
+}

@@ -1,6 +1,7 @@
 import { supabase } from '../supabase.js?v=20261212-ui';
 import { showAlert, showConfirm } from '../modal-dialogs.js?v=20261212-modal-system-1';
 import { invalidateSettings } from '../pdf-helpers.js?v=20261212-ui';
+import { DEFAULT_DELIVERY_PREFERENCES, normalizeDeliveryPreferences } from '../delivery-scheduling.js?v=20261213-reception';
 
 let settings = null;
 let storageStats = null;
@@ -53,7 +54,9 @@ async function loadAll() {
     contact: { phone: '', email: '', address: '' },
     invoice: { prefix: 'CARNIX', terms: '' },
     storage_quota_bytes: 1073741824,
+    minimum_working_days: DEFAULT_DELIVERY_PREFERENCES.minimum_working_days,
   };
+  settings.minimum_working_days = normalizeDeliveryPreferences(settings).minimum_working_days;
 
   storageStats  = st.data   ?? { totalBytes: 0, totalFiles: 0, buckets: [] };
   dbStats       = db.data   ?? { databaseBytes: 0, tables: [], connections: 0 };
@@ -267,6 +270,17 @@ export async function renderControlPanel() {
           </div>
         </div>
 
+        <div class="cp-section">
+          <div class="dash-card-head"><div><h4>Delivery estimates</h4><span class="dash-card-sub">Reception suggestions use Monday to Friday working days.</span></div></div>
+          <div class="form-grid">
+            <label class="field"><span>Minimum working days</span>
+              <input type="number" id="s-minimum-working-days" min="0" max="90" step="1" required value="${settings.minimum_working_days}" /></label>
+            <label class="field"><span>Daily dispatch cap</span>
+              <input type="number" id="s-daily-dispatch-capacity" min="1" max="5000" step="1" value="${s.daily_dispatch_capacity ?? ''}" placeholder="No cap yet" />
+              <small>Leave blank until the lab has measured a sustainable daily output.</small></label>
+          </div>
+        </div>
+
         <div class="form-actions">
           <button type="submit" class="btn-primary" id="cp-save">Save settings</button>
         </div>
@@ -293,6 +307,9 @@ export async function renderControlPanel() {
                   <td>
                     <select class="role-select" data-id="${u.id}">
                       <option value="tech" ${u.role === 'tech' ? 'selected' : ''}>Technician</option>
+                      <option value="reception" ${u.role === 'reception' ? 'selected' : ''}>Reception</option>
+                      <option value="dispatcher" ${u.role === 'dispatcher' ? 'selected' : ''}>Dispatcher</option>
+                      <option value="management" ${u.role === 'management' ? 'selected' : ''}>Management</option>
                       <option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Admin</option>
                     </select>
                   </td>
@@ -316,6 +333,9 @@ export async function renderControlPanel() {
               <div class="cp-user-controls">
                 <select class="role-select" data-id="${u.id}">
                   <option value="tech" ${u.role === 'tech' ? 'selected' : ''}>Technician</option>
+                  <option value="reception" ${u.role === 'reception' ? 'selected' : ''}>Reception</option>
+                  <option value="dispatcher" ${u.role === 'dispatcher' ? 'selected' : ''}>Dispatcher</option>
+                  <option value="management" ${u.role === 'management' ? 'selected' : ''}>Management</option>
                   <option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Admin</option>
                 </select>
                 <button class="btn-ghost" data-action="save-role" data-id="${u.id}">Save</button>
@@ -375,6 +395,10 @@ export function wireControlPanel() {
       storage_quota_bytes: Math.round(
         (Number(document.getElementById('s-quota-gb').value) || 1) * (1024 ** 3)
       ),
+      minimum_working_days: Math.min(90, Math.max(0, Number.parseInt(document.getElementById('s-minimum-working-days').value, 10) || 0)),
+      daily_dispatch_capacity: document.getElementById('s-daily-dispatch-capacity').value.trim()
+        ? Math.min(5000, Math.max(1, Number.parseInt(document.getElementById('s-daily-dispatch-capacity').value, 10)))
+        : null,
       updated_at: new Date().toISOString(),
     };
 
@@ -389,7 +413,7 @@ export function wireControlPanel() {
       return;
     }
     invalidateSettings();
-    msg.textContent = 'Settings saved. Invoices will use these values.';
+    msg.textContent = 'Settings saved. Delivery estimates and workspace settings are updated.';
     msg.className = 'auth-msg ok';
   });
 

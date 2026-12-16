@@ -357,3 +357,5 @@ body.dash-panel-open { overflow: hidden; }
   .dash-calendar-day { padding: 5px 2px 4px; }
   .dash-calendar-number { font-size: 11px; }
 }
+.dash-calendar-day.is-at-capacity .dash-calendar-number { color: var(--danger); font-weight: 700; }
+.dash-calendar-day.is-at-capacity .dash-calendar-marker { color: var(--danger); }

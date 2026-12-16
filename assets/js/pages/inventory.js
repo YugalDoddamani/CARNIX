@@ -75,6 +75,7 @@ function statCard(label, value, tone = '') {
 
 // ---------- Rows ----------
 function renderRows(list) {
+  const canManage = ['admin', 'management'].includes(document.body.dataset.role);
   if (!list.length) {
     return `<tr><td colspan="6" class="empty-row">No items to show</td></tr>`;
   }
@@ -92,10 +93,10 @@ function renderRows(list) {
       </td>
       <td data-label="Stock">
         <div class="stock-cell">
-          <button class="stock-btn" data-action="dec" data-id="${it.id}" aria-label="Decrease">−</button>
+          ${canManage ? `<button class="stock-btn" data-action="dec" data-id="${it.id}" aria-label="Decrease">−</button>` : ''}
           <b class="stock-value ${st.key !== 'ok' ? 'stock-' + st.key : ''}">${qty}</b>
           <span class="stock-unit">${escapeHtml(it.unit || '')}</span>
-          <button class="stock-btn" data-action="inc" data-id="${it.id}" aria-label="Increase">+</button>
+          ${canManage ? `<button class="stock-btn" data-action="inc" data-id="${it.id}" aria-label="Increase">+</button>` : ''}
         </div>
       </td>
       <td data-label="Min">${min} ${escapeHtml(it.unit || '')}</td>
@@ -103,13 +104,14 @@ function renderRows(list) {
         <span class="badge badge-${st.cls}">${st.label}</span>
       </td>
       <td data-label="" class="row-actions">
-        <button class="kebab-btn" data-action="menu" data-id="${it.id}" aria-label="Actions">⋯</button>
+        ${canManage ? `<button class="kebab-btn" data-action="menu" data-id="${it.id}" aria-label="Actions">⋯</button>` : ''}
       </td>
     </tr>`;
   }).join('');
 }
 
 function renderMobileRows(list) {
+  const canManage = ['admin', 'management'].includes(document.body.dataset.role);
   if (!list.length) return `<div class="empty-row">No items to show</div>`;
   return list.map(it => {
     const st = stockStatus(it);
@@ -134,6 +136,7 @@ function renderMobileRows(list) {
 // ---------- Render ----------
 export async function renderInventory() {
   await loadData();
+  const canManage = ['admin', 'management'].includes(document.body.dataset.role);
   const s = computeStats(allItems);
   const filtered = filterItems();
   const page = pageWindow(filtered, inventoryPage);
@@ -142,7 +145,7 @@ export async function renderInventory() {
   return `
     <div class="ops-page-heading">
       <div><span class="page-kicker">RESOURCES / MATERIALS</span><h1>Inventory</h1><p>On-hand quantities and replenishment thresholds.</p></div>
-      <button class="btn-primary" id="new-item-btn"><span aria-hidden="true">＋</span> Add item</button>
+      ${canManage ? '<button class="btn-primary" id="new-item-btn"><span aria-hidden="true">＋</span> Add item</button>' : '<a class="btn-ghost" href="#/tickets">Raise an issue</a>'}
     </div>
 
     <div class="stats-row">

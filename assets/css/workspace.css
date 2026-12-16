@@ -1,0 +1,261 @@
+/* Page-aware assistant rail and shared workspace controls. */
+.workspace-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 286px;
+  align-items: start;
+  gap: 16px;
+  min-width: 0;
+  padding: 16px 18px 28px;
+}
+.workspace-layout > .content { min-width: 0; padding: 8px 4px 24px; }
+.workspace-assistant {
+  position: sticky;
+  top: 14px;
+  min-width: 0;
+  max-height: calc(100vh - 92px);
+  overflow-y: auto;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.workspace-assistant-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.workspace-assistant-head h2 { margin: 0; color: var(--text); font-size: 14px; }
+.workspace-assistant-head p { margin: 4px 0 0; color: var(--text-muted); font-size: 10px; line-height: 1.45; }
+.workspace-assistant-close { display: grid; flex: none; width: 28px; height: 28px; place-items: center; border: 1px solid var(--border); border-radius: 50%; background: var(--surface); color: var(--text-muted); cursor: pointer; }
+.workspace-context-stats { display: grid; gap: 8px; }
+.workspace-context-stat { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px; border-radius: var(--radius-sm); background: var(--surface-soft); }
+.workspace-context-stat span { color: var(--text-muted); font-size: 11px; }
+.workspace-context-stat strong { color: var(--text); font-size: 17px; font-variant-numeric: tabular-nums; }
+.workspace-context-links { display: grid; gap: 6px; margin-top: 12px; }
+.workspace-context-links a { display: flex; justify-content: space-between; padding: 8px 0; border-top: 1px solid var(--border); color: var(--primary); font-size: 11px; font-weight: 600; }
+.workspace-context-empty { padding: 14px 0; color: var(--text-muted); font-size: 11px; line-height: 1.5; }
+.workspace-context-error { color: var(--danger); font-size: 11px; }
+.workspace-assistant-toggle,
+.workspace-refresh {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 36px;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+.workspace-assistant-toggle:hover,
+.workspace-refresh:hover { border-color: var(--primary); color: var(--primary); }
+.workspace-refresh svg,
+.workspace-assistant-toggle svg { width: 16px; height: 16px; }
+.workspace-refresh.is-refreshing svg { animation: workspace-spin .8s linear infinite; }
+.workspace-refresh:disabled { opacity: .55; cursor: wait; }
+@keyframes workspace-spin { to { transform: rotate(360deg); } }
+body.workspace-context-collapsed .workspace-layout { grid-template-columns: minmax(0, 1fr); }
+body.workspace-context-collapsed .workspace-assistant { display: none; }
+.topbar-tools { display: flex; align-items: center; gap: 8px; }
+.topbar-tools .workspace-chip { margin-right: 4px; }
+
+/* Keep operational navigation in process order; management tools stay grouped separately. */
+.sidebar-nav .workflow-nav-label { margin-top: 6px; }
+.sidebar-nav .nav-item.workflow-current { font-weight: 600; }
+body:not(.can-enter-cases) .case-entry-only { display: none !important; }
+body:not(.is-delivery-agent) .delivery-agent-only { display: none !important; }
+body.is-delivery-agent .sidebar-nav .nav-item:not(.delivery-agent-only),
+body.is-delivery-agent .sidebar-nav .nav-group-label,
+body.is-delivery-agent .sidebar-user,
+body.is-delivery-agent .bottom-nav,
+body.is-delivery-agent .workspace-assistant,
+body.is-delivery-agent .workspace-assistant-toggle,
+body.is-delivery-agent .workspace-chip { display: none !important; }
+body.is-delivery-agent .workspace-layout { grid-template-columns: minmax(0, 1fr); }
+body.is-delivery-agent .sidebar { width: 218px; }
+body.is-delivery-agent .main-col { margin-left: 218px; }
+
+/* Delivery planning — ready inventory and pickups are assigned independently. */
+.delivery-planner,
+.doctor-directory-create,
+.doctor-directory-list,
+.delivery-agent-summary,
+.delivery-agent-run {
+  min-width: 0;
+  padding: 17px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.delivery-planner { margin: 16px 0 20px; }
+.delivery-planner-heading,
+.delivery-planned-routes > header,
+.doctor-directory-list > header,
+.doctor-directory-create > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.delivery-planner-heading { margin-bottom: 15px; }
+.delivery-planner-heading h2,
+.doctor-directory-create h2,
+.doctor-directory-list h2 { margin: 2px 0 4px; color: var(--text); font-size: 16px; }
+.delivery-planner-heading p,
+.delivery-planned-routes > header p,
+.doctor-directory-create header p { color: var(--text-muted); font-size: 11px; line-height: 1.5; }
+.delivery-date-picker { display: grid; gap: 4px; min-width: 154px; color: var(--text-muted); font-size: 10px; }
+.delivery-date-picker input { min-height: 36px; padding: 7px 9px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); }
+.delivery-plan-toolbar { display: flex; align-items: end; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.delivery-plan-toolbar .field { flex: 1; min-width: 210px; max-width: 420px; margin: 0; }
+.delivery-plan-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.delivery-plan-group { min-width: 0; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius); }
+.delivery-plan-group > header { min-height: 66px; padding: 11px 12px; border-bottom: 1px solid var(--border); background: var(--surface-soft); }
+.delivery-plan-group h3,
+.delivery-planned-routes h3 { margin: 0; color: var(--text); font-size: 13px; }
+.delivery-plan-group header p { margin-top: 4px; color: var(--text-muted); font-size: 10px; line-height: 1.45; }
+.delivery-plan-options { display: grid; gap: 0; max-height: 310px; overflow: auto; padding: 0 11px; }
+.delivery-plan-option { display: flex; align-items: center; gap: 9px; min-width: 0; padding: 10px 1px; border-bottom: 1px solid var(--border); cursor: pointer; }
+.delivery-plan-option:last-child { border-bottom: 0; }
+.delivery-plan-option input { width: 16px; height: 16px; flex: none; accent-color: var(--primary); }
+.delivery-plan-option > span:nth-child(2) { display: grid; flex: 1; min-width: 0; gap: 3px; }
+.delivery-plan-option b { overflow: hidden; color: var(--text); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.delivery-plan-option small { overflow: hidden; color: var(--text-muted); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.delivery-plan-ready,
+.delivery-plan-pickup { flex: none; padding: 4px 7px; border-radius: 999px; background: var(--success-soft); color: var(--success); font-size: 9px; font-weight: 700; }
+.delivery-plan-pickup { background: var(--primary-soft); color: var(--primary); }
+.delivery-plan-empty { padding: 18px 11px; color: var(--text-muted); font-size: 11px; line-height: 1.5; }
+.delivery-planned-routes { margin-top: 18px; }
+.delivery-planned-routes > header { margin-bottom: 9px; }
+.delivery-route-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 10px; }
+.delivery-route-card { min-width: 0; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius); }
+.delivery-route-card > header { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.delivery-route-card h3 { margin: 5px 0 2px; }
+.delivery-route-card p { color: var(--text-muted); font-size: 10px; }
+.delivery-run-status { display: inline-flex; padding: 4px 7px; border-radius: 999px; background: var(--primary-soft); color: var(--primary); font-size: 9px; font-weight: 700; text-transform: capitalize; }
+.delivery-route-stops { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.delivery-route-stops li { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 8px 0; border-top: 1px solid var(--border); }
+.delivery-route-order,
+.delivery-agent-stop-number { display: grid; flex: none; width: 27px; height: 27px; place-items: center; border-radius: 50%; background: var(--surface-soft); color: var(--primary); font-size: 10px; font-weight: 700; }
+.delivery-route-stops li > span:nth-child(2) { display: grid; flex: 1; min-width: 0; gap: 3px; }
+.delivery-route-stops b { overflow: hidden; color: var(--text); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.delivery-route-stops small { overflow: hidden; color: var(--text-muted); font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.delivery-order-controls { display: flex; gap: 3px; }
+.delivery-order-controls button { display: grid; width: 26px; height: 26px; place-items: center; border: 1px solid var(--border); border-radius: 5px; background: var(--surface); color: var(--text-muted); cursor: pointer; }
+.delivery-order-controls button:disabled { opacity: .3; cursor: default; }
+
+/* Delivery Agent — high-contrast, task-first, no operational clutter. */
+.delivery-agent-page { width: min(100%, 900px); margin: 0 auto; }
+.delivery-agent-heading { display: flex; align-items: end; justify-content: space-between; gap: 14px; margin: 4px 0 17px; }
+.delivery-agent-heading h1 { margin: 4px 0; color: var(--text); font-size: clamp(22px, 3vw, 30px); }
+.delivery-agent-heading p { color: var(--text-muted); font-size: 12px; }
+.delivery-agent-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 15px; }
+.delivery-agent-summary > div:not(.delivery-agent-push) { display: grid; gap: 3px; }
+.delivery-agent-summary > div > strong { color: var(--text); font-size: 19px; }
+.delivery-agent-summary > div > span { color: var(--text-muted); font-size: 10px; }
+.delivery-agent-push { margin-left: auto; }
+.delivery-push-button { min-height: 34px; font-size: 11px; }
+.delivery-push-note { max-width: 240px; color: var(--text-muted); font-size: 10px; line-height: 1.4; }
+.delivery-agent-run { margin-bottom: 12px; }
+.delivery-agent-run > header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.delivery-agent-run > header h2 { color: var(--text); font-size: 14px; }
+.delivery-agent-run > header > div > span { display: block; margin-top: 3px; color: var(--text-muted); font-size: 10px; }
+.delivery-agent-stop-list { display: grid; gap: 8px; }
+.delivery-agent-stop { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 10px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.delivery-agent-stop-content { min-width: 0; }
+.delivery-agent-stop-content > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.delivery-agent-stop-content h2 { margin: 3px 0 0; color: var(--text); font-size: 15px; }
+.delivery-stop-clinic { color: var(--text-muted); font-size: 10px; font-weight: 650; }
+.delivery-map-link { flex: none; padding: 7px 9px; border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--primary); font-size: 10px; font-weight: 650; }
+.delivery-agent-address { margin: 6px 0 10px; color: var(--text-muted); font-size: 10px; line-height: 1.4; }
+.delivery-agent-address.delivery-no-address { color: var(--warning); }
+.delivery-agent-tasks { display: grid; gap: 6px; }
+.delivery-agent-task { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; padding: 9px; border-radius: var(--radius-sm); background: var(--surface-soft); }
+.delivery-agent-task.is-complete { background: var(--success-soft); }
+.delivery-task-label { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.delivery-task-check { display: grid; flex: none; width: 20px; height: 20px; place-items: center; border: 1px solid var(--border); border-radius: 5px; background: var(--surface); color: var(--success); font-weight: 800; }
+.delivery-agent-task.is-complete .delivery-task-check { border-color: var(--success); }
+.delivery-task-label > span:last-child { display: grid; min-width: 0; gap: 2px; }
+.delivery-task-label b { color: var(--text); font-size: 11px; }
+.delivery-task-label small { color: var(--text-muted); font-size: 9px; }
+.delivery-task-actions { display: flex; flex: none; gap: 6px; }
+.delivery-task-actions button { min-height: 32px; padding: 6px 9px; font-size: 10px; }
+.delivery-task-done { color: var(--success); font-size: 10px; font-weight: 700; }
+.delivery-agent-empty { padding: 60px 18px; text-align: center; border: 1px dashed var(--border); border-radius: var(--radius-lg); background: var(--surface); }
+.delivery-agent-empty > div { display: grid; width: 42px; height: 42px; margin: 0 auto 12px; place-items: center; border-radius: 50%; background: var(--success-soft); color: var(--success); font-size: 20px; }
+.delivery-agent-empty h2 { margin-bottom: 5px; color: var(--text); font-size: 16px; }
+.delivery-agent-empty p,
+.delivery-agent-privacy { color: var(--text-muted); font-size: 11px; }
+.delivery-agent-privacy { margin-top: 12px; text-align: center; }
+
+/* Doctor directory/CRM fields. */
+.doctor-directory-page { width: min(100%, 1200px); margin: 0 auto; }
+.doctor-directory-create { margin: 16px 0; }
+.doctor-directory-create > header { margin-bottom: 12px; }
+.doctor-directory-list > header { margin-bottom: 10px; }
+.doctor-directory-list > header > div { display: flex; align-items: baseline; gap: 9px; }
+.doctor-directory-list > header span { color: var(--text-muted); font-size: 10px; }
+.doctor-profile-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: end; }
+.doctor-profile-grid .field { min-width: 0; margin: 0; }
+.doctor-directory-wide { grid-column: 1 / -1; }
+.doctor-profile-card { margin-top: 10px; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius); }
+.doctor-profile-card > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.doctor-profile-card > header > div > span { color: var(--primary); font-size: 9px; font-weight: 700; }
+.doctor-profile-card h3 { margin: 3px 0; color: var(--text); font-size: 13px; }
+.doctor-profile-card > header p { color: var(--text-muted); font-size: 10px; }
+.doctor-profile-card .btn-ghost { min-height: 32px; padding: 6px 9px; font-size: 10px; }
+
+@media (max-width: 1200px) {
+  .workspace-chip { display: none; }
+}
+@media (max-width: 1000px) {
+  .workspace-refresh span,
+  .workspace-assistant-toggle span,
+  .install-app-button span { display: none; }
+  .workspace-refresh,
+  .workspace-assistant-toggle,
+  .install-app-button { width: 36px; min-width: 36px; padding: 0; }
+}
+@media (max-width: 1100px) {
+  .workspace-layout { grid-template-columns: minmax(0, 1fr) 250px; gap: 10px; padding: 12px; }
+}
+@media (max-width: 900px) {
+  .workspace-layout { grid-template-columns: minmax(0, 1fr); padding: 10px 14px 26px; }
+  .workspace-layout > .content { padding: 8px 2px 20px; }
+  .workspace-assistant { position: fixed; z-index: 250; top: 64px; right: 0; bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom)); width: min(350px, 88vw); max-height: none; border-radius: var(--radius-lg) 0 0 var(--radius-lg); box-shadow: -16px 0 40px rgb(0 0 0 / 18%); transform: translateX(105%); visibility: hidden; transition: transform .2s ease, visibility .2s ease; }
+  body.workspace-context-open .workspace-assistant { transform: translateX(0); visibility: visible; }
+  body.workspace-context-collapsed .workspace-layout { grid-template-columns: minmax(0, 1fr); }
+  .workspace-assistant-toggle span { display: none; }
+  body.is-delivery-agent .sidebar { display: none; }
+  body.is-delivery-agent .main-col { margin-left: 0; }
+  body.is-delivery-agent .topbar-kicker,
+  body.is-delivery-agent .topbar-divider,
+  body.is-delivery-agent #page-title { display: none; }
+  body.is-delivery-agent .topbar-route::after { content: 'My route'; font-size: 14px; font-weight: 650; }
+  body.is-delivery-agent .bottom-nav { display: none !important; }
+}
+@media (max-width: 620px) {
+  .workspace-layout { padding: 8px 10px calc(var(--bottom-nav-h) + 18px + env(safe-area-inset-bottom)); }
+  .workspace-assistant { top: 58px; bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom)); padding: 14px; }
+  .workspace-refresh { width: 36px; padding: 0; }
+  .workspace-assistant-toggle { width: 36px; padding: 0; }
+  .workspace-layout > .content { padding: 7px 0 16px; }
+  .delivery-planner,
+  .doctor-directory-create,
+  .doctor-directory-list { padding: 13px; }
+  .delivery-planner-heading,
+  .delivery-agent-heading { align-items: flex-start; flex-direction: column; }
+  .delivery-plan-toolbar { align-items: stretch; flex-direction: column; }
+  .delivery-plan-toolbar .field { max-width: none; }
+  .delivery-plan-toolbar .btn-primary { width: 100%; }
+  .delivery-plan-columns { grid-template-columns: minmax(0, 1fr); }
+  .delivery-plan-options { max-height: 230px; }
+  .delivery-agent-summary { flex-wrap: wrap; }
+  .delivery-agent-summary > div:not(.delivery-agent-push) { min-width: 72px; }
+  .delivery-agent-push { width: 100%; margin: 0; }
+  .delivery-push-button { width: 100%; }
+  .delivery-agent-stop { padding: 9px; }
+  .delivery-agent-stop-content > header { flex-direction: column; }
+  .delivery-map-link { align-self: flex-start; }
+  .delivery-agent-task { align-items: flex-start; flex-direction: column; }
+  .delivery-task-actions { width: 100%; }
+  .delivery-task-actions button { flex: 1; }
+  .doctor-profile-grid { grid-template-columns: minmax(0, 1fr); }
+  .doctor-directory-wide { grid-column: auto; }
+}

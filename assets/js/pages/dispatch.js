@@ -1,6 +1,7 @@
 import { supabase } from '../supabase.js?v=20261212-ui';
 import { barcode39Svg } from '../barcode39.js?v=20261213-trays';
 import { notify } from '../ui-feedback.js?v=20261212-1';
+import { renderDeliveryPlanner, wireDeliveryPlanner } from './delivery-planning.js?v=20261216-delivery-routing';
 
 let cases = [];
 let caseRecords = [];
@@ -54,9 +55,12 @@ export async function renderDispatch() {
   await loadDispatchData();
   const role = document.body.dataset.role;
   const canRegister = ['admin','management','reception','dispatcher'].includes(role);
+  const canPlanRoutes = ['admin','management','dispatcher'].includes(role);
+  const deliveryPlanner = canPlanRoutes ? await renderDeliveryPlanner() : '';
   const readyDates = [...new Set(cases.map(item => item.delivery_date).filter(Boolean))].sort();
   if (readyDates.length && !readyDates.includes(selectedDate)) selectedDate = readyDates[0];
-  return `<section class="dispatch-page"><header class="ops-page-heading"><div><h1>Dispatch</h1><p>Pack completed cases by delivery date, then record the handoff once the tray leaves.</p></div></header>
+  return `<section class="dispatch-page"><header class="ops-page-heading"><div><h1>Dispatch &amp; delivery planning</h1><p>Assign ready clinic deliveries and incoming pickups to available agents.</p></div></header>
+    ${deliveryPlanner}
     ${canRegister ? `<details class="dispatch-tray-register"><summary>Register a physical tray</summary><form id="tray-register-form"><label class="field"><span>Tray barcode code</span><input name="tray_code" required pattern="TRAY-[A-Z0-9]{4,12}" placeholder="TRAY-0001" maxlength="17"/><small>Print this label and keep the physical tray code unique.</small></label><button class="btn-ghost" type="submit">Register tray</button></form><div id="tray-label"></div><div class="registered-tray-list">${trays.map(tray => `<div><span>${escape(tray.tray_code)}${tray.active ? '' : ' · inactive'}</span><button type="button" class="btn-ghost" data-print-tray="${escape(tray.tray_code)}">Print label</button></div>`).join('') || '<p class="empty-row">No trays registered yet.</p>'}</div></details>` : ''}
     <section class="dispatch-builder"><header><div><h2>Build a delivery tray</h2><p>Each tray has 30 numbered positions. More than one tray can share a delivery date.</p></div></header>
       <p>${dailyCapacity == null ? `${(scheduledCases || []).filter(item=>item.delivery_date===selectedDate).length} cases currently scheduled.` : `${(scheduledCases || []).filter(item=>item.delivery_date===selectedDate).length} of ${dailyCapacity} cases scheduled for this date.`}</p>
@@ -70,6 +74,7 @@ export function wireDispatch() {
   const root = document.getElementById('app');
   if (!root || root.dataset.dispatchWired) return;
   root.dataset.dispatchWired = 'true';
+  wireDeliveryPlanner();
   root.addEventListener('keydown', event => {
     if (event.key !== 'Enter' || event.target.name !== 'tray_code' || !event.target.closest('#dispatch-create-form')) return;
     event.preventDefault();

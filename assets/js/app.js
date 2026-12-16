@@ -6,12 +6,14 @@ import { renderBilling, wireBilling } from './pages/billing.js?v=20261212-invoic
 import { renderExpenses, wireExpenses } from './pages/expenses.js?v=20261212-modal-system-1';
 import { renderPL, wirePL } from './pages/pl.js?v=20261212-ui';
 import { renderInventory, wireInventory } from './pages/inventory.js?v=20261216-management';
-import { renderControlPanel, wireControlPanel } from './pages/control-panel.js?v=20261216-management';
+import { renderControlPanel, wireControlPanel } from './pages/control-panel.js?v=20261216-delivery-workspace';
 import { renderDataTools, wireDataTools } from './pages/data-tools.js?v=20261212-modal-system-1';
 import { renderProductionBoard, wireProductionBoard } from './pages/production-board.js?v=20261216-management';
-import { renderDispatch, wireDispatch } from './pages/dispatch.js?v=20261216-management';
+import { renderDispatch, wireDispatch } from './pages/dispatch.js?v=20261216-delivery-workspace';
 import { renderTickets, wireTickets } from './pages/tickets.js?v=20261216-ticket-workspace';
 import { renderActivityLog, wireActivityLog } from './pages/activity-log.js?v=20261212-activity-log-1';
+import { renderDoctorDirectory, wireDoctorDirectory } from './pages/doctor-directory.js?v=20261216-doctor-directory';
+import { renderDeliveryAgent, wireDeliveryAgent } from './pages/delivery-agent.js?v=20261216-delivery-agent';
 
 // ============================================================
 // Skeleton loaders — one per route
@@ -288,13 +290,15 @@ const user = profile ?? {
   role: 'tech',
   email: session.user.email,
 };
-const roleLabel = ({ admin: 'Admin', management: 'Management', tech: 'Technician', reception: 'Reception', dispatcher: 'Dispatcher' })[user.role] || user.role;
+const roleLabel = ({ admin: 'Admin', management: 'Management', tech: 'Technician', reception: 'Reception', dispatcher: 'Dispatcher', delivery_agent: 'Delivery Agent' })[user.role] || user.role;
 
 document.body.classList.toggle('is-admin', user.role === 'admin');
 document.body.classList.toggle('is-management', user.role === 'management');
 document.body.classList.toggle('can-manage-operations', ['admin', 'management'].includes(user.role));
 document.body.classList.toggle('is-reception', user.role === 'reception');
 document.body.classList.toggle('is-dispatch-operator', ['admin', 'management', 'reception', 'dispatcher'].includes(user.role));
+document.body.classList.toggle('is-delivery-agent', user.role === 'delivery_agent');
+document.body.classList.toggle('can-enter-cases', ['admin', 'management', 'reception'].includes(user.role));
 document.body.dataset.role = user.role;
 
 const mobileMoreToggle = document.getElementById('mobile-more-toggle');
@@ -345,11 +349,13 @@ if (userInfoEl) {
 
 // ---------- Routes ----------
 const routes = {
-  '':           { title: 'Dashboard',  render: renderDashboard },
+  '':           { title: 'Overview',  render: renderDashboard },
   'cases':      { title: 'Cases',      render: renderCases },
   'cases/new':  { title: 'New Case',   render: renderNewCase, caseEntryOnly: true },
   'production':  { title: 'Production', render: renderProductionBoard },
-  'dispatch':    { title: 'Dispatch', render: renderDispatch, dispatchOnly: true },
+  'dispatch':    { title: 'Dispatch planning', render: renderDispatch, dispatchOnly: true },
+  'delivery':    { title: 'My deliveries', render: renderDeliveryAgent, deliveryAgentOnly: true },
+  'doctor-directory': { title: 'Doctor directory', render: renderDoctorDirectory, managementOnly: true },
   'tickets':       { title: 'Issue tickets', render: renderTickets },
   'billing':       { title: 'Invoices',            render: renderBilling,     managementOnly: true },
   'expenses':   { title: 'Expenses',   render: renderExpenses,   managementOnly: true },
@@ -410,6 +416,14 @@ async function navigate() {
 
  
 
+  if (user.role === 'delivery_agent' && key !== 'delivery') {
+    window.location.hash = '#/delivery';
+    return;
+  }
+  if (route.deliveryAgentOnly && user.role !== 'delivery_agent') {
+    window.location.hash = '#/';
+    return;
+  }
   if (route.adminOnly && user.role !== 'admin') {
     window.location.hash = '';
     return;
@@ -436,12 +450,12 @@ async function navigate() {
 
   document.querySelectorAll('.nav-item, .bottom-nav-item, .mobile-more-link').forEach(el => {
     const routeAttr = el.getAttribute('href')?.replace(/^#\/?/, '');
-    const activeRoute = key.startsWith('cases/') ? 'cases' : key;
+    const activeRoute = key === 'cases/new' ? 'cases/new' : key.startsWith('cases/') ? 'cases' : key;
     el.classList.toggle('active', routeAttr === activeRoute);
     if (routeAttr === activeRoute) el.setAttribute('aria-current', 'page');
     else el.removeAttribute('aria-current');
   });
-  mobileMoreToggle?.classList.toggle('active', ['dispatch', 'tickets', 'expenses', 'price-list', 'control-panel', 'data-tools', 'activity-log', 'pl'].includes(key));
+  mobileMoreToggle?.classList.toggle('active', ['cases/new', 'dispatch', 'delivery', 'doctor-directory', 'tickets', 'expenses', 'price-list', 'control-panel', 'data-tools', 'activity-log', 'pl'].includes(key));
 
   progressStart();
   main.innerHTML = skeletonFor(key);
@@ -455,6 +469,8 @@ async function navigate() {
     if (key === 'cases/new')  wireNewCase();
     if (key === 'production') wireProductionBoard();
     if (key === 'dispatch') wireDispatch();
+    if (key === 'delivery') wireDeliveryAgent();
+    if (key === 'doctor-directory') wireDoctorDirectory();
     if (key === 'tickets') wireTickets();
     if (key === '')           wireDashboard();
      if (key === 'billing')    wireBilling();  
@@ -464,6 +480,7 @@ async function navigate() {
      if (key === 'control-panel') wireControlPanel();
      if (key === 'data-tools') wireDataTools();
      if (key === 'activity-log') wireActivityLog();
+    await refreshWorkspaceContext(key);
   } catch (err) {
     console.error('Page render error:', err);
     main.innerHTML = `<p style="color:var(--danger)">Error loading page: ${escapeHtml(err.message)}</p>`;
@@ -472,7 +489,102 @@ async function navigate() {
   }
 }
 
-window.addEventListener('hashchange', navigate);
+const workspaceAssistant = document.getElementById('workspace-assistant');
+const assistantToggle = document.getElementById('workspace-assistant-toggle');
+const assistantClose = document.getElementById('workspace-assistant-close');
+const refreshControl = document.getElementById('workspace-refresh');
+const contextContent = document.getElementById('workspace-context-content');
+let refreshHasEdits = false;
+let assistantIsOpen = false;
+try {
+  const savedAssistantState = localStorage.getItem('carnix-assistant-state');
+  assistantIsOpen = savedAssistantState ? savedAssistantState === 'open' : window.matchMedia('(min-width: 1250px)').matches;
+} catch { assistantIsOpen = window.matchMedia('(min-width: 1250px)').matches; }
+function setAssistantOpen(open) {
+  assistantIsOpen = Boolean(open);
+  document.body.classList.toggle('workspace-context-open', assistantIsOpen);
+  document.body.classList.toggle('workspace-context-collapsed', !assistantIsOpen);
+  assistantToggle?.setAttribute('aria-expanded', String(assistantIsOpen));
+  if (assistantToggle) assistantToggle.title = assistantIsOpen ? 'Hide page guide' : 'Show page guide';
+  try { localStorage.setItem('carnix-assistant-state', assistantIsOpen ? 'open' : 'collapsed'); } catch {}
+}
+setAssistantOpen(assistantIsOpen);
+assistantToggle?.addEventListener('click', () => setAssistantOpen(!assistantIsOpen));
+assistantClose?.addEventListener('click', () => setAssistantOpen(false));
+
+const localIsoDate = () => new Date().toLocaleDateString('en-CA');
+const contextLabels = {
+  '': ['Overview', 'A quick view of today’s work and follow-ups.'],
+  cases: ['Cases', 'Track intake, due dates, and case status.'],
+  'cases/new': ['Case entry', 'Capture new clinic work here.'],
+  production: ['Production', 'Track cases moving through the lab.'],
+  dispatch: ['Dispatch planning', 'Assign ready work and clinic pickups.'],
+  delivery: ['My route', 'Your assigned delivery and pickup stops.'],
+  'doctor-directory': ['Doctor directory', 'Keep clinic names and map locations current.'],
+  tickets: ['Issue tickets', 'Review issues that need attention.'],
+};
+async function refreshWorkspaceContext(routeKey = currentRoute()) {
+  if (!contextContent || !workspaceAssistant) return;
+  const [title, subtitle] = contextLabels[routeKey] || ['Workspace', 'Helpful context for your current page.'];
+  const pageTitle = document.getElementById('workspace-assistant-title');
+  if (pageTitle) pageTitle.textContent = title;
+  const tagline = workspaceAssistant.querySelector('.workspace-assistant-head p');
+  if (tagline) tagline.textContent = subtitle;
+  const role = document.body.dataset.role;
+  const today = localIsoDate();
+  let stats = [];
+  let actions = [];
+  try {
+    if (role === 'delivery_agent') {
+      const { data, error } = await supabase.rpc('get_my_delivery_stops', { p_delivery_date: today });
+      if (error) throw error;
+      const rows = data || [];
+      const total = rows.reduce((n, row) => n + Number(Boolean(row.delivery_status)) + Number(Boolean(row.pickup_status)), 0);
+      const done = rows.reduce((n, row) => n + Number(row.delivery_status === 'completed') + Number(row.pickup_status === 'completed'), 0);
+      stats = [['Stops today', rows.length], ['Tasks left', Math.max(0, total - done)]];
+      actions = [['Open my route', '#/delivery']];
+    } else if (routeKey === 'doctor-directory') {
+      const { count, error } = await supabase.from('doctors').select('id', { count: 'exact', head: true }).eq('active', true);
+      if (error) throw error;
+      stats = [['Saved clinic profiles', count || 0]];
+      actions = [['Plan deliveries', '#/dispatch']];
+    } else {
+      const [{ count: ready, error: readyError }, { count: productionCount, error: productionError }] = await Promise.all([
+        supabase.from('cases').select('id', { count: 'exact', head: true }).eq('status', 'ready-for-dispatch').eq('delivery_date', today),
+        supabase.from('cases').select('id', { count: 'exact', head: true }).eq('status', 'in-production'),
+      ]);
+      if (readyError) throw readyError;
+      if (productionError) throw productionError;
+      stats = [['Ready for today', ready || 0], ['In production', productionCount || 0]];
+      actions = role === 'admin' || role === 'management'
+        ? [['Open dispatch planning', '#/dispatch'], ['Doctor directory', '#/doctor-directory']]
+        : role === 'dispatcher'
+          ? [['Open dispatch planning', '#/dispatch']]
+          : role === 'reception'
+          ? [['Enter a new case', '#/cases/new'], ['Production board', '#/production']]
+          : [['Production board', '#/production']];
+    }
+    contextContent.innerHTML = `<div class="workspace-context-stats">${stats.map(([label,value]) => `<div class="workspace-context-stat"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></div>`).join('')}</div><nav class="workspace-context-links" aria-label="Page guide shortcuts">${actions.map(([label,href]) => `<a href="${href}">${escapeHtml(label)}<span aria-hidden="true">→</span></a>`).join('')}</nav>`;
+  } catch (error) {
+    contextContent.innerHTML = `<p class="workspace-context-error">Could not refresh this summary. Use the page refresh button to try again.</p>`;
+    console.warn('Workspace context refresh failed:', error);
+  }
+}
+
+const appRoot = document.getElementById('app');
+appRoot?.addEventListener('input', event => { if (event.target.closest('form')) refreshHasEdits = true; });
+appRoot?.addEventListener('change', event => { if (event.target.closest('form')) refreshHasEdits = true; });
+appRoot?.addEventListener('submit', () => { refreshHasEdits = false; }, true);
+refreshControl?.addEventListener('click', async () => {
+  if (refreshHasEdits && !window.confirm('Refreshing will discard unsaved form changes. Continue?')) return;
+  refreshHasEdits = false;
+  refreshControl.disabled = true;
+  refreshControl.classList.add('is-refreshing');
+  try { await navigate(); window.dispatchEvent(new Event('carnix:data-changed')); }
+  finally { refreshControl.disabled = false; refreshControl.classList.remove('is-refreshing'); }
+});
+window.addEventListener('carnix:data-changed', () => refreshWorkspaceContext());
+window.addEventListener('hashchange', () => { refreshHasEdits = false; navigate(); });
 navigate();
 
 

@@ -309,6 +309,7 @@ export async function renderControlPanel() {
                       <option value="tech" ${u.role === 'tech' ? 'selected' : ''}>Technician</option>
                       <option value="reception" ${u.role === 'reception' ? 'selected' : ''}>Reception</option>
                       <option value="dispatcher" ${u.role === 'dispatcher' ? 'selected' : ''}>Dispatcher</option>
+                      <option value="delivery_agent" ${u.role === 'delivery_agent' ? 'selected' : ''}>Delivery Agent</option>
                       <option value="management" ${u.role === 'management' ? 'selected' : ''}>Management</option>
                       <option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Admin</option>
                     </select>
@@ -327,7 +328,7 @@ export async function renderControlPanel() {
             <div class="cp-user-row" data-id="${u.id}">
               <div class="cp-user-head">
                 <b>${escapeHtml(u.name)}</b>
-                <span class="badge badge-${u.role === 'admin' ? 'primary' : 'neutral'}">${u.role}</span>
+                <span class="badge badge-${u.role === 'admin' ? 'primary' : 'neutral'}">${({ admin: 'Admin', management: 'Management', tech: 'Technician', reception: 'Reception', dispatcher: 'Dispatcher', delivery_agent: 'Delivery Agent' })[u.role] || u.role}</span>
               </div>
               <div class="cp-user-email">${escapeHtml(u.email)}</div>
               <div class="cp-user-controls">
@@ -335,6 +336,7 @@ export async function renderControlPanel() {
                   <option value="tech" ${u.role === 'tech' ? 'selected' : ''}>Technician</option>
                   <option value="reception" ${u.role === 'reception' ? 'selected' : ''}>Reception</option>
                   <option value="dispatcher" ${u.role === 'dispatcher' ? 'selected' : ''}>Dispatcher</option>
+                  <option value="delivery_agent" ${u.role === 'delivery_agent' ? 'selected' : ''}>Delivery Agent</option>
                   <option value="management" ${u.role === 'management' ? 'selected' : ''}>Management</option>
                   <option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Admin</option>
                 </select>

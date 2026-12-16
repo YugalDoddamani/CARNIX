@@ -2,12 +2,14 @@ import { supabase } from '../supabase.js?v=20261212-ui';
 import { showConfirm } from '../modal-dialogs.js?v=20261212-modal-system-1';
 import { notify } from '../ui-feedback.js?v=20261212-1';
 import { pageWindow, renderPagination } from '../list-pagination.js?v=20261212-list-1';
+import { DEFAULT_DELIVERY_PREFERENCES, isDeliveryDateAvailable, minimumDeliveryDate } from '../delivery-scheduling.js?v=20261213-reception';
 
 let allCases = [];
 let casesPage = 1;
 let activeFilter = 'all';
 let searchQuery = '';
 let priceList = [];
+let doctors = [];
 
 // ---------- Data ----------
 async function loadData() {
@@ -19,12 +21,13 @@ async function loadData() {
   if (error) throw error;
   allCases = data ?? [];
 
-  const { data: prices } = await supabase
-    .from('price_list')
-    .select('id, case_type, label, price')
-    .eq('active', true)
-    .order('case_type');
+  const [{ data: prices }, { data: doctorRows, error: doctorsError }] = await Promise.all([
+    supabase.from('price_list').select('id, case_type, label, price').eq('active', true).order('case_type'),
+    supabase.from('doctors').select('id, doctor_code, name, clinic_name').eq('active', true).order('name'),
+  ]);
+  if (doctorsError) throw doctorsError;
   priceList = prices ?? [];
+  doctors = doctorRows ?? [];
 }
 
 // ---------- Helpers ----------
@@ -72,6 +75,14 @@ function escapeHtml(s) {
   }[c]));
 }
 const escapeAttr = escapeHtml;
+
+function doctorLabel(doctor) {
+  const clinic = doctor.clinic_name ? ` · ${doctor.clinic_name}` : '';
+  return `${doctor.doctor_code} · ${doctor.name}${clinic}`;
+}
+function doctorOptions(selectedId = '') {
+  return doctors.map(doctor => `<option value="${escapeAttr(doctor.id)}" data-name="${escapeAttr(doctor.name)}" ${doctor.id === selectedId ? 'selected' : ''}>${escapeHtml(doctorLabel(doctor))}</option>`).join('');
+}
 
 function fmtDate(d) {
   if (!d) return '—';
@@ -192,7 +203,7 @@ export async function renderCases() {
   return `
     <div class="ops-page-heading">
       <div><span class="page-kicker">WORKSPACE / CASE MANAGEMENT</span><h1>Cases</h1><p>Track incoming work, stage progress and promised delivery.</p></div>
-      <a class="btn-primary" href="#/cases/new"><span aria-hidden="true">＋</span> New case</a>
+      ${['admin', 'management', 'reception'].includes(document.body.dataset.role) ? '<a class="btn-primary" href="#/cases/new">New case</a>' : ''}
     </div>
 
     <div class="stats-row">
@@ -294,6 +305,7 @@ function paintRows() {
 
 // ================= ACTION SHEET =================
 function openActions(id, anchorEl) {
+  if (!document.body.classList.contains('can-manage-operations')) return;
   const c = allCases.find(x => x.id === id);
   if (!c) return;
 
@@ -441,6 +453,7 @@ function renderDetail(c) {
   const st = statusOf(c);
   const total = caseTotal(c);
   const stages = c.case_stages ?? [];
+  const isReadOnly = !document.body.classList.contains('can-manage-operations');
 
   return `
     <div class="case-modal-backdrop" id="case-detail">
@@ -494,16 +507,18 @@ function renderDetail(c) {
 
         <div class="detail-section">
           <div class="detail-section-head"><h4>Notes</h4></div>
-          <textarea id="detail-notes" rows="3" placeholder="Add notes about this case…">${escapeHtml(c.notes ?? '')}</textarea>
-          <div class="notes-actions"><button class="btn-ghost" id="save-notes">Save notes</button></div>
+          ${isReadOnly
+            ? `<p>${escapeHtml(c.notes || 'No notes recorded.')}</p>`
+            : `<textarea id="detail-notes" rows="3" placeholder="Add notes about this case…">${escapeHtml(c.notes ?? '')}</textarea>
+               <div class="notes-actions"><button class="btn-ghost" id="save-notes">Save notes</button></div>`}
         </div>
 
         <div class="case-modal-actions">
           ${c.status !== 'delivered'
             ? `<button class="btn-primary" id="detail-production">Open Production</button>`
-            : `<button class="btn-ghost" id="detail-reopen">Reopen</button>`}
-          <button class="btn-ghost" id="detail-edit">Edit</button>
-          <button class="btn-ghost danger" id="detail-delete">Delete</button>
+            : !isReadOnly ? `<button class="btn-ghost" id="detail-reopen">Reopen</button>` : ''}
+          ${isReadOnly ? '' : `<button class="btn-ghost" id="detail-edit">Edit</button>
+          <button class="btn-ghost danger" id="detail-delete">Delete</button>`}
         </div>
         <p class="auth-msg" id="detail-msg"></p>
       </div>
@@ -527,7 +542,7 @@ function wireDetail(c) {
     if (e.target.id === 'case-detail') root.innerHTML = '';
   });
 
-  root.querySelector('#save-notes').onclick = async () => {
+  root.querySelector('#save-notes')?.addEventListener('click', async () => {
     const notes = root.querySelector('#detail-notes').value.trim() || null;
     const { error } = await supabase.from('cases').update({ notes }).eq('id', c.id);
     const msg = root.querySelector('#detail-msg');
@@ -535,7 +550,7 @@ function wireDetail(c) {
     msg.textContent = 'Notes saved'; msg.className = 'auth-msg ok';
     notify('Case notes saved');
     setTimeout(() => { msg.textContent = ''; msg.className = 'auth-msg'; }, 1500);
-  };
+  });
 
   root.querySelector('#detail-production')?.addEventListener('click', () => {
     root.innerHTML = '';
@@ -551,8 +566,8 @@ function wireDetail(c) {
     await refresh();
   });
 
-  root.querySelector('#detail-edit').onclick = () => openEdit(c.id);
-  root.querySelector('#detail-delete').onclick = () => { root.innerHTML = ''; confirmDelete(c); };
+  root.querySelector('#detail-edit')?.addEventListener('click', () => openEdit(c.id));
+  root.querySelector('#detail-delete')?.addEventListener('click', () => { root.innerHTML = ''; confirmDelete(c); });
 }
 
 // ================= EDIT MODAL =================
@@ -616,7 +631,7 @@ function renderEditForm(c) {
               <label class="field"><span>Delivery</span>
                 <input type="date" id="e-delivery" value="${c.delivery_date ?? ''}" /></label>
               <label class="field"><span>Doctor</span>
-                <input type="text" id="e-doctor" value="${escapeAttr(c.doctor_name ?? '')}" required /></label>
+                <select id="e-doctor" required><option value="">Select a doctor</option>${doctorOptions(c.doctor_id ?? '')}</select></label>
               <label class="field"><span>Patient / Case ID</span>
                 <input type="text" id="e-patient" value="${escapeAttr(c.patient_identifier ?? '')}" /></label>
             </div>
@@ -736,7 +751,8 @@ function wireEdit(c) {
     const { error: upErr } = await supabase.from('cases').update({
       received_date:      root.querySelector('#e-received').value,
       delivery_date:      root.querySelector('#e-delivery').value || null,
-      doctor_name:        root.querySelector('#e-doctor').value.trim(),
+      doctor_id:          root.querySelector('#e-doctor').value,
+      doctor_name:        root.querySelector('#e-doctor').selectedOptions[0]?.dataset.name ?? '',
       patient_identifier: root.querySelector('#e-patient').value.trim() || null,
     }).eq('id', c.id);
 
@@ -806,12 +822,21 @@ function stageRowHtml() {
 
 export async function renderNewCase() {
   await loadData();
-  const doctors = [...new Set(allCases.map(c => c.doctor_name).filter(Boolean))].sort();
+  const canManageDoctors = ['admin', 'management', 'reception'].includes(document.body.dataset.role);
+  const { data: deliverySettings } = await supabase.from('settings').select('minimum_working_days,daily_dispatch_capacity').eq('id', 1).maybeSingle();
+  const minimumWorkingDays = deliverySettings?.minimum_working_days != null && Number.isInteger(Number(deliverySettings.minimum_working_days))
+    ? Math.max(0, Number(deliverySettings.minimum_working_days))
+    : DEFAULT_DELIVERY_PREFERENCES.minimum_working_days;
+  const suggestedDeliveryDate = minimumDeliveryDate(today(), minimumWorkingDays);
+  const dailyDispatchCapacity = deliverySettings?.daily_dispatch_capacity != null && Number.isInteger(Number(deliverySettings.daily_dispatch_capacity))
+    ? Number(deliverySettings.daily_dispatch_capacity) : null;
+  const isReceptionAccount = document.body.classList.contains('is-reception');
 
   return `
     <div class="page-header">
       <div class="page-header-left">
         <a href="#/cases" class="back-link">← Cases</a>
+        <a href="#/" class="back-link">Check delivery calendar</a>
         <h3>New Case</h3>
       </div>
     </div>
@@ -823,16 +848,29 @@ export async function renderNewCase() {
           <div class="form-grid">
             <label class="field"><span>Received</span>
               <input type="date" id="f-received" value="${today()}" required /></label>
-            <label class="field"><span>Delivery</span>
-              <input type="date" id="f-delivery" /></label>
+            <label class="field"><span>Estimated delivery</span>
+              <input type="date" id="f-delivery" data-minimum-working-days="${minimumWorkingDays}" data-daily-capacity="${dailyDispatchCapacity ?? ''}" min="${suggestedDeliveryDate}" value="${suggestedDeliveryDate}" ${isReceptionAccount ? 'required' : ''} />
+              <small id="delivery-estimate-hint">Earliest estimate: ${fmtDate(suggestedDeliveryDate)} (${minimumWorkingDays} working days, Monday to Friday).</small></label>
             <label class="field"><span>Doctor</span>
-              <input type="text" id="f-doctor" list="doctors-list" required />
-              <datalist id="doctors-list">
-                ${doctors.map(d => `<option value="${escapeAttr(d)}"></option>`).join('')}
-              </datalist></label>
+              <select id="f-doctor" required>
+                <option value="">Select a doctor</option>
+                ${doctorOptions()}
+              </select>
+              <small>Select a saved doctor profile.</small></label>
+            ${canManageDoctors ? '<div class="field"><span>&nbsp;</span><button type="button" class="btn-ghost" id="toggle-new-doctor">+ Add new doctor</button></div>' : ''}
             <label class="field"><span>Patient / Case ID</span>
               <input type="text" id="f-patient" /></label>
           </div>
+          ${canManageDoctors ? `
+            <div class="doctor-create-panel" id="new-doctor-panel" hidden>
+              <div><strong>Add doctor profile</strong><small>A unique doctor ID will be generated automatically.</small></div>
+              <div class="form-grid">
+                <label class="field"><span>Doctor name</span><input id="new-doctor-name" type="text" maxlength="160" autocomplete="organization-title" required /></label>
+                <label class="field"><span>Clinic (optional)</span><input id="new-doctor-clinic" type="text" maxlength="160" autocomplete="organization" /></label>
+              </div>
+              <div class="form-actions"><button type="button" class="btn-ghost" id="cancel-new-doctor">Cancel</button><button type="button" class="btn-primary" id="save-new-doctor">Save doctor</button></div>
+              <p class="auth-msg" id="new-doctor-msg" aria-live="polite"></p>
+            </div>` : ''}
         </div>
 
         <div class="form-section">
@@ -865,6 +903,63 @@ export function wireNewCase() {
   const saveBtn = document.getElementById('save-case');
   const stagesList = document.getElementById('stages-list');
   const totalEl = document.getElementById('case-total');
+  const doctorSelect = document.getElementById('f-doctor');
+  const doctorPanel = document.getElementById('new-doctor-panel');
+  const doctorNameInput = document.getElementById('new-doctor-name');
+  const doctorClinicInput = document.getElementById('new-doctor-clinic');
+  const doctorMessage = document.getElementById('new-doctor-msg');
+  const saveDoctorButton = document.getElementById('save-new-doctor');
+
+  document.getElementById('toggle-new-doctor')?.addEventListener('click', () => {
+    if (!doctorPanel) return;
+    doctorPanel.hidden = !doctorPanel.hidden;
+    if (!doctorPanel.hidden) doctorNameInput?.focus();
+  });
+  document.getElementById('cancel-new-doctor')?.addEventListener('click', () => {
+    if (doctorPanel) doctorPanel.hidden = true;
+    if (doctorMessage) { doctorMessage.textContent = ''; doctorMessage.className = 'auth-msg'; }
+  });
+  saveDoctorButton?.addEventListener('click', async () => {
+    const name = doctorNameInput?.value.trim() ?? '';
+    const clinicName = doctorClinicInput?.value.trim() ?? '';
+    if (!name) {
+      doctorMessage.textContent = 'Enter a doctor name.';
+      doctorMessage.className = 'auth-msg error';
+      doctorNameInput?.focus();
+      return;
+    }
+    saveDoctorButton.disabled = true;
+    saveDoctorButton.textContent = 'Saving…';
+    doctorMessage.textContent = '';
+    try {
+      const { data, error } = await supabase.rpc('create_doctor', {
+        p_name: name,
+        p_clinic_name: clinicName || null,
+      });
+      if (error) throw error;
+      const doctor = Array.isArray(data) ? data[0] : data;
+      if (!doctor?.id) throw new Error('Doctor profile was not returned. Refresh and try again.');
+      let option = [...doctorSelect.options].find(item => item.value === doctor.id);
+      if (!option) {
+        option = document.createElement('option');
+        option.value = doctor.id;
+        option.dataset.name = doctor.name;
+        option.textContent = `${doctor.doctor_code} · ${doctor.name}${doctor.clinic_name ? ` · ${doctor.clinic_name}` : ''}`;
+        doctorSelect.append(option);
+      }
+      doctorSelect.value = doctor.id;
+      doctorNameInput.value = '';
+      doctorClinicInput.value = '';
+      doctorPanel.hidden = true;
+      notify(`Doctor saved · ${doctor.doctor_code}`);
+    } catch (error) {
+      doctorMessage.textContent = error.message || 'Could not save doctor.';
+      doctorMessage.className = 'auth-msg error';
+    } finally {
+      saveDoctorButton.disabled = false;
+      saveDoctorButton.textContent = 'Save doctor';
+    }
+  });
 
   function updateRemoveButtons() {
     const rows = stagesList.querySelectorAll('.stage-row');
@@ -910,6 +1005,34 @@ export function wireNewCase() {
       if (typeof inp.showPicker === 'function') { try { inp.showPicker(); } catch {} }
     });
   });
+  const receivedInput = document.getElementById('f-received');
+  const deliveryInput = document.getElementById('f-delivery');
+  const estimateHint = document.getElementById('delivery-estimate-hint');
+  const minimumDays = Number(deliveryInput.dataset.minimumWorkingDays) || 0;
+  const updateDeliveryMinimum = () => {
+    if (!receivedInput.value) return;
+    const earliest = minimumDeliveryDate(receivedInput.value, minimumDays);
+    deliveryInput.min = earliest;
+    if (deliveryInput.value && deliveryInput.value < earliest) deliveryInput.value = earliest;
+    if (estimateHint) estimateHint.textContent = `Earliest estimate: ${fmtDate(earliest)} (${minimumDays} working days, Monday to Friday).`;
+    checkDeliveryCapacity();
+  };
+  const dailyCapacity = deliveryInput.dataset.dailyCapacity ? Number(deliveryInput.dataset.dailyCapacity) : null;
+  const checkDeliveryCapacity = async () => {
+    deliveryInput.setCustomValidity('');
+    if (!document.body.classList.contains('is-reception') || !dailyCapacity || !deliveryInput.value) return;
+    const checkedDate = deliveryInput.value;
+    const { count, error } = await supabase.from('cases').select('id', { count: 'exact', head: true })
+      .eq('delivery_date', checkedDate);
+    if (error || deliveryInput.value !== checkedDate) return;
+    const scheduled = count || 0;
+    const remaining = Math.max(0, dailyCapacity - scheduled);
+    deliveryInput.setCustomValidity(remaining ? '' : `This date has reached its ${dailyCapacity}-case dispatch cap.`);
+    if (estimateHint) estimateHint.textContent = `Earliest estimate: ${fmtDate(deliveryInput.min)} (${minimumDays} working days). ${scheduled} of ${dailyCapacity} cases scheduled; ${remaining} places left.`;
+  };
+  receivedInput.addEventListener('change', updateDeliveryMinimum);
+  deliveryInput.addEventListener('change', checkDeliveryCapacity);
+  checkDeliveryCapacity();
 
   addStage();
 
@@ -931,13 +1054,30 @@ export function wireNewCase() {
       msg.className = 'auth-msg error';
       return;
     }
+    const selectedDeliveryDate = deliveryInput.value;
+    const earliestDeliveryDate = minimumDeliveryDate(receivedInput.value, minimumDays);
+    if (selectedDeliveryDate && !isDeliveryDateAvailable(selectedDeliveryDate, earliestDeliveryDate)) {
+      msg.textContent = `Choose a weekday on or after ${fmtDate(earliestDeliveryDate)}.`;
+      msg.className = 'auth-msg error';
+      deliveryInput.focus();
+      return;
+    }
 
     saveBtn.disabled = true; saveBtn.textContent = 'Saving…';
 
+    const { data: { user: signedInUser }, error: userError } = await supabase.auth.getUser();
+    if (userError || !signedInUser) {
+      msg.textContent = userError?.message || 'Your session expired. Sign in again.';
+      msg.className = 'auth-msg error';
+      saveBtn.disabled = false; saveBtn.textContent = 'Save Case';
+      return;
+    }
     const { data: caseRow, error: caseErr } = await supabase.from('cases').insert({
+      ...(document.body.classList.contains('is-reception') ? { created_by: signedInUser.id } : {}),
       received_date:      document.getElementById('f-received').value,
       delivery_date:      document.getElementById('f-delivery').value || null,
-      doctor_name:        document.getElementById('f-doctor').value.trim(),
+      doctor_id:          doctorSelect.value,
+      doctor_name:        doctorSelect.selectedOptions[0]?.dataset.name ?? '',
       patient_identifier: document.getElementById('f-patient').value.trim() || null,
       notes:              document.getElementById('f-notes').value.trim() || null,
       status:             'in-queue',

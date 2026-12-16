@@ -14,17 +14,18 @@
   <link rel="apple-touch-icon" href="/assets/icons/carnix-mark-apple-touch.png" />
   <title>CARNIX</title>
   <link rel="stylesheet" href="/assets/css/variables.css?v=20261212-ui" />
-  <link rel="stylesheet" href="/assets/css/app.css?v=20261212-dashboard-cleanup-1" />
+  <link rel="stylesheet" href="/assets/css/app.css?v=20261216-roles" />
   <link rel="stylesheet" href="/assets/css/refinements.css?v=20261212-invoice-download-list-1" />
   <link rel="stylesheet" href="/assets/css/list-pagination.css?v=20261212-1" />
   <link rel="stylesheet" href="/assets/css/data-tools.css?v=20261212-admin-transfer-1" />
-  <link rel="stylesheet" href="/assets/css/dashboard-interactions.css?v=20261212-delivery-calendar-2" />
+  <link rel="stylesheet" href="/assets/css/dashboard-interactions.css?v=20261213-workflow" />
   <link rel="stylesheet" href="/assets/css/ui-feedback.css?v=20261212-3" />
   <link rel="stylesheet" href="/assets/css/phase2.css?v=20261212-production-workspace-1" />
   <link rel="stylesheet" href="/assets/css/pwa.css?v=20261212-install-2" />
   <link rel="stylesheet" href="/assets/css/skeleton.css?v=20261212-ui" />
   <link rel="stylesheet" href="/assets/css/modal-system.css?v=20261212-modal-system-1" />
   <link rel="stylesheet" href="/assets/css/activity-log.css?v=20261212-activity-log-1" />
+  <link rel="stylesheet" href="/assets/css/issue-center.css?v=20261216-issue-center" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
@@ -64,9 +65,12 @@
         </svg>
         <span>Production</span>
       </a>
+      <a href="#/dispatch" class="nav-item dispatch-only" data-route="dispatch"><span class="nav-icon" aria-hidden="true">□</span><span>Dispatch</span></a>
+      <a href="#/notifications" class="nav-item" data-route="notifications"><span class="nav-icon" aria-hidden="true">◷</span><span>Notifications</span></a>
+      <a href="#/tickets" class="nav-item" data-route="tickets"><span class="nav-icon" aria-hidden="true">◇</span><span>Issue tickets</span><span class="ticket-nav-count" data-ticket-count hidden></span></a>
 
-      <span class="nav-group-label">Finance</span>
-      <a href="#/billing" class="nav-item admin-only" data-route="billing">
+      <span class="nav-group-label management-only">Finance</span>
+      <a href="#/billing" class="nav-item management-only" data-route="billing">
         <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M4 3h16v18l-3-2-3 2-3-2-3 2-4-2z"/>
           <line x1="8" y1="9" x2="16" y2="9"/>
@@ -75,14 +79,14 @@
         <span>Invoices</span>
       </a>
 
-      <a href="#/expenses" class="nav-item admin-only" data-route="expenses">
+      <a href="#/expenses" class="nav-item management-only" data-route="expenses">
         <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
           <text x="12" y="18" fill="currentColor" font-family="Arial, sans-serif" font-size="18" font-weight="600" text-anchor="middle">₹</text>
         </svg>
         <span>Expenses</span>
       </a>
 
-      <a href="#/pl" class="nav-item admin-only" data-route="pl">
+      <a href="#/pl" class="nav-item management-only" data-route="pl">
         <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <line x1="18" y1="20" x2="18" y2="10"/>
           <line x1="12" y1="20" x2="12" y2="4"/>
@@ -177,7 +181,7 @@
       <span>Production</span>
     </a>
 
-    <a class="bottom-nav-item admin-only" href="#/billing" data-route="billing">
+    <a class="bottom-nav-item management-only" href="#/billing" data-route="billing">
       <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <path d="M4 3h16v18l-3-2-3 2-3-2-3 2-4-2z"/>
         <line x1="8" y1="9" x2="16" y2="9"/>
@@ -195,13 +199,16 @@
       <span>Stock</span>
     </a>
 
-    <button class="bottom-nav-item bottom-nav-more admin-only" id="mobile-more-toggle" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="mobile-more-menu">
+    <button class="bottom-nav-item bottom-nav-more" id="mobile-more-toggle" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="mobile-more-menu">
       <span class="mobile-nav-symbol" aria-hidden="true">•••</span><span>More</span>
     </button>
     <div class="mobile-more-menu" id="mobile-more-menu" role="menu" aria-label="More sections" hidden>
-      <a class="mobile-more-link admin-only" href="#/expenses" data-route="expenses" role="menuitem"><span aria-hidden="true">↗</span>Expenses</a>
+      <a class="mobile-more-link dispatch-only" href="#/dispatch" data-route="dispatch" role="menuitem"><span aria-hidden="true">□</span>Dispatch</a>
+      <a class="mobile-more-link" href="#/notifications" data-route="notifications" role="menuitem"><span aria-hidden="true">◷</span>Notifications</a>
+      <a class="mobile-more-link" href="#/tickets" data-route="tickets" role="menuitem"><span aria-hidden="true">◇</span>Issue tickets<span class="ticket-nav-count" data-ticket-count hidden></span></a>
+      <a class="mobile-more-link management-only" href="#/expenses" data-route="expenses" role="menuitem"><span aria-hidden="true">↗</span>Expenses</a>
       <a class="mobile-more-link admin-only" href="#/price-list" data-route="price-list" role="menuitem"><span aria-hidden="true">₹</span>Price list</a>
-      <a class="mobile-more-link admin-only" href="#/pl" data-route="pl" role="menuitem"><span aria-hidden="true">▥</span>Reports</a>
+      <a class="mobile-more-link management-only" href="#/pl" data-route="pl" role="menuitem"><span aria-hidden="true">▥</span>Reports</a>
       <a class="mobile-more-link admin-only" href="#/control-panel" data-route="control-panel" role="menuitem"><span aria-hidden="true">⚙</span>Settings</a>
       <a class="mobile-more-link admin-only" href="#/data-tools" data-route="data-tools" role="menuitem"><span aria-hidden="true">⇅</span>Import &amp; export</a>
       <a class="mobile-more-link admin-only" href="#/activity-log" data-route="activity-log" role="menuitem"><span aria-hidden="true">◷</span>Activity log</a>
@@ -209,6 +216,6 @@
   </nav>
 
   <script type="module" src="/assets/js/pwa.js?v=20261212-install"></script>
-  <script type="module" src="/assets/js/app.js?v=20261212-activity-log-1"></script>
+  <script type="module" src="/assets/js/app.js?v=20261216-management"></script>
 </body>
 </html>

@@ -1,14 +1,17 @@
 import { supabase } from './supabase.js?v=20261212-ui';
 import { renderPriceList, wirePriceList } from './pages/price-list.js?v=20261212-modal-system-1';
-import { renderCases, wireCases, renderNewCase, wireNewCase } from './pages/cases.js?v=20261212-modal-system-1';
-import { renderDashboard, wireDashboard } from './pages/dashboard.js?v=20261212-delivery-calendar-2';
+import { renderCases, wireCases, renderNewCase, wireNewCase } from './pages/cases.js?v=20261216-management';
+import { renderDashboard, wireDashboard } from './pages/dashboard.js?v=20261213-capacity';
 import { renderBilling, wireBilling } from './pages/billing.js?v=20261212-invoice-downloads-1';
 import { renderExpenses, wireExpenses } from './pages/expenses.js?v=20261212-modal-system-1';
 import { renderPL, wirePL } from './pages/pl.js?v=20261212-ui';
-import { renderInventory, wireInventory } from './pages/inventory.js?v=20261212-modal-system-1';
-import { renderControlPanel, wireControlPanel } from './pages/control-panel.js?v=20261212-modal-system-1';
+import { renderInventory, wireInventory } from './pages/inventory.js?v=20261216-management';
+import { renderControlPanel, wireControlPanel } from './pages/control-panel.js?v=20261216-management';
 import { renderDataTools, wireDataTools } from './pages/data-tools.js?v=20261212-modal-system-1';
-import { renderProduction, wireProduction } from './pages/production.js?v=20261212-production-workspace-1';
+import { renderProductionBoard, wireProductionBoard } from './pages/production-board.js?v=20261216-management';
+import { renderDispatch, wireDispatch } from './pages/dispatch.js?v=20261216-management';
+import { renderNotifications } from './pages/notifications.js?v=20261213-notifications';
+import { renderTickets, wireTickets } from './pages/tickets.js?v=20261216-issue-center';
 import { renderActivityLog, wireActivityLog } from './pages/activity-log.js?v=20261212-activity-log-1';
 
 // ============================================================
@@ -286,8 +289,14 @@ const user = profile ?? {
   role: 'tech',
   email: session.user.email,
 };
+const roleLabel = ({ admin: 'Admin', management: 'Management', tech: 'Technician', reception: 'Reception', dispatcher: 'Dispatcher' })[user.role] || user.role;
 
 document.body.classList.toggle('is-admin', user.role === 'admin');
+document.body.classList.toggle('is-management', user.role === 'management');
+document.body.classList.toggle('can-manage-operations', ['admin', 'management'].includes(user.role));
+document.body.classList.toggle('is-reception', user.role === 'reception');
+document.body.classList.toggle('is-dispatch-operator', ['admin', 'management', 'reception', 'dispatcher'].includes(user.role));
+document.body.dataset.role = user.role;
 
 const mobileMoreToggle = document.getElementById('mobile-more-toggle');
 const mobileMoreMenu = document.getElementById('mobile-more-menu');
@@ -331,7 +340,7 @@ if (userInfoEl) {
   userInfoEl.innerHTML = `
     <div>Signed in as</div>
     <strong style="color:var(--text);">${escapeHtml(user.name)}</strong>
-    <div>Role: ${escapeHtml(user.role)}</div>
+    <div>Role: ${escapeHtml(roleLabel)}</div>
   `;
 }
 
@@ -339,11 +348,14 @@ if (userInfoEl) {
 const routes = {
   '':           { title: 'Dashboard',  render: renderDashboard },
   'cases':      { title: 'Cases',      render: renderCases },
-  'cases/new':  { title: 'New Case',   render: renderNewCase },
-  'production':  { title: 'Production & Dispatch', render: renderProduction },
-  'billing':       { title: 'Invoices',            render: renderBilling,     adminOnly: true },
-  'expenses':   { title: 'Expenses',   render: renderExpenses,   adminOnly: true },
-  'pl':            { title: 'Financial Reports',    render: renderPL,          adminOnly: true },
+  'cases/new':  { title: 'New Case',   render: renderNewCase, caseEntryOnly: true },
+  'production':  { title: 'Production', render: renderProductionBoard },
+  'dispatch':    { title: 'Dispatch', render: renderDispatch, dispatchOnly: true },
+  'notifications': { title: 'Notifications', render: renderNotifications },
+  'tickets':       { title: 'Issue tickets', render: renderTickets },
+  'billing':       { title: 'Invoices',            render: renderBilling,     managementOnly: true },
+  'expenses':   { title: 'Expenses',   render: renderExpenses,   managementOnly: true },
+  'pl':            { title: 'Financial Reports',    render: renderPL,          managementOnly: true },
   'price-list':    { title: 'Price List',          render: renderPriceList,   adminOnly: true },
   'inventory':     { title: 'Inventory',           render: renderInventory },
   'control-panel': { title: 'Control Panel',      render: renderControlPanel, adminOnly: true },
@@ -354,6 +366,27 @@ const routes = {
 function currentRoute() {
   return window.location.hash.replace(/^#\/?/, '').split('?')[0];
 }
+
+async function refreshTicketBadges() {
+  const badges = [...document.querySelectorAll('[data-ticket-count]')];
+  if (!badges.length) return;
+  try {
+    const { count, error } = await supabase.from('issue_tickets')
+      .select('id', { count: 'exact', head: true })
+      .in('status', ['open', 'in-progress']);
+    if (error) return;
+    for (const badge of badges) {
+      const total = Number(count) || 0;
+      badge.textContent = total > 99 ? '99+' : String(total);
+      badge.hidden = total === 0;
+      badge.setAttribute('aria-label', `${total} open tickets`);
+    }
+  } catch (error) {
+    console.warn('Issue ticket badge refresh failed:', error);
+  }
+}
+setInterval(refreshTicketBadges, 60000);
+window.addEventListener('carnix:tickets-changed', refreshTicketBadges);
 
 // ---------- Progress bar helpers ----------
 function progressStart() {
@@ -375,11 +408,24 @@ function progressDone() {
 async function navigate() {
   const key = currentRoute();
   const route = routes[key] ?? routes[''];
+  refreshTicketBadges();
 
  
 
   if (route.adminOnly && user.role !== 'admin') {
     window.location.hash = '';
+    return;
+  }
+  if (route.managementOnly && !['admin', 'management'].includes(user.role)) {
+    window.location.hash = '';
+    return;
+  }
+  if (route.dispatchOnly && !['admin', 'management', 'reception', 'dispatcher'].includes(user.role)) {
+    window.location.hash = '#/production';
+    return;
+  }
+  if (route.caseEntryOnly && !['admin', 'management', 'reception'].includes(user.role)) {
+    window.location.hash = '#/cases';
     return;
   }
 
@@ -397,7 +443,7 @@ async function navigate() {
     if (routeAttr === activeRoute) el.setAttribute('aria-current', 'page');
     else el.removeAttribute('aria-current');
   });
-  mobileMoreToggle?.classList.toggle('active', ['expenses', 'price-list', 'control-panel', 'data-tools', 'activity-log', 'pl'].includes(key));
+  mobileMoreToggle?.classList.toggle('active', ['dispatch', 'notifications', 'tickets', 'expenses', 'price-list', 'control-panel', 'data-tools', 'activity-log', 'pl'].includes(key));
 
   progressStart();
   main.innerHTML = skeletonFor(key);
@@ -409,7 +455,9 @@ async function navigate() {
     if (key === 'price-list') wirePriceList();
     if (key === 'cases')      wireCases();
     if (key === 'cases/new')  wireNewCase();
-    if (key === 'production') wireProduction();
+    if (key === 'production') wireProductionBoard();
+    if (key === 'dispatch') wireDispatch();
+    if (key === 'tickets') wireTickets();
     if (key === '')           wireDashboard();
      if (key === 'billing')    wireBilling();  
      if (key === 'expenses')   wireExpenses();

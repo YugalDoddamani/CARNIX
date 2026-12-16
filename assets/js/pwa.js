@@ -90,7 +90,7 @@ if (installButton) {
 
 if ("serviceWorker" in navigator && window.isSecureContext) {
   navigator.serviceWorker
-    .register("/sw.js?v=20261212-install", { scope: "/" })
+    .register("/sw.js?v=20261216-delivery-push", { scope: "/" })
     .catch(() => {
       // Add to Home Screen instructions remain available even if SW registration
       // is unavailable on this browser or blocked by a local development origin.

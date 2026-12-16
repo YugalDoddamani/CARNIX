@@ -26,6 +26,7 @@
   <link rel="stylesheet" href="/assets/css/modal-system.css?v=20261212-modal-system-1" />
   <link rel="stylesheet" href="/assets/css/activity-log.css?v=20261212-activity-log-1" />
   <link rel="stylesheet" href="/assets/css/issue-center.css?v=20261216-ticket-workspace" />
+  <link rel="stylesheet" href="/assets/css/workspace.css?v=20261216-delivery-workspace" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
@@ -41,7 +42,7 @@
     </div>
 
     <nav class="sidebar-nav" aria-label="Primary navigation">
-      <span class="nav-group-label">Workspace</span>
+      <span class="nav-group-label">Overview</span>
       <a href="#/" class="nav-item" data-route="">
         <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <rect x="3" y="3" width="7" height="7" rx="1.5"/>
@@ -49,9 +50,11 @@
           <rect x="14" y="14" width="7" height="7" rx="1.5"/>
           <rect x="3" y="14" width="7" height="7" rx="1.5"/>
         </svg>
-        <span>Dashboard</span>
+        <span>Overview</span>
       </a>
 
+      <span class="nav-group-label workflow-nav-label">Case workflow</span>
+      <a href="#/cases/new" class="nav-item case-entry-only" data-route="cases/new"><span class="nav-icon" aria-hidden="true">＋</span><span>Case entry</span></a>
       <a href="#/cases" class="nav-item" data-route="cases">
         <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
@@ -65,7 +68,11 @@
         </svg>
         <span>Production</span>
       </a>
-      <a href="#/dispatch" class="nav-item dispatch-only" data-route="dispatch"><span class="nav-icon" aria-hidden="true">□</span><span>Dispatch</span></a>
+      <a href="#/dispatch" class="nav-item dispatch-only" data-route="dispatch"><span class="nav-icon" aria-hidden="true">□</span><span>Dispatch planning</span></a>
+      <a href="#/delivery" class="nav-item delivery-agent-only" data-route="delivery"><span class="nav-icon" aria-hidden="true">⌖</span><span>My deliveries</span></a>
+      <span class="nav-group-label management-only">Clinic CRM</span>
+      <a href="#/doctor-directory" class="nav-item management-only" data-route="doctor-directory"><span class="nav-icon" aria-hidden="true">♙</span><span>Doctor directory</span></a>
+      <span class="nav-group-label">Support</span>
       <a href="#/tickets" class="nav-item" data-route="tickets"><span class="nav-icon" aria-hidden="true">◇</span><span>Issue tickets</span><span class="ticket-nav-count" data-ticket-count hidden></span></a>
 
       <span class="nav-group-label management-only">Finance</span>
@@ -138,7 +145,7 @@
   <div class="main-col">
     <header class="topbar">
       <div class="topbar-route"><span class="topbar-kicker">CARNIX <span aria-hidden="true">/</span> LAB OPERATIONS</span><span class="topbar-divider"></span><h2 id="page-title">Dashboard</h2></div>
-      <div class="topbar-tools"><span class="workspace-chip"><span class="live-dot"></span> Lab workspace</span><button class="install-app-button" id="install-app" type="button" aria-label="Install CARNIX on this device" title="Install CARNIX"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v11m0 0 4-4m-4 4-4-4"/><path d="M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></svg><span>Install</span></button><button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch to dark theme" title="Switch theme">◐</button>
+      <div class="topbar-tools"><span class="workspace-chip"><span class="live-dot"></span> Lab workspace</span><button class="workspace-refresh" id="workspace-refresh" type="button" aria-label="Refresh this page's data" title="Refresh current page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5"/><path d="M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6l2 6M4 12l2 6a7 7 0 0 0 12.4-3"/></svg><span>Refresh</span></button><button class="workspace-assistant-toggle" id="workspace-assistant-toggle" type="button" aria-label="Toggle page assistant panel" aria-expanded="true" title="Show page assistant"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/><path d="M7 8h4M7 12h4M7 16h4"/></svg><span>Page guide</span></button><button class="install-app-button" id="install-app" type="button" aria-label="Install CARNIX on this device" title="Install CARNIX"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v11m0 0 4-4m-4 4-4-4"/><path d="M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></svg><span>Install</span></button><button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch to dark theme" title="Switch theme">◐</button>
       <button class="logout-btn" id="logout-btn" title="Log out" aria-label="Log out">
         <span class="logout-label" data-user-name>…</span>
         <svg class="logout-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -149,9 +156,15 @@
       </button></div>
     </header>
 
-    <main class="content" id="app">
-      <div class="page-loading"><span class="loader"></span></div>
-    </main>
+    <div class="workspace-layout">
+      <main class="content" id="app">
+        <div class="page-loading"><span class="loader"></span></div>
+      </main>
+      <aside class="workspace-assistant" id="workspace-assistant" aria-labelledby="workspace-assistant-title">
+        <div class="workspace-assistant-head"><div><h2 id="workspace-assistant-title">On this page</h2><p>Live work cues for your current section.</p></div><button class="workspace-assistant-close" id="workspace-assistant-close" type="button" aria-label="Collapse page guide">×</button></div>
+        <div id="workspace-context-content"><p class="workspace-context-empty">Loading your workspace summary…</p></div>
+      </aside>
+    </div>
   </div>
 
   <!-- ========== Bottom nav (mobile) ========== -->
@@ -163,7 +176,7 @@
         <rect x="14" y="14" width="7" height="7" rx="1.5"/>
         <rect x="3" y="14" width="7" height="7" rx="1.5"/>
       </svg>
-      <span>Home</span>
+      <span>Overview</span>
     </a>
 
     <a class="bottom-nav-item" href="#/cases" data-route="cases">
@@ -202,7 +215,10 @@
       <span class="mobile-nav-symbol" aria-hidden="true">•••</span><span>More</span>
     </button>
     <div class="mobile-more-menu" id="mobile-more-menu" role="menu" aria-label="More sections" hidden>
-      <a class="mobile-more-link dispatch-only" href="#/dispatch" data-route="dispatch" role="menuitem"><span aria-hidden="true">□</span>Dispatch</a>
+      <a class="mobile-more-link case-entry-only" href="#/cases/new" data-route="cases/new" role="menuitem"><span aria-hidden="true">＋</span>Case entry</a>
+      <a class="mobile-more-link dispatch-only" href="#/dispatch" data-route="dispatch" role="menuitem"><span aria-hidden="true">□</span>Dispatch planning</a>
+      <a class="mobile-more-link delivery-agent-only" href="#/delivery" data-route="delivery" role="menuitem"><span aria-hidden="true">⌖</span>My deliveries</a>
+      <a class="mobile-more-link management-only" href="#/doctor-directory" data-route="doctor-directory" role="menuitem"><span aria-hidden="true">♙</span>Doctor directory</a>
       <a class="mobile-more-link" href="#/tickets" data-route="tickets" role="menuitem"><span aria-hidden="true">◇</span>Issue tickets<span class="ticket-nav-count" data-ticket-count hidden></span></a>
       <a class="mobile-more-link management-only" href="#/expenses" data-route="expenses" role="menuitem"><span aria-hidden="true">↗</span>Expenses</a>
       <a class="mobile-more-link admin-only" href="#/price-list" data-route="price-list" role="menuitem"><span aria-hidden="true">₹</span>Price list</a>
@@ -213,7 +229,7 @@
     </div>
   </nav>
 
-  <script type="module" src="/assets/js/pwa.js?v=20261212-install"></script>
-  <script type="module" src="/assets/js/app.js?v=20261216-management"></script>
+  <script type="module" src="/assets/js/pwa.js?v=20261216-delivery-push"></script>
+  <script type="module" src="/assets/js/app.js?v=20261216-delivery-workspace"></script>
 </body>
 </html>

@@ -51,7 +51,13 @@ test('dispatch assigns clinic groups from packed trays into simple agent drop zo
   assert.match(planner, /data-open-pickup/);
   assert.match(planner, /Save assignments &amp; notify agents/);
   assert.match(planner, /create_delivery_run/);
-  assert.match(dispatchPage, /Manage trays and pack ready cases/);
+  assert.match(dispatchPage, /Tray pool/);
+  assert.match(dispatchPage, /Prepare a tray for dispatch/);
+  assert.match(dispatchPage, /Create dispatch and pack tray/);
+  assert.match(dispatchPage, /STEP 3/);
+  assert.match(dispatchPage, /Assign every case to an agent in Step 2/);
+  assert.match(planner, /STEP 2/);
+  assert.match(planner, /carnix:delivery-plan-saved/);
   assert.match(dispatchPage, /dispatch-create-form/);
   assert.match(boardCss, /\.dispatch-plan-board/);
   assert.match(boardCss, /\.dispatch-agent-drop-zone/);

@@ -53,8 +53,10 @@ test('production board routes cases through QC before dispatch readiness', () =>
   assert.doesNotMatch(production, /data-case-status="ready-for-dispatch"/);
   assert.match(production, /override_qc_review/);
   assert.match(production, /data-qc-override/);
-  assert.match(dispatch, /Scan tray barcode/);
-  assert.match(dispatch, /30 numbered positions/);
+  assert.match(dispatch, /id="dispatch-tray"/);
+  assert.match(dispatch, /30 numbered case positions/);
+  assert.match(dispatch, /Create dispatch and pack tray/);
+  assert.match(dispatch, /STEP 3/);
   assert.match(dispatch, /register_dispatch_tray/);
   assert.match(dispatch, /create_tray_dispatch/);
   assert.match(dispatch, /update_dispatch_workflow/);
@@ -76,9 +78,9 @@ test('Default tray pool supports case intake/edit preassignment and dispatch vis
   assert.match(cases, /id="e-tray"/);
   assert.match(cases, /tray_id:\s+document\.getElementById\('f-tray'\)\.value \|\| null/);
   assert.match(cases, /tray_id:\s+root\.querySelector\('#e-tray'\)\.value \|\| null/);
-  assert.match(dispatch, /Available ready cases/);
+  assert.match(dispatch, /Preassigned to this tray/);
   assert.match(dispatch, /Tray pool/);
-  assert.match(dispatch, /Assigned \$\{escape\(tray\.tray_code\)\}/);
+  assert.match(dispatch, /STEP 1/);
 });
 
 test('Activity Log remains audit-backed and tray labels are scannable Code 39', () => {

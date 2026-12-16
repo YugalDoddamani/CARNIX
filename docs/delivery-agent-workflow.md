@@ -2,8 +2,8 @@
 
 ## Assignment flow
 
-- Management, Admin, or Dispatcher creates a dated route and assigns it to a Delivery Agent.
-- The route combines ready-for-dispatch case groups and/or clinic pickup tasks. The planner groups deliveries by clinic, and route stops can be reordered manually.
+- Management, Admin, or Dispatcher plans a selected date from cases packed in open (`preparing`) trays.
+- Cases appear under their clinic in the tray card. Managers can drag a clinic group to an agent or select it and use the agent’s Assign button. The route groups cases by clinic, and stops can be reordered manually.
 - Each stop can contain a delivery task, a pickup task, or both. Separate routes let those tasks be split between agents, including when they visit the same clinic.
 - Delivery Agents see only their assigned stops through `get_my_delivery_stops`; the route view intentionally excludes patient identifiers and case details.
 - A Delivery Agent can mark each assigned task in progress and complete it. Completing a delivery updates linked cases to `delivered`.

@@ -9,7 +9,7 @@ import { renderInventory, wireInventory } from './pages/inventory.js?v=20261216-
 import { renderControlPanel, wireControlPanel } from './pages/control-panel.js?v=20261216-delivery-workspace';
 import { renderDataTools, wireDataTools } from './pages/data-tools.js?v=20261212-modal-system-1';
 import { renderProductionBoard, wireProductionBoard } from './pages/production-board.js?v=20261216-management';
-import { renderDispatch, wireDispatch } from './pages/dispatch.js?v=20261216-delivery-workspace';
+import { renderDispatch, wireDispatch } from './pages/dispatch.js?v=20261216-tray-agent-board';
 import { renderTickets, wireTickets } from './pages/tickets.js?v=20261216-ticket-workspace';
 import { renderActivityLog, wireActivityLog } from './pages/activity-log.js?v=20261212-activity-log-1';
 import { renderDoctorDirectory, wireDoctorDirectory } from './pages/doctor-directory.js?v=20261216-doctor-directory';
@@ -574,6 +574,7 @@ async function refreshWorkspaceContext(routeKey = currentRoute()) {
 const appRoot = document.getElementById('app');
 appRoot?.addEventListener('input', event => { if (event.target.closest('form')) refreshHasEdits = true; });
 appRoot?.addEventListener('change', event => { if (event.target.closest('form')) refreshHasEdits = true; });
+appRoot?.addEventListener('carnix:unsaved-changes', event => { refreshHasEdits = Boolean(event.detail?.dirty); });
 appRoot?.addEventListener('submit', () => { refreshHasEdits = false; }, true);
 refreshControl?.addEventListener('click', async () => {
   if (refreshHasEdits && !window.confirm('Refreshing will discard unsaved form changes. Continue?')) return;

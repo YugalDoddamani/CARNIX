@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-const [migration, privacyMigration, app, html, planner, agent, directory, worker, middleware, controlPanel, workspaceCss] = await Promise.all([
+const [migration, privacyMigration, app, html, planner, agent, directory, worker, middleware, controlPanel, workspaceCss, dispatchPage, boardCss] = await Promise.all([
   readFile(new URL('../sql/20261216190000_delivery_agent_routes_and_push.sql', import.meta.url), 'utf8'),
   readFile(new URL('../sql/20261216192000_delivery_agent_case_privacy_guard.sql', import.meta.url), 'utf8'),
   readFile(new URL('../assets/js/app.js', import.meta.url), 'utf8'),
@@ -14,6 +14,8 @@ const [migration, privacyMigration, app, html, planner, agent, directory, worker
   readFile(new URL('../functions/_middleware.js', import.meta.url), 'utf8'),
   readFile(new URL('../assets/js/pages/control-panel.js', import.meta.url), 'utf8'),
   readFile(new URL('../assets/css/workspace.css', import.meta.url), 'utf8'),
+  readFile(new URL('../assets/js/pages/dispatch.js', import.meta.url), 'utf8'),
+  readFile(new URL('../assets/css/dispatch-planner.css', import.meta.url), 'utf8'),
 ]);
 
 test('delivery role is restricted to assigned stops and is not granted case details', () => {
@@ -39,6 +41,21 @@ test('routes group deliveries by clinic and pickups independently; agent complet
   assert.match(agent, /Mark picked up/);
   assert.match(migration, /delivery_stop_cases/);
   assert.match(migration, /delivery_status='completed'/);
+});
+
+test('dispatch assigns clinic groups from packed trays into simple agent drop zones', () => {
+  assert.match(planner, /\.eq\('status', 'preparing'\)/);
+  assert.match(planner, /data-source-key/);
+  assert.match(planner, /draggable="true"/);
+  assert.match(planner, /data-agent-drop-zone/);
+  assert.match(planner, /data-open-pickup/);
+  assert.match(planner, /Save assignments &amp; notify agents/);
+  assert.match(planner, /create_delivery_run/);
+  assert.match(dispatchPage, /Manage trays and pack ready cases/);
+  assert.match(dispatchPage, /dispatch-create-form/);
+  assert.match(boardCss, /\.dispatch-plan-board/);
+  assert.match(boardCss, /\.dispatch-agent-drop-zone/);
+  assert.match(boardCss, /@media \(max-width: 620px\)/);
 });
 
 test('doctor directory stores map coordinates and exposes route-ready Maps links', () => {

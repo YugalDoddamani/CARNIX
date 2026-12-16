@@ -2,11 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-const [board, migration, latestReviewMigration, technicianGuardMigration, appHtml, css] = await Promise.all([
+const [board, migration, latestReviewMigration, technicianGuardMigration, bulkMigration, appHtml, css] = await Promise.all([
   readFile(new URL('../assets/js/pages/production-board.js', import.meta.url), 'utf8'),
   readFile(new URL('../sql/20261216195649_admin_management_qc_override_and_production_lane.sql', import.meta.url), 'utf8'),
   readFile(new URL('../sql/20261216195721_qc_override_latest_review_guard.sql', import.meta.url), 'utf8'),
   readFile(new URL('../sql/20261216195931_technician_qc_required_before_dispatch_ready.sql', import.meta.url), 'utf8'),
+  readFile(new URL('../sql/20261216201618_qc_trigger_guard_and_bulk_production_actions.sql', import.meta.url), 'utf8'),
   readFile(new URL('../app.html', import.meta.url), 'utf8'),
   readFile(new URL('../assets/css/production-board.css', import.meta.url), 'utf8'),
 ]);
@@ -22,7 +23,17 @@ test('production board shows the work queues and moves cases into QC before read
   assert.match(board, /submit_qc_review/);
   assert.doesNotMatch(board, /data-case-status="ready-for-dispatch"/);
   assert.match(board, /quality-check.*quality-check/s);
-  assert.match(css, /prod-lane/);
+  assert.match(board, /data-bulk-select-all/);
+  assert.match(board, /Start production \(\$\{toStart\.length\}\)/);
+  assert.match(board, /Send to quality check \(\$\{toQc\.length\}\)/);
+  assert.match(board, /update_production_status_bulk/);
+  assert.match(bulkMigration, /p_status NOT IN \('in-production','quality-check'\)/);
+  assert.match(bulkMigration, /IF v_role='delivery_agent' AND TG_TABLE_NAME='cases' AND TG_OP='UPDATE' THEN/);
+  assert.match(bulkMigration, /IF OLD\.status='ready-for-dispatch' AND NEW\.status='delivered'/);
+  assert.match(bulkMigration, /v_expected>100/);
+  assert.match(bulkMigration, /SECURITY INVOKER/);
+  assert.match(bulkMigration, /GRANT EXECUTE ON FUNCTION public\.update_production_status_bulk/);
+  assert.match(css, /prod-bulk-bar/);
   assert.match(css, /data-mobile-stage/);
   assert.match(appHtml, /production-board\.css/);
 });
@@ -44,6 +55,8 @@ test('QC override is a separate audited action limited to Admin and Management',
 
 test('Technicians can send finished work to QC but cannot use the administrative override', () => {
   assert.match(board, /canStartWork = \(\) => \['tech', 'admin', 'management'\]/);
+  assert.match(board, /canReviewQc = \(\) => \['admin', 'management'\]/);
+  assert.match(board, /canOpenDispatch = \(\) => \['admin', 'management', 'dispatcher'\]/);
   assert.match(board, /data-case-status="quality-check"/);
   assert.match(migration, /NEW\.status=''quality-check''/);
   assert.match(migration, /coalesce\(v_role,''\) NOT IN \('admin','management'\)/);

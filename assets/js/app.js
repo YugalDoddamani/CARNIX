@@ -1,4 +1,5 @@
 import { supabase } from './supabase.js?v=20261212-ui';
+import { renderRouteSkeleton } from './skeletons.js?v=20261216-layout-skeletons';
 import { renderPriceList, wirePriceList } from './pages/price-list.js?v=20261212-modal-system-1';
 import { renderCases, wireCases, renderNewCase, wireNewCase } from './pages/cases.js?v=20261216-management';
 import { renderDashboard, wireDashboard } from './pages/dashboard.js?v=20261213-capacity';
@@ -8,244 +9,12 @@ import { renderPL, wirePL } from './pages/pl.js?v=20261212-ui';
 import { renderInventory, wireInventory } from './pages/inventory.js?v=20261216-management';
 import { renderControlPanel, wireControlPanel } from './pages/control-panel.js?v=20261216-delivery-workspace';
 import { renderDataTools, wireDataTools } from './pages/data-tools.js?v=20261212-modal-system-1';
-import { renderProductionBoard, wireProductionBoard } from './pages/production-board.js?v=20261216-management';
+import { renderProductionBoard, wireProductionBoard } from './pages/production-board.js?v=20261216-qc-queues';
 import { renderDispatch, wireDispatch } from './pages/dispatch.js?v=20261216-tray-agent-board';
 import { renderTickets, wireTickets } from './pages/tickets.js?v=20261216-ticket-workspace';
 import { renderActivityLog, wireActivityLog } from './pages/activity-log.js?v=20261212-activity-log-1';
 import { renderDoctorDirectory, wireDoctorDirectory } from './pages/doctor-directory.js?v=20261216-doctor-directory';
 import { renderDeliveryAgent, wireDeliveryAgent } from './pages/delivery-agent.js?v=20261216-delivery-agent';
-
-// ============================================================
-// Skeleton loaders — one per route
-// ============================================================
-function repeat(n, html) {
-  return Array.from({ length: n }, () => html).join('');
-}
-
-function skeletonFor(key) {
-  // Shared page header
-  const header = `
-    <div class="sk-page-header">
-      <div class="sk sk-line-lg sk-w-25"></div>
-      <div class="sk sk-pill"></div>
-    </div>
-  `;
-
-  const kpiRow = `
-    <div class="sk-kpi-row">
-      ${repeat(4, `
-        <div class="sk-kpi">
-          <div class="sk sk-line-sm"></div>
-          <div class="sk sk-line-lg"></div>
-          <div class="sk sk-line-sm sk-w-40"></div>
-        </div>
-      `)}
-    </div>
-  `;
-
-  const tableRows = (cols = 5, rows = 6) => `
-    <div class="sk-table">
-      <div class="sk-table-head">
-        ${repeat(cols, '<div class="sk sk-line-sm"></div>')}
-        <div></div>
-      </div>
-      ${repeat(rows, `
-        <div class="sk-table-row">
-          ${repeat(cols, '<div class="sk sk-line"></div>')}
-          <div class="sk sk-circle" style="width:20px;height:20px"></div>
-        </div>
-      `)}
-    </div>
-  `;
-
-  const listRows = (rows = 5) => `
-    <div class="sk-list">
-      ${repeat(rows, `
-        <div class="sk-list-row">
-          <div class="sk-list-left">
-            <div class="sk sk-line-sm"></div>
-            <div class="sk sk-line"></div>
-          </div>
-          <div class="sk sk-pill" style="width:80px"></div>
-        </div>
-      `)}
-    </div>
-  `;
-
-  // ---- Per-route layout ----
-  switch (key) {
-    case '':
-      return `
-        <div class="sk-page">
-          ${header}
-          ${kpiRow}
-          <div class="sk-dash-main">
-            <div class="sk-chart-box">
-              <div class="sk sk-line" style="width:120px"></div>
-              <div class="sk sk-box sk-chart-area"></div>
-            </div>
-            <div class="sk-snapshot-col">
-              ${repeat(4, `
-                <div class="sk-snapshot-item">
-                  <div class="sk sk-line-sm"></div>
-                  <div class="sk sk-line-lg"></div>
-                </div>
-              `)}
-            </div>
-          </div>
-          ${listRows(4)}
-          <div class="sk-two-col">
-            <div class="sk-card sk-stack">
-              <div class="sk sk-line" style="width:140px"></div>
-              ${repeat(3, '<div class="sk sk-line sk-w-75"></div>')}
-            </div>
-            <div class="sk-card sk-stack">
-              <div class="sk sk-line" style="width:100px"></div>
-              ${repeat(3, '<div class="sk sk-line sk-w-75"></div>')}
-            </div>
-          </div>
-        </div>
-      `;
-
-    case 'cases':
-      return `
-        <div class="sk-page">
-          ${header}
-          ${kpiRow}
-          <div class="sk-toolbar">
-            ${repeat(5, '<div class="sk sk-pill"></div>')}
-            <div class="sk sk-pill wide" style="margin-left:auto"></div>
-          </div>
-          ${tableRows(6, 8)}
-        </div>
-      `;
-
-    case 'cases/new':
-      return `
-        <div class="sk-page">
-          ${header}
-          <div class="sk-card sk-stack">
-            <div class="sk sk-line" style="width:120px"></div>
-            <div class="sk sk-box" style="height:56px"></div>
-            <div class="sk sk-box" style="height:56px"></div>
-            <div class="sk sk-box" style="height:56px"></div>
-          </div>
-          <div class="sk-card sk-stack">
-            <div class="sk sk-line" style="width:80px"></div>
-            <div class="sk sk-box" style="height:120px"></div>
-          </div>
-        </div>
-      `;
-
-    case 'production':
-      return `<div class="sk-page">${header}${kpiRow}<div class="sk-two-col">${repeat(4, '<div class="sk-card sk-stack"><div class="sk sk-line"></div><div class="sk sk-box" style="height:140px"></div></div>')}</div></div>`;
-
-    case 'billing':
-      return `
-        <div class="sk-page">
-          <div class="sk-card">
-            <div class="sk-kpi-row">
-              ${repeat(3, '<div class="sk sk-box" style="height:56px"></div>')}
-              <div class="sk sk-box" style="height:56px"></div>
-            </div>
-          </div>
-          <div class="sk-card sk-stack">
-            <div class="sk sk-line" style="width:100px"></div>
-            ${tableRows(5, 3)}
-          </div>
-          ${listRows(4)}
-        </div>
-      `;
-
-    case 'expenses':
-      return `
-        <div class="sk-page">
-          ${header}
-          ${kpiRow}
-          <div class="sk-toolbar">
-            ${repeat(6, '<div class="sk sk-pill"></div>')}
-            <div class="sk sk-pill wide" style="margin-left:auto"></div>
-          </div>
-          ${tableRows(6, 6)}
-        </div>
-      `;
-
-    case 'pl':
-      return `
-        <div class="sk-page">
-          ${header}
-          ${kpiRow}
-          <div class="sk-chart-box">
-            <div class="sk sk-line" style="width:160px"></div>
-            <div class="sk sk-box" style="height:260px"></div>
-          </div>
-          <div class="sk-two-col">
-            <div class="sk-card sk-stack">
-              <div class="sk sk-line" style="width:140px"></div>
-              ${repeat(6, '<div class="sk sk-line"></div>')}
-            </div>
-            <div class="sk-card sk-stack">
-              <div class="sk sk-line" style="width:120px"></div>
-              ${repeat(4, '<div class="sk sk-line sk-w-75"></div>')}
-            </div>
-          </div>
-        </div>
-      `;
-
-    case 'inventory':
-      return `
-        <div class="sk-page">
-          ${header}
-          ${kpiRow}
-          <div class="sk-toolbar">
-            ${repeat(3, '<div class="sk sk-pill"></div>')}
-            <div class="sk sk-pill wide" style="margin-left:auto"></div>
-          </div>
-          ${tableRows(6, 7)}
-        </div>
-      `;
-
-    case 'price-list':
-      return `
-        <div class="sk-page">
-          ${header}
-          ${tableRows(5, 9)}
-        </div>
-      `;
-
-    case 'control-panel':
-      return `
-        <div class="sk-page">
-          <div class="sk-toolbar">
-            ${repeat(3, '<div class="sk sk-pill"></div>')}
-          </div>
-          ${kpiRow}
-          <div class="sk-card sk-stack">
-            <div class="sk sk-line" style="width:120px"></div>
-            <div class="sk sk-line sk-w-50"></div>
-          </div>
-          <div class="sk-two-col">
-            <div class="sk-card sk-stack">
-              ${repeat(4, '<div class="sk sk-line sk-w-75"></div>')}
-            </div>
-            <div class="sk-card sk-stack">
-              ${repeat(4, '<div class="sk sk-line sk-w-75"></div>')}
-            </div>
-          </div>
-        </div>
-      `;
-
-    default:
-      return `
-        <div class="sk-page">
-          ${header}
-          ${kpiRow}
-          ${tableRows(5, 5)}
-        </div>
-      `;
-  }
-}
-
 
 // The interface theme is a local preference; business data remains server-backed.
 let savedTheme = 'light';
@@ -256,7 +25,7 @@ const themeToggle = document.getElementById('theme-toggle');
 function syncThemeControl() {
   const dark = document.documentElement.dataset.theme === 'dark';
   if (!themeToggle) return;
-  themeToggle.textContent = dark ? '☀' : '◐';
+  themeToggle.innerHTML = `<svg class="theme-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/icons/onyx.svg#${dark ? 'sun' : 'moon'}"/></svg>`;
   themeToggle.setAttribute('aria-label', `Switch to ${dark ? 'light' : 'dark'} theme`);
   themeToggle.title = `Switch to ${dark ? 'light' : 'dark'} theme`;
 }
@@ -458,7 +227,8 @@ async function navigate() {
   mobileMoreToggle?.classList.toggle('active', ['cases/new', 'dispatch', 'delivery', 'doctor-directory', 'tickets', 'expenses', 'price-list', 'control-panel', 'data-tools', 'activity-log', 'pl'].includes(key));
 
   progressStart();
-  main.innerHTML = skeletonFor(key);
+  const caseDetail = key === 'production' && new URLSearchParams(window.location.hash.split('?')[1] || '').has('case');
+  main.innerHTML = renderRouteSkeleton(key, { caseDetail });
 
   try {
     const html = await route.render(user);

@@ -1,0 +1,24 @@
+/* CARNIX Onyx line icons. Icons inherit the active theme's text color. */
+:where(.nav-icon,.icon,.topbar-icon,.logout-icon,.mobile-more-icon,.theme-icon) {
+  display: block;
+  flex: none;
+  overflow: visible;
+  color: currentColor;
+  fill: none;
+}
+.nav-icon { width: 18px; height: 18px; stroke-width: 1.8; }
+.icon { width: 22px; height: 22px; stroke-width: 1.8; }
+.topbar-icon { width: 17px; height: 17px; stroke-width: 1.8; }
+.logout-icon { width: 18px; height: 18px; stroke-width: 1.8; }
+.theme-icon { width: 18px; height: 18px; stroke-width: 1.8; }
+.mobile-more-icon { width: 18px; height: 18px; stroke-width: 1.8; }
+.mobile-more-link > .mobile-more-icon { color: var(--primary); }
+.theme-toggle { line-height: 0; }
+.theme-toggle svg { color: var(--text); }
+.theme-toggle:hover svg { color: var(--primary); }
+.bottom-nav-item.active .icon { color: var(--primary); }
+.sidebar-nav .nav-item:hover .nav-icon { color: var(--primary); }
+
+@media (max-width: 860px) {
+  .mobile-more-link > .mobile-more-icon { width: 18px; height: 18px; }
+}

@@ -45,10 +45,13 @@ test('Reception case entry is one intake action with a received state and permis
   assert.match(migration, /at least % working days/);
 });
 
-test('technician production board has only start and complete actions; dispatch is a separate permissioned workflow', () => {
-  assert.match(production, /data-flow-status="in-production"/);
-  assert.match(production, /data-flow-status="ready-for-dispatch"/);
-  assert.doesNotMatch(production, /task-form|qc-form|task-next|qc-open/);
+test('production board routes cases through QC before dispatch readiness', () => {
+  assert.match(production, /data-case-status="in-production"/);
+  assert.match(production, /data-case-status="quality-check"/);
+  assert.match(production, /data-open-qc/);
+  assert.doesNotMatch(production, /data-case-status="ready-for-dispatch"/);
+  assert.match(production, /override_qc_review/);
+  assert.match(production, /data-qc-override/);
   assert.match(dispatch, /Scan tray barcode/);
   assert.match(dispatch, /30 numbered positions/);
   assert.match(dispatch, /register_dispatch_tray/);

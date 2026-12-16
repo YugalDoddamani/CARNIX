@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 
 const source = await readFile(new URL('../assets/js/delivery-scheduling.js', import.meta.url), 'utf8');
 const scheduling = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
-const [app, cases, controlPanel, migration, dispatchMigration, production, dispatch, notifications, stylesheet, barcodeSource] = await Promise.all([
+const [app, cases, controlPanel, migration, dispatchMigration, production, dispatch, activityLog, stylesheet, barcodeSource] = await Promise.all([
   readFile(new URL('../assets/js/app.js', import.meta.url), 'utf8'),
   readFile(new URL('../assets/js/pages/cases.js', import.meta.url), 'utf8'),
   readFile(new URL('../assets/js/pages/control-panel.js', import.meta.url), 'utf8'),
@@ -12,7 +12,7 @@ const [app, cases, controlPanel, migration, dispatchMigration, production, dispa
   readFile(new URL('../sql/20261213010000_tray_dispatch_and_capacity.sql', import.meta.url), 'utf8'),
   readFile(new URL('../assets/js/pages/production-board.js', import.meta.url), 'utf8'),
   readFile(new URL('../assets/js/pages/dispatch.js', import.meta.url), 'utf8'),
-  readFile(new URL('../assets/js/pages/notifications.js', import.meta.url), 'utf8'),
+  readFile(new URL('../assets/js/pages/activity-log.js', import.meta.url), 'utf8'),
   readFile(new URL('../assets/css/app.css', import.meta.url), 'utf8'),
   readFile(new URL('../assets/js/barcode39.js', import.meta.url), 'utf8'),
 ]);
@@ -35,7 +35,8 @@ test('delivery dates must meet the lead time and fall on a configured working da
 test('Reception case entry is one intake action with a received state and permission-checked estimate', () => {
   assert.match(app, /user\.role === 'reception'/);
   assert.match(app, /'dispatch':\s*\{[^}]*dispatchOnly:\s*true/s);
-  assert.match(app, /'notifications':\s*\{/);
+  assert.doesNotMatch(app, /notifications|#\/notifications/i);
+  assert.match(app, /'activity-log':\s*\{/);
   assert.match(cases, /is-reception/);
   assert.match(cases, /isReceptionAccount \? 'required' : ''/);
   assert.match(cases, /is-reception'\) \? \{ created_by: signedInUser\.id \} : \{\}/);
@@ -61,9 +62,9 @@ test('technician production board has only start and complete actions; dispatch 
   assert.match(dispatchMigration, /Only Reception, Dispatcher, or Admin can manage dispatch/);
 });
 
-test('notification feed is event-based and tray labels are scannable Code 39', () => {
-  assert.match(notifications, /from\('case_events'\)/);
-  assert.match(notifications, /automatically from workflow changes/i);
+test('Activity Log remains audit-backed and tray labels are scannable Code 39', () => {
+  assert.match(activityLog, /from\('activity_audit_log'\)/);
+  assert.match(activityLog, /Recent record changes/i);
   const svg = barcode.barcode39Svg('TRAY-0001');
   assert.match(svg, /<svg/);
   assert.match(svg, /TRAY-0001/);

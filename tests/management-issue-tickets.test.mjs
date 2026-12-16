@@ -41,10 +41,23 @@ test('issue center keeps staff tickets private and routes team visibility to Man
   assert.match(tickets, /Send to Management/);
   assert.match(tickets, /My tickets/);
   assert.match(tickets, /Team inbox/);
+  assert.match(tickets, /issue-workspace/);
+  assert.match(tickets, /issue-ticket-row/);
+  assert.match(tickets, /role="dialog"/);
+  assert.match(css, /grid-template-columns: minmax\(0, 1fr\) minmax\(300px, 370px\)/);
   assert.match(tickets, /create_issue_ticket/);
   assert.match(tickets, /add_issue_ticket_comment/);
   assert.match(tickets, /resolution note before resolving or closing/i);
   assert.match(app, /data-ticket-count/);
   assert.match(html, /href="#\/tickets"/);
   assert.match(css, /overflow-wrap: ?anywhere/);
+});
+
+test('redundant Notifications navigation is removed while Activity Log and confirmed logout remain', () => {
+  assert.doesNotMatch(html, /#\/notifications|Notifications/);
+  assert.doesNotMatch(app, /notifications|#\/notifications/i);
+  assert.match(html, /href="#\/activity-log"/);
+  assert.match(app, /'activity-log':/);
+  assert.match(html, /class="logout-icon"/);
+  assert.match(app, /window\.confirm\('Are you sure you want to sign out of CARNIX\?'\)/);
 });

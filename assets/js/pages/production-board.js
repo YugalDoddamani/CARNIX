@@ -22,6 +22,8 @@ let cases = [];
 let latestReviews = new Map();
 let search = '';
 let mobileStage = 'all';
+const selectedCaseIds = new Set();
+const BULK_SELECTION_LIMIT = 100;
 
 async function loadCases() {
   const rows = [];
@@ -71,6 +73,25 @@ function caseAction(item) {
   return '';
 }
 
+function isBulkSelectable(item) { return canStartWork() && ['received', 'in-production'].includes(item.status); }
+function matchingBulkCases() {
+  const stage = STAGES.find(item => item.key === mobileStage);
+  return visibleCases().filter(isBulkSelectable).filter(item => !stage || stage.statuses.includes(item.status));
+}
+function selectedBulkCases() { return cases.filter(item => selectedCaseIds.has(item.id) && isBulkSelectable(item)); }
+
+function renderBulkActions() {
+  if (!canStartWork()) return '';
+  const matching = matchingBulkCases();
+  const eligible = matching.slice(0, BULK_SELECTION_LIMIT);
+  const selected = selectedBulkCases();
+  const toStart = selected.filter(item => item.status === 'received');
+  const toQc = selected.filter(item => item.status === 'in-production');
+  const allSelected = eligible.length > 0 && eligible.every(item => selectedCaseIds.has(item.id));
+  if (!eligible.length && !selected.length) return '';
+  return `<section class="prod-bulk-bar" aria-label="Select and update multiple cases"><div class="prod-bulk-selection"><button type="button" class="prod-bulk-select-all" data-bulk-select-all>${allSelected ? 'Clear matching selection' : matching.length > BULK_SELECTION_LIMIT ? `Select first ${BULK_SELECTION_LIMIT} matching (${matching.length} total)` : `Select all matching (${eligible.length})`}</button><span>${selected.length} selected</span></div><div class="prod-bulk-buttons">${toStart.length ? `<button type="button" class="prod-action prod-action-primary" data-bulk-status="in-production">Start production (${toStart.length})</button>` : ''}${toQc.length ? `<button type="button" class="prod-action prod-action-primary" data-bulk-status="quality-check">Send to quality check (${toQc.length})</button>` : ''}${selectedCaseIds.size ? '<button type="button" class="prod-action prod-action-secondary" data-bulk-clear>Clear selection</button>' : ''}</div></section>`;
+}
+
 function renderCaseCard(item) {
   const due = dueInfo(item.delivery_date);
   const review = latestReviews.get(item.id);
@@ -82,7 +103,7 @@ function renderCaseCard(item) {
   const canOverride = canReviewQc() && ['in-production','quality-check'].includes(item.status);
   const qcFailed = review?.outcome === 'failed';
   const needsReview = review?.outcome === 'requires-review';
-  return `<article class="prod-case-card">
+  return `<article class="prod-case-card ${selectedCaseIds.has(item.id) ? 'is-selected' : ''}">
     <header><span class="prod-case-status">${esc(statusText(item.status))}</span><span class="prod-due ${due.className}">${esc(due.label)}</span></header>
     <h4>${esc(item.doctor_name || 'Clinic not recorded')}</h4>
     <p class="prod-case-reference">${esc(item.patient_identifier || `Case ${String(item.id).slice(0,8)}`)}</p>
@@ -92,6 +113,7 @@ function renderCaseCard(item) {
     ${qcFailed ? `<p class="prod-case-alert">Last QC review failed${review.reason ? `: ${esc(review.reason)}` : '. Correct the issue, then run a new review.'}</p>` : ''}
     ${needsReview ? `<p class="prod-case-alert">Last QC review needs another look${review.reason ? `: ${esc(review.reason)}` : '.'}</p>` : ''}
     ${item.status === 'delivery-failed' ? '<p class="prod-case-alert">Delivery failed. Check the dispatch record before returning this case to production.</p>' : ''}
+    ${isBulkSelectable(item) ? `<label class="prod-case-select"><input type="checkbox" data-bulk-case-id="${esc(item.id)}" ${selectedCaseIds.has(item.id) ? 'checked' : ''}/><span>Select for batch update</span></label>` : ''}
     <div class="prod-card-actions"><a class="prod-action prod-action-secondary" href="#/production?case=${encodeURIComponent(item.id)}">Open case details <span aria-hidden="true">→</span></a>${caseAction(item)}${canOverride ? `<button type="button" class="prod-action prod-action-override" data-qc-override="${esc(item.id)}">Override QC &amp; mark ready</button>` : ''}</div>
   </article>`;
 }
@@ -145,6 +167,7 @@ function renderBoard() {
     <header class="prod-board-header"><div><span class="page-kicker">WORKFLOW / PRODUCTION</span><h1>Production board</h1><p>See what is waiting, what is being made, and what needs a quality check.</p></div>${canOpenDispatch() ? '<a class="prod-header-link" href="#/dispatch">Go to dispatch <span aria-hidden="true">→</span></a>' : ''}</header>
     <div class="prod-summary" aria-label="Production queue counts"><div><span>To start</span><b>${startCount}</b></div><div><span>In production</span><b>${productionCount}</b></div><div><span>Quality check</span><b>${qcCount}</b></div><div><span>Ready to dispatch</span><b>${readyCount}</b></div></div>
     <div class="prod-board-controls"><label><span class="sr-only">Search the production board</span><input id="prod-search" type="search" value="${esc(search)}" placeholder="Search clinic, case reference, or work type"/></label><label class="prod-mobile-filter"><span>Show stage</span><select id="prod-mobile-stage"><option value="all" ${mobileStage === 'all' ? 'selected' : ''}>All stages</option>${STAGES.map(stage => `<option value="${stage.key}" ${mobileStage === stage.key ? 'selected' : ''}>${stage.title}</option>`).join('')}</select></label></div>
+    ${renderBulkActions()}
     ${renderAttention()}
     <div class="prod-lanes" id="prod-lanes" data-mobile-stage="${esc(mobileStage)}">${activeStages.map(renderStage).join('')}</div>
     ${renderHistory()}
@@ -199,6 +222,21 @@ async function updateStatus(button) {
   await renderProductionBoard().then(html => { const root = document.getElementById('app'); if (root && document.body.dataset.route === 'production') root.innerHTML = html; });
 }
 
+async function updateBulkStatus(button) {
+  const status = button.dataset.bulkStatus;
+  const selected = selectedBulkCases().filter(item => status === 'in-production' ? item.status === 'received' : item.status === 'in-production');
+  const ids = selected.map(item => item.id);
+  if (!ids.length) { notify('Select cases that can move to this stage first.', { type: 'error' }); return; }
+  button.disabled = true;
+  const { data, error } = await supabase.rpc('update_production_status_bulk', { p_case_ids: ids, p_status: status });
+  if (error) { button.disabled = false; notify(error.message || 'The selected cases could not be updated.', { type: 'error' }); return; }
+  selectedCaseIds.clear();
+  notify(`${Number(data) || ids.length} case${ids.length === 1 ? '' : 's'} ${status === 'in-production' ? 'started in production' : 'sent to quality check'}.`);
+  await loadCases();
+  const root = document.getElementById('app');
+  if (root && document.body.dataset.route === 'production') root.innerHTML = renderBoard();
+}
+
 async function overrideQc(button) {
   const item = cases.find(row => row.id === button.dataset.qcOverride);
   if (!item) { notify('Case not found. Refresh and try again.', { type: 'error' }); return; }
@@ -247,11 +285,34 @@ export function wireProductionBoard() {
     if (input && cursor != null) input.setSelectionRange(cursor,cursor);
   });
   root.addEventListener('change', event => {
+    const selectCase = event.target.closest('[data-bulk-case-id]');
+    if (selectCase) {
+      if (selectCase.checked && !selectedCaseIds.has(selectCase.dataset.bulkCaseId) && selectedBulkCases().length >= BULK_SELECTION_LIMIT) {
+        selectCase.checked = false;
+        notify(`Select up to ${BULK_SELECTION_LIMIT} cases at a time.`, { type: 'error' });
+        return;
+      }
+      if (selectCase.checked) selectedCaseIds.add(selectCase.dataset.bulkCaseId);
+      else selectedCaseIds.delete(selectCase.dataset.bulkCaseId);
+      paintBoard();
+      return;
+    }
     if (event.target.id !== 'prod-mobile-stage') return;
     mobileStage = event.target.value;
     paintBoard();
   });
   root.addEventListener('click', async event => {
+    const selectAll = event.target.closest('[data-bulk-select-all]');
+    if (selectAll) {
+      const eligible = matchingBulkCases();
+      const allSelected = eligible.length > 0 && eligible.every(item => selectedCaseIds.has(item.id));
+      for (const item of eligible) allSelected ? selectedCaseIds.delete(item.id) : selectedCaseIds.add(item.id);
+      paintBoard();
+      return;
+    }
+    if (event.target.closest('[data-bulk-clear]')) { selectedCaseIds.clear(); paintBoard(); return; }
+    const bulkStatus = event.target.closest('[data-bulk-status]');
+    if (bulkStatus) { await updateBulkStatus(bulkStatus); return; }
     const close = event.target.closest('[data-qc-close]');
     if (close) { const modal = document.getElementById('prod-qc-modal'); if (modal) modal.hidden = true; return; }
     if (event.target.id === 'prod-qc-modal') { event.target.hidden = true; return; }

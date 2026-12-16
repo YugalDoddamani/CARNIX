@@ -10,6 +10,7 @@ let activeFilter = 'all';
 let searchQuery = '';
 let priceList = [];
 let doctors = [];
+let caseTrays = [];
 
 // ---------- Data ----------
 async function loadData() {
@@ -21,13 +22,16 @@ async function loadData() {
   if (error) throw error;
   allCases = data ?? [];
 
-  const [{ data: prices }, { data: doctorRows, error: doctorsError }] = await Promise.all([
+  const [{ data: prices }, { data: doctorRows, error: doctorsError }, { data: trayRows, error: traysError }] = await Promise.all([
     supabase.from('price_list').select('id, case_type, label, price').eq('active', true).order('case_type'),
     supabase.from('doctors').select('id, doctor_code, name, clinic_name').eq('active', true).order('name'),
+    supabase.from('dispatch_trays').select('id,tray_code,active').order('tray_code'),
   ]);
   if (doctorsError) throw doctorsError;
+  if (traysError) throw traysError;
   priceList = prices ?? [];
   doctors = doctorRows ?? [];
+  caseTrays = trayRows ?? [];
 }
 
 // ---------- Helpers ----------
@@ -82,6 +86,11 @@ function doctorLabel(doctor) {
 }
 function doctorOptions(selectedId = '') {
   return doctors.map(doctor => `<option value="${escapeAttr(doctor.id)}" data-name="${escapeAttr(doctor.name)}" ${doctor.id === selectedId ? 'selected' : ''}>${escapeHtml(doctorLabel(doctor))}</option>`).join('');
+}
+function trayOptions(selectedId = '', includeInactiveSelection = false) {
+  const options = caseTrays.filter(tray => tray.active || (includeInactiveSelection && tray.id === selectedId))
+    .map(tray => `<option value="${escapeAttr(tray.id)}" ${tray.id === selectedId ? 'selected' : ''}>${escapeHtml(tray.tray_code)}${tray.active ? '' : ' · inactive'}</option>`);
+  return `<option value="">No tray assigned</option>${options.join('')}`;
 }
 
 function fmtDate(d) {
@@ -634,6 +643,8 @@ function renderEditForm(c) {
                 <select id="e-doctor" required><option value="">Select a doctor</option>${doctorOptions(c.doctor_id ?? '')}</select></label>
               <label class="field"><span>Patient / Case ID</span>
                 <input type="text" id="e-patient" value="${escapeAttr(c.patient_identifier ?? '')}" /></label>
+              <label class="field"><span>Assigned tray</span>
+                <select id="e-tray">${trayOptions(c.tray_id ?? '', true)}</select><small>Pre-assign a physical tray before dispatch (up to 30 cases).</small></label>
             </div>
           </div>
 
@@ -754,6 +765,7 @@ function wireEdit(c) {
       doctor_id:          root.querySelector('#e-doctor').value,
       doctor_name:        root.querySelector('#e-doctor').selectedOptions[0]?.dataset.name ?? '',
       patient_identifier: root.querySelector('#e-patient').value.trim() || null,
+      tray_id:            root.querySelector('#e-tray').value || null,
     }).eq('id', c.id);
 
     if (upErr) {
@@ -860,6 +872,8 @@ export async function renderNewCase() {
             ${canManageDoctors ? '<div class="field"><span>&nbsp;</span><button type="button" class="btn-ghost" id="toggle-new-doctor">+ Add new doctor</button></div>' : ''}
             <label class="field"><span>Patient / Case ID</span>
               <input type="text" id="f-patient" /></label>
+            <label class="field"><span>Assigned tray</span>
+              <select id="f-tray">${trayOptions()}</select><small>Optional: assign a physical tray at intake. Each tray holds up to 30 active cases.</small></label>
           </div>
           ${canManageDoctors ? `
             <div class="doctor-create-panel" id="new-doctor-panel" hidden>
@@ -1079,6 +1093,7 @@ export function wireNewCase() {
       doctor_id:          doctorSelect.value,
       doctor_name:        doctorSelect.selectedOptions[0]?.dataset.name ?? '',
       patient_identifier: document.getElementById('f-patient').value.trim() || null,
+      tray_id:            document.getElementById('f-tray').value || null,
       notes:              document.getElementById('f-notes').value.trim() || null,
       status:             'in-queue',
       payment_status:     false,

@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 
 const source = await readFile(new URL('../assets/js/delivery-scheduling.js', import.meta.url), 'utf8');
 const scheduling = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
-const [app, cases, controlPanel, migration, dispatchMigration, production, dispatch, activityLog, stylesheet, barcodeSource] = await Promise.all([
+const [app, cases, controlPanel, migration, dispatchMigration, production, dispatch, activityLog, stylesheet, barcodeSource, trayAssignmentMigration] = await Promise.all([
   readFile(new URL('../assets/js/app.js', import.meta.url), 'utf8'),
   readFile(new URL('../assets/js/pages/cases.js', import.meta.url), 'utf8'),
   readFile(new URL('../assets/js/pages/control-panel.js', import.meta.url), 'utf8'),
@@ -15,6 +15,7 @@ const [app, cases, controlPanel, migration, dispatchMigration, production, dispa
   readFile(new URL('../assets/js/pages/activity-log.js', import.meta.url), 'utf8'),
   readFile(new URL('../assets/css/app.css', import.meta.url), 'utf8'),
   readFile(new URL('../assets/js/barcode39.js', import.meta.url), 'utf8'),
+  readFile(new URL('../sql/20261216203523_default_trays_and_case_assignments.sql', import.meta.url), 'utf8'),
 ]);
 const barcode = await import(`data:text/javascript;base64,${Buffer.from(barcodeSource).toString('base64')}`);
 
@@ -63,6 +64,21 @@ test('production board routes cases through QC before dispatch readiness', () =>
   assert.match(dispatchMigration, /OLD\.status='received' AND NEW\.status='in-production'/);
   assert.match(dispatchMigration, /OLD\.status='in-production' AND NEW\.status='ready-for-dispatch'/);
   assert.match(dispatchMigration, /Only Reception, Dispatcher, or Admin can manage dispatch/);
+});
+
+test('Default tray pool supports case intake/edit preassignment and dispatch visibility', () => {
+  assert.match(trayAssignmentMigration, /generate_series\(1, 20\)/);
+  assert.match(trayAssignmentMigration, /ADD COLUMN IF NOT EXISTS tray_id uuid/);
+  assert.match(trayAssignmentMigration, /A tray can hold at most 30 active cases/);
+  assert.match(trayAssignmentMigration, /The case is assigned to a different tray/);
+  assert.match(cases, /Assigned tray/);
+  assert.match(cases, /id="f-tray"/);
+  assert.match(cases, /id="e-tray"/);
+  assert.match(cases, /tray_id:\s+document\.getElementById\('f-tray'\)\.value \|\| null/);
+  assert.match(cases, /tray_id:\s+root\.querySelector\('#e-tray'\)\.value \|\| null/);
+  assert.match(dispatch, /Available ready cases/);
+  assert.match(dispatch, /Tray pool/);
+  assert.match(dispatch, /Assigned \$\{escape\(tray\.tray_code\)\}/);
 });
 
 test('Activity Log remains audit-backed and tray labels are scannable Code 39', () => {

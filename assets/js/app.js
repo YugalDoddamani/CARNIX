@@ -10,11 +10,11 @@ import { renderInventory, wireInventory } from './pages/inventory.js?v=20261216-
 import { renderControlPanel, wireControlPanel } from './pages/control-panel.js?v=20261216-delivery-workspace';
 import { renderDataTools, wireDataTools } from './pages/data-tools.js?v=20261212-modal-system-1';
 import { renderProductionBoard, wireProductionBoard } from './pages/production-board.js?v=20261216-qc-bulk-actions';
-import { renderDispatch, wireDispatch } from './pages/dispatch.js?v=20261217-dispatch-workflow';
+import { renderDispatch, wireDispatch } from './pages/dispatch.js?v=20261217-sequential-wizard';
 import { renderTickets, wireTickets } from './pages/tickets.js?v=20261216-ticket-workspace';
 import { renderActivityLog, wireActivityLog } from './pages/activity-log.js?v=20261212-activity-log-1';
 import { renderDoctorDirectory, wireDoctorDirectory } from './pages/doctor-directory.js?v=20261216-doctor-directory';
-import { renderDeliveryAgent, wireDeliveryAgent } from './pages/delivery-agent.js?v=20261216-delivery-agent';
+import { renderDeliveryAgent, wireDeliveryAgent } from './pages/delivery-agent.js?v=20261217-route-date';
 
 // The interface theme is a local preference; business data remains server-backed.
 let savedTheme = 'light';

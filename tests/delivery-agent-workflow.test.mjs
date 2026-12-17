@@ -26,6 +26,10 @@ test('delivery role is restricted to assigned stops and is not granted case deta
   assert.match(migration, /dr\.agent_id=auth\.uid\(\)/);
   assert.match(migration, /get_my_delivery_stops/);
   assert.match(agent, /get_my_delivery_stops/);
+  assert.match(agent, /chooseInitialRouteDate/);
+  assert.match(agent, /delivery_runs/);
+  assert.match(agent, /data-refresh-delivery-route/);
+  assert.match(agent, /No route is assigned for/);
   assert.doesNotMatch(agent, /patient_identifier|case_id/);
   assert.match(app, /user\.role === 'delivery_agent' && key !== 'delivery'/);
   assert.match(controlPanel, /value="delivery_agent"/);
@@ -56,8 +60,10 @@ test('dispatch assigns clinic groups from packed trays into simple agent drop zo
   assert.match(dispatchPage, /Create dispatch and pack tray/);
   assert.match(dispatchPage, /STEP 3/);
   assert.match(dispatchPage, /Assign every case to an agent in Step 2/);
-  assert.match(planner, /STEP 2/);
+  assert.match(dispatchPage, /data-wizard-step="2"/);
+  assert.match(planner, /appears in the agent’s account/);
   assert.match(planner, /carnix:delivery-plan-saved/);
+  assert.doesNotMatch(planner, /delivery-plan-date/);
   assert.match(dispatchPage, /dispatch-create-form/);
   assert.match(boardCss, /\.dispatch-plan-board/);
   assert.match(boardCss, /\.dispatch-agent-drop-zone/);

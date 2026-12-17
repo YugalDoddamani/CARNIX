@@ -5,6 +5,19 @@ let planDate = new Date().toLocaleDateString('en-CA');
 export function setDeliveryPlanningDate(value) {
   if (value) planDate = value;
 }
+export function changeDeliveryPlanningDate(value) {
+  if (!value) return false;
+  const hasDrafts = [...draftByAgent.values()].some(stops => stops.length);
+  if (hasDrafts && !window.confirm('Changing the dispatch date will discard unsaved agent assignments. Continue?')) return false;
+  if (hasDrafts) {
+    draftByAgent.clear();
+    markUnsaved(false);
+  }
+  planDate = value;
+  selectedSources.clear();
+  openPickupFor.clear();
+  return true;
+}
 let doctors = [];
 let readyCases = [];
 let assignedCaseIds = new Set();
@@ -135,7 +148,7 @@ export async function renderDeliveryPlanner() {
   await loadPlanningData();
   const hasDrafts = [...draftByAgent.values()].some(stops => stops.length);
   return `<section class="delivery-planner dispatch-interactive-planner">
-    <header class="delivery-planner-heading"><div><span class="dispatch-step">STEP 2</span><span class="page-kicker">SIMPLE ROUTE PLANNER</span><h2>Assign cases to delivery agents</h2><p>After creating a dispatch above, select or drag its clinic group to an agent. Save the assignment before handing over the tray.</p></div><label class="delivery-date-picker"><span>Dispatch date</span><input type="date" id="delivery-plan-date" value="${esc(planDate)}" /></label></header>
+    <header class="delivery-planner-heading"><div><span class="page-kicker">SIMPLE ROUTE PLANNER</span><h2>Assign cases to delivery agents</h2><p>Dispatch date: <b>${dateLabel(planDate)}</b>. Select a clinic group and assign it, or drag it to an agent. Save the route so it appears in the agent’s account.</p></div></header>
     ${unmatchedCases ? `<p class="dispatch-profile-warning"><b>${unmatchedCases} case${unmatchedCases === 1 ? '' : 's'} need a doctor profile.</b> Link the case to a saved doctor before assigning it.</p>` : ''}
     ${agents.length ? `<div class="dispatch-plan-board">
       <section class="dispatch-tray-column"><header class="dispatch-column-heading"><div><h3>Ready cases in trays</h3><p>Drag a clinic to an agent, or select it first.</p></div><span class="dispatch-column-count">${sourceGroups.reduce((n, group) => n + group.cases.length, 0)}</span></header>
@@ -147,7 +160,6 @@ export async function renderDeliveryPlanner() {
     </div>
     ${hasDrafts ? `<footer class="dispatch-save-bar"><span>Assignments are not saved yet.</span><button type="button" class="btn-primary" data-save-dispatch-plan>Save assignments &amp; notify agents</button></footer>` : ''}`
     : '<div class="dispatch-board-empty"><b>No Delivery Agents available</b><p>Create a Delivery Agent account in Control Panel → Users first.</p></div>'}
-    <section class="delivery-planned-routes"><header><div><h3>Next: hand over the prepared tray</h3><p>After saving agent assignments, use the Step 3 handover action below to mark the tray dispatched.</p></div></header></section>
   </section>`;
 }
 
@@ -229,19 +241,6 @@ export function wireDeliveryPlanner() {
   const root = document.getElementById('app');
   if (!root || root.dataset.deliveryPlannerWired) return;
   root.dataset.deliveryPlannerWired = 'true';
-  root.addEventListener('change', async event => {
-    if (event.target.id === 'delivery-plan-date') {
-      const hasDrafts = [...draftByAgent.values()].some(stops => stops.length);
-      if (hasDrafts && !window.confirm('Changing the date will discard unsaved assignments. Continue?')) { event.target.value = planDate; return; }
-      planDate = event.target.value || new Date().toLocaleDateString('en-CA');
-      draftByAgent.clear();
-      markUnsaved(false);
-      selectedSources.clear();
-      openPickupFor.clear();
-      await refreshPlanner();
-      return;
-    }
-  });
   root.addEventListener('click', async event => {
     const source = event.target.closest('[data-source-key]');
     if (source) {

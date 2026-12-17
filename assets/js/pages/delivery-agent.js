@@ -1,8 +1,24 @@
 import { supabase } from '../supabase.js?v=20261212-ui';
 import { notify } from '../ui-feedback.js?v=20261212-1';
 
-let selectedDate = new Date().toLocaleDateString('en-CA');
+let selectedDate = '';
 let stops = [];
+const today = () => new Date().toLocaleDateString('en-CA');
+
+async function chooseInitialRouteDate() {
+  if (selectedDate) return;
+  selectedDate = today();
+  const { data: { user }, error: userError } = await supabase.auth.getUser();
+  if (userError || !user) return;
+  const { data, error } = await supabase.from('delivery_runs')
+    .select('delivery_date')
+    .eq('agent_id', user.id)
+    .gte('delivery_date', selectedDate)
+    .in('status', ['assigned', 'in-progress'])
+    .order('delivery_date', { ascending: true })
+    .limit(20);
+  if (!error && data?.length) selectedDate = data[0].delivery_date;
+}
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 const mapUrl = stop => {
   const query = stop.latitude != null && stop.longitude != null ? `${stop.latitude},${stop.longitude}` : stop.clinic_address;
@@ -29,6 +45,7 @@ function renderStop(stop) {
 }
 
 export async function renderDeliveryAgent() {
+  await chooseInitialRouteDate();
   const { data, error } = await supabase.rpc('get_my_delivery_stops', { p_delivery_date: selectedDate });
   if (error) throw error;
   stops = data || [];
@@ -49,9 +66,9 @@ export async function renderDeliveryAgent() {
         ? '<p class="delivery-push-note">Notifications are blocked in this browser. Allow them in device settings to receive route alerts.</p>'
         : '<button class="btn-primary delivery-push-button" type="button" data-push-toggle="enable">Enable push notifications</button>';
   return `<section class="delivery-agent-page">
-    <header class="delivery-agent-heading"><div><span class="page-kicker">YOUR ROUTE</span><h1>Deliveries &amp; pickups</h1><p>Just your assigned clinic stops for the selected day.</p></div><label class="delivery-date-picker"><span>Route date</span><input id="agent-delivery-date" type="date" value="${esc(selectedDate)}" /></label></header>
+    <header class="delivery-agent-heading"><div><span class="page-kicker">YOUR ROUTE</span><h1>Deliveries &amp; pickups</h1><p>Just your assigned clinic stops for the selected day.</p></div><div class="delivery-agent-date-actions"><label class="delivery-date-picker"><span>Route date</span><input id="agent-delivery-date" type="date" value="${esc(selectedDate)}" /></label><button class="btn-ghost" type="button" data-refresh-delivery-route>Refresh route</button></div></header>
     <section class="delivery-agent-summary"><div><strong>${stops.length}</strong><span>clinic stop${stops.length === 1 ? '' : 's'}</span></div><div><strong>${completed}/${totalTasks}</strong><span>tasks completed</span></div><div class="delivery-agent-push">${pushButton}</div></section>
-    ${stops.length ? [...runs.entries()].map(([runId, run]) => `<section class="delivery-agent-run" data-run-id="${esc(runId)}"><header><div><h2>${run.status === 'completed' ? 'Route completed' : run.status === 'in-progress' ? 'Route in progress' : 'Assigned route'}</h2><span>${run.stops.length} stop${run.stops.length === 1 ? '' : 's'}</span></div><span class="delivery-run-status">${esc(run.status.replace('-', ' '))}</span></header><div class="delivery-agent-stop-list">${run.stops.sort((a,b) => a.stop_order-b.stop_order).map(renderStop).join('')}</div></section>`).join('') : `<div class="delivery-agent-empty"><div aria-hidden="true">✓</div><h2>No route assigned</h2><p>You do not have any delivery or pickup stops for this date.</p></div>`}
+    ${stops.length ? [...runs.entries()].map(([runId, run]) => `<section class="delivery-agent-run" data-run-id="${esc(runId)}"><header><div><h2>${run.status === 'completed' ? 'Route completed' : run.status === 'in-progress' ? 'Route in progress' : 'Assigned route'}</h2><span>${run.stops.length} stop${run.stops.length === 1 ? '' : 's'}</span></div><span class="delivery-run-status">${esc(run.status.replace('-', ' '))}</span></header><div class="delivery-agent-stop-list">${run.stops.sort((a,b) => a.stop_order-b.stop_order).map(renderStop).join('')}</div></section>`).join('') : `<div class="delivery-agent-empty"><div aria-hidden="true">✓</div><h2>No route assigned</h2><p>No route is assigned for ${esc(selectedDate)}. Check the route date or refresh. Your route appears here after Dispatch saves an assignment to your account.</p></div>`}
     <p class="delivery-agent-privacy">This route shows clinic details and package counts only.</p>
   </section>`;
 }
@@ -101,6 +118,12 @@ export function wireDeliveryAgent() {
     root.innerHTML = await renderDeliveryAgent();
   });
   root.addEventListener('click', async event => {
+    const refreshButton = event.target.closest('[data-refresh-delivery-route]');
+    if (refreshButton) {
+      refreshButton.disabled = true;
+      root.innerHTML = await renderDeliveryAgent();
+      return;
+    }
     const pushButton = event.target.closest('[data-push-toggle]');
     if (pushButton) {
       pushButton.disabled = true;

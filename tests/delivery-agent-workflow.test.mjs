@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-const [migration, privacyMigration, app, html, planner, agent, directory, worker, middleware, controlPanel, workspaceCss, dispatchPage, boardCss] = await Promise.all([
+const [migration, privacyMigration, app, html, planner, agent, directory, worker, middleware, controlPanel, workspaceCss, dispatchPage, boardCss, appendPickupMigration, pushFunction, appCss] = await Promise.all([
   readFile(new URL('../sql/20261216190000_delivery_agent_routes_and_push.sql', import.meta.url), 'utf8'),
   readFile(new URL('../sql/20261216192000_delivery_agent_case_privacy_guard.sql', import.meta.url), 'utf8'),
   readFile(new URL('../assets/js/app.js', import.meta.url), 'utf8'),
@@ -16,6 +16,9 @@ const [migration, privacyMigration, app, html, planner, agent, directory, worker
   readFile(new URL('../assets/css/workspace.css', import.meta.url), 'utf8'),
   readFile(new URL('../assets/js/pages/dispatch.js', import.meta.url), 'utf8'),
   readFile(new URL('../assets/css/dispatch-planner.css', import.meta.url), 'utf8'),
+  readFile(new URL('../sql/20261217145502_append_delivery_pickup.sql', import.meta.url), 'utf8'),
+  readFile(new URL('../supabase/functions/delivery-push/index.ts', import.meta.url), 'utf8'),
+  readFile(new URL('../assets/css/app.css', import.meta.url), 'utf8'),
 ]);
 
 test('delivery role is restricted to assigned stops and is not granted case details', () => {
@@ -37,7 +40,7 @@ test('delivery role is restricted to assigned stops and is not granted case deta
 
 test('routes group deliveries by clinic and pickups independently; agent completion is stop-level', () => {
   assert.match(planner, /data-delivery-doctor/);
-  assert.match(planner, /data-pickup-doctor/);
+  assert.match(planner, /data-add-pickup-to-draft/);
   assert.match(planner, /create_delivery_run/);
   assert.match(planner, /reorder_delivery_stops/);
   assert.match(agent, /data-stop-action="complete"/);
@@ -47,26 +50,35 @@ test('routes group deliveries by clinic and pickups independently; agent complet
   assert.match(migration, /delivery_status='completed'/);
 });
 
-test('dispatch assigns clinic groups from packed trays into simple agent drop zones', () => {
+test('dispatch builds a clinic-group delivery list and can append a live pickup with notification', () => {
   assert.match(planner, /\.eq\('status', 'preparing'\)/);
   assert.match(planner, /data-source-key/);
   assert.match(planner, /draggable="true"/);
-  assert.match(planner, /data-agent-drop-zone/);
-  assert.match(planner, /data-open-pickup/);
-  assert.match(planner, /Save assignments &amp; notify agents/);
+  assert.match(planner, /data-route-drop-zone/);
+  assert.match(planner, /data-add-selected-route/);
+  assert.match(planner, /Delivery list/);
+  assert.match(planner, /Add pickup to list/);
+  assert.match(planner, /Send to agent &amp; notify/);
   assert.match(planner, /create_delivery_run/);
+  assert.match(planner, /data-send-active-pickup/);
+  assert.match(planner, /append_delivery_pickup/);
+  assert.match(planner, /notify_pickup/);
+  assert.match(appendPickupMigration, /public\.can_manage_delivery\(\)/);
+  assert.match(appendPickupMigration, /v_run_status NOT IN \('assigned','in-progress'\)/);
+  assert.match(appendPickupMigration, /pickup_status='assigned'/);
+  assert.match(pushFunction, /New clinic pickup added/);
   assert.match(dispatchPage, /Tray pool/);
   assert.match(dispatchPage, /Prepare a tray for dispatch/);
   assert.match(dispatchPage, /Create dispatch and pack tray/);
   assert.match(dispatchPage, /STEP 3/);
   assert.match(dispatchPage, /Assign every case to an agent in Step 2/);
   assert.match(dispatchPage, /data-wizard-step="2"/);
-  assert.match(planner, /appears in the agent’s account/);
+  assert.match(planner, /send the complete list to one agent/);
   assert.match(planner, /carnix:delivery-plan-saved/);
   assert.doesNotMatch(planner, /delivery-plan-date/);
   assert.match(dispatchPage, /dispatch-create-form/);
-  assert.match(boardCss, /\.dispatch-plan-board/);
-  assert.match(boardCss, /\.dispatch-agent-drop-zone/);
+  assert.match(appCss, /\.dispatch-route-builder/);
+  assert.match(appCss, /\.dispatch-midrun-pickup/);
   assert.match(boardCss, /@media \(max-width: 620px\)/);
 });
 

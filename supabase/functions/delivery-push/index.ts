@@ -16,7 +16,7 @@ Deno.serve(async (request) => {
   if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
   const authorization = request.headers.get("Authorization") || "";
-  const token = authorization.replace(/^Bearer\s+/i, "");
+  const token = authorization.replace(/^Bearer[ ]+/i, "");
   if (!token) return json({ error: "Sign in to continue" }, 401);
 
   const url = Deno.env.get("SUPABASE_URL");
@@ -39,7 +39,7 @@ Deno.serve(async (request) => {
     if (profile.role !== "delivery_agent") return json({ error: "Push setup is for Delivery Agent accounts" }, 403);
     return json({ public_key: publicKey });
   }
-  if (input.action !== "notify" || !input.run_id) return json({ error: "Unknown push action" }, 400);
+  if (!["notify", "notify_pickup"].includes(input.action || "") || !input.run_id) return json({ error: "Unknown push action" }, 400);
   if (!["admin", "management", "dispatcher"].includes(profile.role)) return json({ error: "Delivery management access is required" }, 403);
 
   const { data: run, error: runError } = await admin.from("delivery_runs")
@@ -54,9 +54,10 @@ Deno.serve(async (request) => {
   if (!subscriptions?.length) return json({ sent: 0, message: "The agent has not enabled push notifications on a device yet." });
 
   webpush.setVapidDetails(subject, publicKey, privateKey);
+  const isPickupUpdate = input.action === "notify_pickup";
   const payload = JSON.stringify({
-    title: "New route assigned",
-    body: "Open CARNIX to view your delivery and pickup stops.",
+    title: isPickupUpdate ? "New clinic pickup added" : "New route assigned",
+    body: isPickupUpdate ? "Your delivery route was updated with a new clinic pickup. Open CARNIX to view the stop." : "Open CARNIX to view your delivery and pickup stops.",
     url: "/app.html#/delivery",
   });
   let sent = 0;

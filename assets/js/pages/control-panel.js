@@ -2,6 +2,7 @@ import { supabase } from '../supabase.js?v=20261212-ui';
 import { showAlert, showConfirm } from '../modal-dialogs.js?v=20261212-modal-system-1';
 import { invalidateSettings } from '../pdf-helpers.js?v=20261212-ui';
 import { DEFAULT_DELIVERY_PREFERENCES, normalizeDeliveryPreferences } from '../delivery-scheduling.js?v=20261213-reception';
+import { isDemoModeEnabled, setDemoModeEnabled } from '../demo-mode.js?v=20261217-demo-sandbox';
 
 let settings = null;
 let storageStats = null;
@@ -76,6 +77,9 @@ function statCard(label, value, sub, tone = '') {
 
 // ---------- Render ----------
 export async function renderControlPanel() {
+  if (isDemoModeEnabled()) {
+    return `<section class="demo-mode-control-panel"><span class="page-kicker">ISOLATED TEST SPACE</span><h1>Demo mode is active</h1><p>While demo mode is on, live CARNIX admin settings and account controls are hidden on this browser.</p><a class="btn-primary" href="#/demo">Return to Demo Workbench</a><label class="demo-mode-toggle"><input id="demo-mode-toggle" type="checkbox" checked><span><b>Enable test mode on this browser</b><small>Turn this off to return to live CARNIX pages.</small></span></label></section>`;
+  }
   await loadAll();
 
   const s   = settings;
@@ -95,6 +99,7 @@ export async function renderControlPanel() {
       <button class="cp-tab active" data-tab="overview">Overview</button>
       <button class="cp-tab" data-tab="settings">Settings</button>
       <button class="cp-tab" data-tab="users">Users</button>
+      <button class="cp-tab" data-tab="testing">Testing</button>
     </div>
 
     <!-- ============ OVERVIEW ============ -->
@@ -347,6 +352,20 @@ export async function renderControlPanel() {
         </div>
       </div>
     </div>
+
+    <!-- ============ TESTING ============ -->
+    <div class="cp-pane" data-pane="testing" hidden>
+      <div class="cp-section demo-settings-panel">
+        <div class="dash-card-head"><div><h4>Isolated demo mode</h4><span class="dash-card-sub">A local sandbox for trying the case workflow without touching real clinic data.</span></div><span class="demo-settings-badge">LOCAL ONLY</span></div>
+        <div class="demo-settings-copy">
+          <p>Demo cases and route progress are saved only in this browser. They do not create or update Supabase records, trays, delivery runs, or push notifications.</p>
+          <ul><li>Six made-up cases start at different workflow stages.</li><li>Try intake, production, QC pass/fail, ready-for-dispatch, route assignment, pickups, and delivery completion.</li><li>Use <b>Reset demo cases</b> in the workbench to restore the sample scenario.</li></ul>
+        </div>
+        <label class="demo-mode-toggle"><input id="demo-mode-toggle" type="checkbox" ${isDemoModeEnabled() ? 'checked' : ''}><span><b>Enable test mode on this browser</b><small id="demo-mode-enabled-state">${isDemoModeEnabled() ? 'Enabled — opening the demo workbench.' : 'Off — normal CARNIX pages use live data.'}</small></span></label>
+        <div class="form-actions"><a id="demo-open-workbench" class="btn-primary ${isDemoModeEnabled() ? '' : 'is-disabled'}" href="#/demo" ${isDemoModeEnabled() ? '' : 'aria-disabled="true"'}>Open Demo Workbench</a></div>
+        <p class="demo-settings-warning"><b>Important:</b> Test mode is isolated and device-specific. It does not switch other users to demo mode.</p>
+      </div>
+    </div>
   `;
 }
 
@@ -361,6 +380,24 @@ export function wireControlPanel() {
         p.hidden = p.dataset.pane !== target;
       });
     });
+  });
+
+  const demoToggle = document.getElementById('demo-mode-toggle');
+  demoToggle?.addEventListener('change', () => {
+    const enabled = demoToggle.checked;
+    if (!setDemoModeEnabled(enabled)) {
+      demoToggle.checked = !enabled;
+      showAlert('Browser storage is unavailable, so test mode could not be changed.', { title: 'Cannot enable demo mode' });
+      return;
+    }
+    const status = document.getElementById('demo-mode-enabled-state');
+    const openLink = document.getElementById('demo-open-workbench');
+    if (status) status.textContent = enabled ? 'Enabled — opening the demo workbench.' : 'Off — normal CARNIX pages use live data.';
+    if (openLink) {
+      openLink.classList.toggle('is-disabled', !enabled);
+      openLink.setAttribute('aria-disabled', String(!enabled));
+    }
+    window.location.hash = enabled ? '#/demo' : '#/';
   });
 
   // Settings save

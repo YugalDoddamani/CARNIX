@@ -1,4 +1,5 @@
 import { supabase } from './supabase.js?v=20261212-ui';
+import { isDemoModeEnabled, renderDemoWorkbench, wireDemoWorkbench, getDemoState } from './demo-mode.js?v=20261217-demo-sandbox';
 import { renderRouteSkeleton } from './skeletons.js?v=20261216-layout-skeletons';
 import { renderPriceList, wirePriceList } from './pages/price-list.js?v=20261212-modal-system-1';
 import { renderCases, wireCases, renderNewCase, wireNewCase } from './pages/cases.js?v=20261217-case-trays';
@@ -7,7 +8,7 @@ import { renderBilling, wireBilling } from './pages/billing.js?v=20261212-invoic
 import { renderExpenses, wireExpenses } from './pages/expenses.js?v=20261212-modal-system-1';
 import { renderPL, wirePL } from './pages/pl.js?v=20261212-ui';
 import { renderInventory, wireInventory } from './pages/inventory.js?v=20261216-management';
-import { renderControlPanel, wireControlPanel } from './pages/control-panel.js?v=20261216-delivery-workspace';
+import { renderControlPanel, wireControlPanel } from './pages/control-panel.js?v=20261217-demo-sandbox';
 import { renderDataTools, wireDataTools } from './pages/data-tools.js?v=20261212-modal-system-1';
 import { renderProductionBoard, wireProductionBoard } from './pages/production-board.js?v=20261216-qc-bulk-actions';
 import { renderDispatch, wireDispatch } from './pages/dispatch.js?v=20261217-sequential-wizard';
@@ -69,6 +70,17 @@ document.body.classList.toggle('is-dispatch-operator', ['admin', 'management', '
 document.body.classList.toggle('is-delivery-agent', user.role === 'delivery_agent');
 document.body.classList.toggle('can-enter-cases', ['admin', 'management', 'reception'].includes(user.role));
 document.body.dataset.role = user.role;
+if (user.role !== 'admin' && isDemoModeEnabled()) setDemoModeEnabled(false);
+
+function syncDemoChrome(enabled = isDemoModeEnabled()) {
+  document.body.classList.toggle('demo-mode-on', enabled);
+  const chip = document.getElementById('workspace-mode-chip');
+  const demoLink = document.getElementById('workspace-demo-link');
+  if (chip) chip.innerHTML = enabled ? '<span class="demo-mode-dot"></span> DEMO SANDBOX' : '<span class="live-dot"></span> Lab workspace';
+  if (demoLink) demoLink.hidden = !enabled;
+}
+syncDemoChrome();
+window.addEventListener('carnix:demo-mode-changed', event => syncDemoChrome(Boolean(event.detail?.enabled)));
 
 const mobileMoreToggle = document.getElementById('mobile-more-toggle');
 const mobileMoreMenu = document.getElementById('mobile-more-menu');
@@ -124,6 +136,7 @@ const routes = {
   'production':  { title: 'Production', render: renderProductionBoard },
   'dispatch':    { title: 'Dispatch planning', render: renderDispatch, dispatchOnly: true },
   'delivery':    { title: 'My deliveries', render: renderDeliveryAgent, deliveryAgentOnly: true },
+  'demo':        { title: 'Demo Workbench', render: renderDemoWorkbench, adminOnly: true },
   'doctor-directory': { title: 'Doctor directory', render: renderDoctorDirectory, managementOnly: true },
   'tickets':       { title: 'Issue tickets', render: renderTickets },
   'billing':       { title: 'Invoices',            render: renderBilling,     managementOnly: true },
@@ -183,6 +196,15 @@ async function navigate() {
   const route = routes[key] ?? routes[''];
   refreshTicketBadges();
 
+  if (isDemoModeEnabled() && !['demo', 'control-panel'].includes(key)) {
+    window.location.hash = '#/demo';
+    return;
+  }
+  if (key === 'demo' && !isDemoModeEnabled()) {
+    window.location.hash = '#/control-panel';
+    return;
+  }
+
  
 
   if (user.role === 'delivery_agent' && key !== 'delivery') {
@@ -224,7 +246,7 @@ async function navigate() {
     if (routeAttr === activeRoute) el.setAttribute('aria-current', 'page');
     else el.removeAttribute('aria-current');
   });
-  mobileMoreToggle?.classList.toggle('active', ['cases/new', 'dispatch', 'delivery', 'doctor-directory', 'tickets', 'expenses', 'price-list', 'control-panel', 'data-tools', 'activity-log', 'pl'].includes(key));
+  mobileMoreToggle?.classList.toggle('active', ['cases/new', 'dispatch', 'delivery', 'doctor-directory', 'tickets', 'expenses', 'price-list', 'control-panel', 'data-tools', 'activity-log', 'pl', 'demo'].includes(key));
 
   progressStart();
   const caseDetail = key === 'production' && new URLSearchParams(window.location.hash.split('?')[1] || '').has('case');
@@ -248,6 +270,7 @@ async function navigate() {
      if (key === 'pl')         wirePL();
      if (key === 'inventory')  wireInventory();
      if (key === 'control-panel') wireControlPanel();
+     if (key === 'demo') wireDemoWorkbench();
      if (key === 'data-tools') wireDataTools();
      if (key === 'activity-log') wireActivityLog();
     await refreshWorkspaceContext(key);
@@ -290,6 +313,7 @@ const contextLabels = {
   production: ['Production', 'Track cases moving through the lab.'],
   dispatch: ['Dispatch planning', 'Assign ready work and clinic pickups.'],
   delivery: ['My route', 'Your assigned delivery and pickup stops.'],
+  demo: ['Demo Workbench', 'Test the case lifecycle in a local-only sandbox.'],
   'doctor-directory': ['Doctor directory', 'Keep clinic names and map locations current.'],
   tickets: ['Issue tickets', 'Review issues that need attention.'],
 };
@@ -305,7 +329,13 @@ async function refreshWorkspaceContext(routeKey = currentRoute()) {
   let stats = [];
   let actions = [];
   try {
-    if (role === 'delivery_agent') {
+    if (routeKey === 'demo' && isDemoModeEnabled()) {
+      const demo = getDemoState();
+      const production = demo.cases.filter(item => item.status === 'in-production').length;
+      const ready = demo.cases.filter(item => item.status === 'ready-for-dispatch').length;
+      stats = [['Demo cases', demo.cases.length], ['Ready for dispatch', ready], ['In production', production]];
+      actions = [['Open Demo Workbench', '#/demo'], ['Control Panel', '#/control-panel']];
+    } else if (role === 'delivery_agent') {
       const { data, error } = await supabase.rpc('get_my_delivery_stops', { p_delivery_date: today });
       if (error) throw error;
       const rows = data || [];

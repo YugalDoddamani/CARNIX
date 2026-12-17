@@ -28,6 +28,7 @@
   <link rel="stylesheet" href="/assets/css/activity-log.css?v=20261212-activity-log-1" />
   <link rel="stylesheet" href="/assets/css/issue-center.css?v=20261216-ticket-workspace" />
   <link rel="stylesheet" href="/assets/css/workspace.css?v=20261217-route-date" />
+  <link rel="stylesheet" href="/assets/css/demo-mode.css?v=20261217-demo-sandbox" />
   <link rel="stylesheet" href="/assets/css/dispatch-planner.css?v=20261216-tray-agent-board" />
   <link rel="stylesheet" href="/assets/css/production-board.css?v=20261216-qc-bulk-actions" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
@@ -119,7 +120,7 @@
   <div class="main-col">
     <header class="topbar">
       <div class="topbar-route"><span class="topbar-kicker">CARNIX <span aria-hidden="true">/</span> LAB OPERATIONS</span><span class="topbar-divider"></span><h2 id="page-title">Dashboard</h2></div>
-      <div class="topbar-tools"><span class="workspace-chip"><span class="live-dot"></span> Lab workspace</span><button class="workspace-refresh" id="workspace-refresh" type="button" aria-label="Refresh this page's data" title="Refresh current page"><svg class="topbar-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/icons/onyx.svg#refresh"/></svg><span>Refresh</span></button><button class="workspace-assistant-toggle" id="workspace-assistant-toggle" type="button" aria-label="Toggle page assistant panel" aria-expanded="true" title="Show page assistant"><svg class="topbar-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/icons/onyx.svg#panel"/></svg><span>Page guide</span></button><button class="install-app-button" id="install-app" type="button" aria-label="Install CARNIX on this device" title="Install CARNIX"><svg class="topbar-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/icons/onyx.svg#install"/></svg><span>Install</span></button><button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch to dark theme" title="Switch theme">◐</button>
+      <div class="topbar-tools"><span class="workspace-chip" id="workspace-mode-chip"><span class="live-dot"></span> Lab workspace</span><a class="workspace-demo-link" id="workspace-demo-link" href="#/demo" hidden>Demo workbench</a><button class="workspace-refresh" id="workspace-refresh" type="button" aria-label="Refresh this page's data" title="Refresh current page"><svg class="topbar-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/icons/onyx.svg#refresh"/></svg><span>Refresh</span></button><button class="workspace-assistant-toggle" id="workspace-assistant-toggle" type="button" aria-label="Toggle page assistant panel" aria-expanded="true" title="Show page assistant"><svg class="topbar-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/icons/onyx.svg#panel"/></svg><span>Page guide</span></button><button class="install-app-button" id="install-app" type="button" aria-label="Install CARNIX on this device" title="Install CARNIX"><svg class="topbar-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/icons/onyx.svg#install"/></svg><span>Install</span></button><button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch to dark theme" title="Switch theme">◐</button>
       <button class="logout-btn" id="logout-btn" title="Log out" aria-label="Log out">
         <span class="logout-label" data-user-name>…</span>
         <svg class="logout-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/icons/onyx.svg#logout"/></svg>
@@ -183,6 +184,6 @@
   </nav>
 
   <script type="module" src="/assets/js/pwa.js?v=20261216-delivery-push"></script>
-  <script type="module" src="/assets/js/app.js?v=20261217-dispatch-workflow"></script>
+  <script type="module" src="/assets/js/app.js?v=20261217-demo-sandbox"></script>
 </body>
 </html>

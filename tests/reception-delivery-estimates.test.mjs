@@ -49,7 +49,8 @@ test('Reception case entry is one intake action with a received state and permis
 test('production board routes cases through QC before dispatch readiness', () => {
   assert.match(production, /data-case-status="in-production"/);
   assert.match(production, /data-case-status="quality-check"/);
-  assert.match(production, /data-open-qc/);
+  assert.match(production, /data-qc-bulk-pass/);
+  assert.match(production, /data-qc-bulk-review/);
   assert.doesNotMatch(production, /data-case-status="ready-for-dispatch"/);
   assert.match(production, /override_qc_review/);
   assert.match(production, /data-qc-override/);

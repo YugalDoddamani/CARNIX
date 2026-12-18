@@ -75,6 +75,7 @@ function nextCaseAction(status) {
   const actions = {
     'in-queue': ['in-production', 'Start production'],
     received: ['in-production', 'Start production'],
+    'in-production': ['quality-check', 'Send to quality check'],
     'delivery-failed': ['returned', 'Mark returned'],
     returned: ['in-production', 'Return to production'],
   };
@@ -164,7 +165,7 @@ function renderCaseDetail(item, reviewsByCase, activeCaseIds) {
   const billableStages = item.case_stages || [];
   return `<section class="p2-case-detail">
     <div class="p2-detail-toolbar"><a class="p2-back-link" href="#/production">← All cases</a><button class="p2-button p2-button-secondary" type="button" data-action="refresh">Refresh</button></div>
-    <header class="p2-detail-header"><div><span class="p2-status p2-status-${escapeHTML(item.status)}">${statusLabel(item.status)}</span><h1>${escapeHTML(item.doctor_name || 'Unnamed clinic')}</h1><p>${escapeHTML(item.patient_identifier || 'No patient reference')} · received ${dateLabel(item.received_date)}</p>${archUnitSummary(item) ? `<p class="p2-case-arch-units">${escapeHTML(archUnitSummary(item))}</p>` : ''}</div><div class="p2-detail-header-actions">${next ? `<button class="p2-button p2-button-primary" type="button" data-action="case-status" data-id="${escapeHTML(item.id)}" data-status="${escapeHTML(next[0])}">${escapeHTML(next[1])}</button>` : ''}${active && ['in-production', 'quality-check'].includes(item.status) ? `<button class="p2-button p2-button-secondary" type="button" data-action="qc-open" data-id="${escapeHTML(item.id)}">${item.status === 'quality-check' ? 'Review quality' : 'Submit QC'}</button>` : ''}${activeCaseIds.has(item.id) ? '<span class="p2-active-dispatch">On an active dispatch</span>' : ''}</div></header>
+    <header class="p2-detail-header"><div><span class="p2-status p2-status-${escapeHTML(item.status)}">${statusLabel(item.status)}</span><h1>${escapeHTML(item.doctor_name || 'Unnamed clinic')}</h1><p>${escapeHTML(item.patient_identifier || 'No patient reference')} · received ${dateLabel(item.received_date)}</p>${archUnitSummary(item) ? `<p class="p2-case-arch-units">${escapeHTML(archUnitSummary(item))}</p>` : ''}</div><div class="p2-detail-header-actions">${next ? `<button class="p2-button p2-button-primary" type="button" data-action="case-status" data-id="${escapeHTML(item.id)}" data-status="${escapeHTML(next[0])}">${escapeHTML(next[1])}</button>` : ''}${item.status === 'quality-check' ? `<a class="p2-button p2-button-secondary" href="#/production?stage=quality-check&qc-review=${encodeURIComponent(item.id)}">Review / reject</a>` : ''}${activeCaseIds.has(item.id) ? '<span class="p2-active-dispatch">On an active dispatch</span>' : ''}</div></header>
     <section class="p2-detail-section"><div class="p2-section-heading"><div><h2>Case progress</h2><p>Follow each stage from intake through delivery.</p></div><span class="p2-detail-due">${item.delivery_date ? `Promised ${dateLabel(item.delivery_date)}` : 'No promised date'}</span></div>${renderWorkflowTimeline(item)}</section>
     <div class="p2-detail-grid">
       <div class="p2-detail-main">
@@ -172,7 +173,7 @@ function renderCaseDetail(item, reviewsByCase, activeCaseIds) {
           <ul class="p2-task-list p2-detail-task-list">${tasks.length ? tasks.map(renderTask).join('') : '<li class="p2-empty-task">No production tasks recorded yet.</li>'}</ul>
           ${active ? `<form class="p2-add-task" data-task-form data-case-id="${escapeHTML(item.id)}"><label class="sr-only" for="detail-task-${escapeHTML(item.id)}">New production task</label><input id="detail-task-${escapeHTML(item.id)}" name="title" maxlength="120" placeholder="Add a production step" required /><button type="submit" aria-label="Add task">＋</button></form>` : ''}
         </section>
-        <section class="p2-detail-section"><div class="p2-section-heading"><div><h2>Quality checks</h2><p>Latest review: ${escapeHTML(latestReview ? statusLabel(latestReview.outcome) : 'Not reviewed')}</p></div>${active && ['in-production', 'quality-check'].includes(item.status) ? `<button class="p2-link-button" type="button" data-action="qc-open" data-id="${escapeHTML(item.id)}">${latestReview ? 'Add review' : 'Start review'}</button>` : ''}</div>
+        <section class="p2-detail-section"><div class="p2-section-heading"><div><h2>Quality checks</h2><p>Latest review: ${escapeHTML(latestReview ? statusLabel(latestReview.outcome) : 'Not reviewed')}</p></div>${item.status === 'quality-check' ? `<a class="p2-link-button" href="#/production?stage=quality-check&qc-review=${encodeURIComponent(item.id)}">Review / reject</a>` : ''}</div>
           ${latestReview ? `<div class="p2-qc-summary"><span class="p2-qc-result p2-qc-${escapeHTML(latestReview.outcome)}">${statusLabel(latestReview.outcome)}</span><span>Reviewed ${timeLabel(latestReview.reviewed_at)}</span>${latestReview.reason ? `<p>${escapeHTML(latestReview.reason)}</p>` : ''}<ul>${(latestReview.checklist_snapshot || []).map(check => `<li><span>${escapeHTML(check.label)}${check.template_case_type ? `<small>Template: ${escapeHTML(check.template_case_type)} v${Number(check.template_version) || '?'}</small>` : ''}</span><b class="p2-check-result p2-check-${escapeHTML(check.result)}">${statusLabel(check.result)}</b></li>`).join('')}</ul></div>` : '<p class="p2-empty">A review will appear here once QC is submitted.</p>'}
         </section>
         <section class="p2-detail-section"><div class="p2-section-heading"><div><h2>Dispatch history</h2><p>Delivery handovers and outcomes for this case.</p></div></div>
@@ -184,7 +185,6 @@ function renderCaseDetail(item, reviewsByCase, activeCaseIds) {
         <section class="p2-detail-section"><div class="p2-section-heading"><div><h2>Case activity</h2><p>Recorded events for this case</p></div></div><ol class="p2-case-timeline">${state.events.length ? state.events.map(event => `<li><span class="p2-timeline-dot"></span><div><b>${escapeHTML(statusLabel(event.event_type.replaceAll('.', ' ')))}</b><small>${escapeHTML(eventSummary(event))} · ${timeLabel(event.happened_at)}</small></div></li>`).join('') : '<li class="p2-empty-task">No case activity has been recorded yet.</li>'}</ol></section>
       </aside>
     </div>
-    ${renderQcModal()}
   </section>`;
 }
 
@@ -209,20 +209,6 @@ function renderDispatch(dispatch) {
     ${dispatch.status === 'dispatched' || dispatch.status === 'in-transit' ? `<div class="p2-card-actions"><button class="p2-link-button" type="button" data-action="dispatch-status" data-id="${escapeHTML(dispatch.id)}" data-status="delivery-failed">Record failed delivery</button><button class="p2-link-button" type="button" data-action="dispatch-status" data-id="${escapeHTML(dispatch.id)}" data-status="returned">Record return</button></div>` : ''}
     ${dispatch.dispatched_at ? `<small class="p2-timestamp">Handed over ${timeLabel(dispatch.dispatched_at)}</small>` : ''}
   </article>`;
-}
-
-function renderQcModal() {
-  return `<div class="p2-modal-backdrop" id="p2-qc-modal" hidden><section class="p2-modal" role="dialog" aria-modal="true" aria-labelledby="p2-qc-title">
-    <header><div><span class="page-kicker">QUALITY CONTROL</span><h2 id="p2-qc-title">Review this case</h2></div><button type="button" class="p2-close" data-action="qc-close" aria-label="Close">×</button></header>
-    <form id="p2-qc-form"><input type="hidden" name="case_id" />
-      <p class="p2-form-hint">Write the checks you actually performed. No checklist is assumed by the app.</p>
-      <div id="p2-checklist-items"><div class="p2-check-item"><input name="label" maxlength="160" placeholder="Inspection item" required /><select name="result" aria-label="Check result"><option value="pass">Pass</option><option value="fail">Fail</option><option value="not-applicable">Not applicable</option></select><button type="button" data-action="qc-remove-item" aria-label="Remove check">×</button></div></div>
-      <button type="button" class="p2-link-button" data-action="qc-add-item">＋ Add another check</button>
-      <label class="p2-field">Overall result<select name="outcome"><option value="passed">Passed</option><option value="failed">Failed</option><option value="requires-review">Requires review</option></select></label>
-      <label class="p2-field">Reason <textarea name="reason" rows="3" placeholder="Required when failed or review is needed"></textarea></label>
-      <div class="p2-modal-actions"><button type="button" class="p2-button p2-button-secondary" data-action="qc-close">Cancel</button><button type="submit" class="p2-button p2-button-primary">Save QC review</button></div>
-    </form>
-  </section></div>`;
 }
 
 function matchesCaseFilter(item) {
@@ -313,6 +299,7 @@ async function refresh() {
     if (document.body.dataset.route !== 'production') return;
     root.innerHTML = html;
     wireProduction();
+    window.dispatchEvent(new Event('carnix:data-changed'));
   } catch (error) {
     if (document.body.dataset.route !== 'production') return;
     root.innerHTML = `<section class="p2-page"><div class="p2-error" role="alert">Could not load production data: ${escapeHTML(error.message)}</div><button type="button" class="p2-button p2-button-secondary" data-action="refresh">Try again</button></section>`;
@@ -346,41 +333,6 @@ async function handleAction(action, button) {
   }
   if (action === 'scroll') {
     document.getElementById(button.dataset.target)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    return;
-  }
-  if (action === 'qc-close') {
-    const modal = document.getElementById('p2-qc-modal');
-    if (modal) modal.hidden = true;
-    return;
-  }
-  if (action === 'qc-open') {
-    const modal = document.getElementById('p2-qc-modal');
-    const form = document.getElementById('p2-qc-form');
-    if (modal && form) {
-      form.reset();
-      form.elements.case_id.value = button.dataset.id;
-      const rows = form.querySelectorAll('.p2-check-item');
-      rows.forEach((row, index) => { if (index > 0) row.remove(); });
-      const reason = form.querySelector('[name="reason"]');
-      if (reason) reason.required = false;
-      modal.hidden = false;
-      form.querySelector('input[name="label"]')?.focus();
-    }
-    return;
-  }
-  if (action === 'qc-add-item') {
-    const list = document.getElementById('p2-checklist-items');
-    if (list) {
-      const row = document.createElement('div');
-      row.className = 'p2-check-item';
-      row.innerHTML = '<input name="label" maxlength="160" placeholder="Inspection item" required /><select name="result" aria-label="Check result"><option value="pass">Pass</option><option value="fail">Fail</option><option value="not-applicable">Not applicable</option></select><button type="button" data-action="qc-remove-item" aria-label="Remove check">×</button>';
-      list.append(row);
-    }
-    return;
-  }
-  if (action === 'qc-remove-item') {
-    const rows = document.querySelectorAll('.p2-check-item');
-    if (rows.length > 1) button.closest('.p2-check-item')?.remove();
     return;
   }
   if (action === 'case-status') {
@@ -470,9 +422,8 @@ function wireProduction() {
   root.addEventListener('submit', async event => {
     if (document.body.dataset.route !== 'production') return;
     const taskForm = event.target.closest('[data-task-form]');
-    const qcForm = event.target.closest('#p2-qc-form');
     const dispatchForm = event.target.closest('#p2-dispatch-form');
-    if (!taskForm && !qcForm && !dispatchForm) return;
+    if (!taskForm && !dispatchForm) return;
     event.preventDefault();
     const submitButton = event.submitter;
     if (submitButton) submitButton.disabled = true;
@@ -484,19 +435,6 @@ function wireProduction() {
         const { error } = await supabase.from('production_tasks').insert({ case_id: taskForm.dataset.caseId, title, position: state.tasks.filter(task => task.case_id === taskForm.dataset.caseId).length, created_by: state.userId });
         if (error) throw error;
         successMessage = 'Task added';
-      }
-      if (qcForm) {
-        const data = new FormData(qcForm);
-        const labels = [...qcForm.querySelectorAll('.p2-check-item input[name="label"]')];
-        const results = [...qcForm.querySelectorAll('.p2-check-item select[name="result"]')];
-        const checklist = labels.map((input, index) => ({ label: input.value.trim(), result: results[index]?.value })).filter(item => item.label);
-        const outcome = data.get('outcome').toString();
-        const reason = data.get('reason')?.toString().trim() || null;
-        if (!checklist.length) throw new Error('Add at least one checklist item.');
-        if (outcome !== 'passed' && !reason) throw new Error('Add a reason for a failed or review result.');
-        const { error } = await supabase.rpc('submit_qc_review', { p_case_id: data.get('case_id'), p_outcome: outcome, p_checklist_snapshot: checklist, p_reason: reason });
-        if (error) throw error;
-        successMessage = 'QC review saved';
       }
       if (dispatchForm) {
         const data = new FormData(dispatchForm);
@@ -530,10 +468,7 @@ function wireProduction() {
       paintCaseList();
       return;
     }
-    if (event.target.name === 'outcome') {
-      const reason = document.querySelector('#p2-qc-form [name="reason"]');
-      if (reason) reason.required = event.target.value !== 'passed';
-    }
+
   });
 }
 

@@ -196,3 +196,22 @@
   .prod-stage-link { min-height: 48px; }
   .prod-stage-content .prod-lane-cases { grid-template-columns: 1fr; padding: 8px; }
 }
+
+.prod-qc-bulk-bar { border-color: color-mix(in srgb,var(--primary) 30%,var(--border)); background: color-mix(in srgb,var(--primary-soft) 65%,var(--surface)); }
+.prod-qc-bulk-bar .prod-bulk-buttons { display: flex; flex-wrap: wrap; }
+.prod-qc-bulk-bar .prod-action[disabled] { opacity: .48; cursor: not-allowed; }
+.prod-qc-issue-page { max-width: 980px; }
+.prod-qc-issue-page .prod-board-header { margin-bottom: 12px; }
+.prod-qc-issue-list { display: grid; gap: 10px; }
+.prod-qc-issue-card { padding: 15px; border: 1px solid var(--border); border-radius: 11px; background: var(--surface); }
+.prod-qc-issue-card header h2 { margin: 8px 0 3px; font-size: 14px; }
+.prod-qc-issue-card header p { margin: 0 0 4px; color: var(--text-muted); font-size: 10px; }
+.prod-qc-issue-card header small { color: var(--text-muted); font-size: 9px; }
+.prod-qc-issue-page form > footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 13px; }
+.prod-qc-back { display: inline-flex; margin-bottom: 14px; color: var(--primary); font-size: 11px; font-weight: 700; text-decoration: none; }
+.prod-qc-issue-error { padding: 10px; border-radius: 8px; background: var(--danger-soft); color: var(--danger); font-size: 11px; }
+@media (max-width: 720px) {
+  .prod-qc-bulk-bar .prod-bulk-buttons { display: grid; grid-template-columns: 1fr; }
+  .prod-qc-issue-page form > footer { flex-direction: column-reverse; }
+  .prod-qc-issue-page form > footer > * { width: 100%; }
+}

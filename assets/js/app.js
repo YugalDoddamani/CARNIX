@@ -10,7 +10,7 @@ import { renderPL, wirePL } from './pages/pl.js?v=20261219-finance-report-ux';
 import { renderInventory, wireInventory } from './pages/inventory.js?v=20261216-management';
 import { renderControlPanel, wireControlPanel } from './pages/control-panel.js?v=20261219-control-tabs';
 import { renderDataTools, wireDataTools } from './pages/data-tools.js?v=20261212-modal-system-1';
-import { renderProductionBoard, wireProductionBoard } from './pages/production-board.js?v=20261212-production-stage-redesign';
+import { renderProductionBoard, wireProductionBoard } from './pages/production-board.js?v=20261220-qc-bulk-review';
 import { renderDispatch, wireDispatch } from './pages/dispatch.js?v=20261212-task-columns';
 import { renderTickets, wireTickets } from './pages/tickets.js?v=20261219-ticket-filters';
 import { renderActivityLog, wireActivityLog } from './pages/activity-log.js?v=20261212-activity-log-1';
@@ -294,94 +294,68 @@ const assistantClose = document.getElementById('workspace-assistant-close');
 const refreshControl = document.getElementById('workspace-refresh');
 const contextContent = document.getElementById('workspace-context-content');
 let refreshHasEdits = false;
-let assistantIsOpen = false;
+let assistantIsOpen = true;
 try {
   const savedAssistantState = localStorage.getItem('carnix-assistant-state');
-  assistantIsOpen = savedAssistantState ? savedAssistantState === 'open' : window.matchMedia('(min-width: 1250px)').matches;
-} catch { assistantIsOpen = window.matchMedia('(min-width: 1250px)').matches; }
+  assistantIsOpen = savedAssistantState ? savedAssistantState === 'open' : true;
+} catch { assistantIsOpen = true; }
 function setAssistantOpen(open) {
   assistantIsOpen = Boolean(open);
   document.body.classList.toggle('workspace-context-open', assistantIsOpen);
   document.body.classList.toggle('workspace-context-collapsed', !assistantIsOpen);
   assistantToggle?.setAttribute('aria-expanded', String(assistantIsOpen));
-  if (assistantToggle) assistantToggle.title = assistantIsOpen ? 'Hide page guide' : 'Show page guide';
+  if (assistantToggle) assistantToggle.title = assistantIsOpen ? 'Collapse production tools' : 'Open production tools';
   try { localStorage.setItem('carnix-assistant-state', assistantIsOpen ? 'open' : 'collapsed'); } catch {}
 }
 setAssistantOpen(assistantIsOpen);
 assistantToggle?.addEventListener('click', () => setAssistantOpen(!assistantIsOpen));
 assistantClose?.addEventListener('click', () => setAssistantOpen(false));
 
-const localIsoDate = () => new Date().toLocaleDateString('en-CA');
-const contextLabels = {
-  '': ['Overview', 'A quick view of today’s work and follow-ups.'],
-  cases: ['Cases', 'Track intake, due dates, and case status.'],
-  'cases/new': ['Case entry', 'Capture new clinic work here.'],
-  production: ['Production', 'Track cases moving through the lab.'],
-  dispatch: ['Dispatch planning', 'Assign ready work and clinic pickups.'],
-  delivery: ['My route', 'Your assigned delivery and pickup stops.'],
-  demo: ['Demo Workbench', 'Test the case lifecycle in a local-only sandbox.'],
-  'doctor-directory': ['Doctor directory', 'Keep clinic names and map locations current.'],
-  tickets: ['Issue tickets', 'Review issues that need attention.'],
-};
+const productionStages = [
+  { key: 'to-start', label: 'To start', icon: 'folder', statuses: ['in-queue','received','returned'] },
+  { key: 'in-production', label: 'In production', icon: 'production', statuses: ['in-production'] },
+  { key: 'quality-check', label: 'Quality check', icon: 'check', statuses: ['quality-check'] },
+  { key: 'dispatch', label: 'Ready for dispatch', icon: 'tray', statuses: ['ready-for-dispatch'] },
+];
 async function refreshWorkspaceContext(routeKey = currentRoute()) {
   if (!contextContent || !workspaceAssistant) return;
-  const [title, subtitle] = contextLabels[routeKey] || ['Workspace', 'Helpful context for your current page.'];
-  const pageTitle = document.getElementById('workspace-assistant-title');
-  if (pageTitle) pageTitle.textContent = title;
-  const tagline = workspaceAssistant.querySelector('.workspace-assistant-head p');
-  if (tagline) tagline.textContent = subtitle;
+  const hasTools = routeKey === 'production';
+  document.body.classList.toggle('workspace-tools-unavailable', !hasTools);
+  if (!hasTools) {
+    contextContent.replaceChildren();
+    const collapsedTools = document.getElementById('workspace-collapsed-tools');
+    if (collapsedTools) collapsedTools.replaceChildren();
+    return;
+  }
   const role = document.body.dataset.role;
-  const today = localIsoDate();
-  let stats = [];
-  let actions = [];
+  const routeParams = new URLSearchParams(window.location.hash.split('?')[1] || '');
+  const requestedStage = routeParams.get('stage') || (routeParams.has('qc-review') ? 'quality-check' : 'to-start');
   try {
-    if (routeKey === 'demo' && isDemoModeEnabled()) {
-      const demo = getDemoState();
-      const production = demo.cases.filter(item => item.status === 'in-production').length;
-      const ready = demo.cases.filter(item => item.status === 'ready-for-dispatch').length;
-      stats = [['Demo cases', demo.cases.length], ['Ready for dispatch', ready], ['In production', production]];
-      actions = [['Open Demo Workbench', '#/demo'], ['Control Panel', '#/control-panel']];
-    } else if (role === 'tech') {
+    let counts = {};
+    if (role === 'tech') {
       const { data, error } = await supabase.rpc('get_my_production_work');
       if (error) throw error;
-      const tasks = data || [];
-      const open = tasks.filter(task => task.task_status !== 'completed');
-      const blocked = open.filter(task => task.task_status === 'blocked').length;
-      stats = [['Assigned tasks', open.length], ['Blocked', blocked]];
-      actions = [['Open My work', '#/production']];
-    } else if (role === 'delivery_agent') {
-      const { data, error } = await supabase.rpc('get_my_delivery_stops', { p_delivery_date: today });
-      if (error) throw error;
-      const rows = data || [];
-      const total = rows.reduce((n, row) => n + Number(Boolean(row.delivery_status)) + Number(Boolean(row.pickup_status)), 0);
-      const done = rows.reduce((n, row) => n + Number(row.delivery_status === 'completed') + Number(row.pickup_status === 'completed'), 0);
-      stats = [['Stops today', rows.length], ['Tasks left', Math.max(0, total - done)]];
-      actions = [['Open my route', '#/delivery']];
-    } else if (routeKey === 'doctor-directory') {
-      const { count, error } = await supabase.from('doctors').select('id', { count: 'exact', head: true }).eq('active', true);
-      if (error) throw error;
-      stats = [['Saved clinic profiles', count || 0]];
-      actions = [['Plan deliveries', '#/dispatch']];
+      const open = (data || []).filter(task => task.task_status !== 'completed');
+      counts = { 'to-start': open.length, 'in-production': open.filter(task => task.task_status === 'in-progress').length, 'quality-check': open.filter(task => task.task_status === 'blocked').length, dispatch: 0 };
     } else {
-      const [{ count: ready, error: readyError }, { count: productionCount, error: productionError }] = await Promise.all([
-        supabase.from('cases').select('id', { count: 'exact', head: true }).eq('status', 'ready-for-dispatch').eq('delivery_date', today),
-        supabase.from('cases').select('id', { count: 'exact', head: true }).eq('status', 'in-production'),
-      ]);
-      if (readyError) throw readyError;
-      if (productionError) throw productionError;
-      stats = [['Ready for today', ready || 0], ['In production', productionCount || 0]];
-      actions = role === 'admin' || role === 'management'
-        ? [['Open dispatch planning', '#/dispatch'], ['Doctor directory', '#/doctor-directory']]
-        : role === 'dispatcher'
-          ? [['Open dispatch planning', '#/dispatch']]
-          : role === 'reception'
-          ? [['Enter a new case', '#/cases/new'], ['Production board', '#/production']]
-          : [['Production board', '#/production']];
+      const results = await Promise.all(productionStages.map(stage => supabase.from('cases').select('id', { count: 'exact', head: true }).in('status', stage.statuses)));
+      const failed = results.find(result => result.error);
+      if (failed) throw failed.error;
+      counts = Object.fromEntries(productionStages.map((stage,index) => [stage.key, results[index].count || 0]));
     }
-    contextContent.innerHTML = `<div class="workspace-context-stats">${stats.map(([label,value]) => `<div class="workspace-context-stat"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></div>`).join('')}</div><nav class="workspace-context-links" aria-label="Page guide shortcuts">${actions.map(([label,href]) => `<a href="${href}">${escapeHtml(label)}<span aria-hidden="true">→</span></a>`).join('')}</nav>`;
+    const title = document.getElementById('workspace-assistant-title');
+    if (title) title.textContent = role === 'tech' ? 'My work tools' : 'Production tools';
+    const tagline = workspaceAssistant.querySelector('.workspace-assistant-head p');
+    if (tagline) tagline.textContent = role === 'tech' ? 'Your assigned work at a glance.' : 'Queue counts and stage shortcuts.';
+    const canDispatch = ['admin', 'management', 'dispatcher'].includes(role);
+    const visibleStages = role === 'tech' ? productionStages.slice(0, 1) : canDispatch ? productionStages : productionStages.slice(0, 3);
+    const panelStageHref = stage => stage.key === 'dispatch' ? '#/dispatch' : `#/production?stage=${stage.key}`;
+    contextContent.innerHTML = `<div class="workspace-context-stats" aria-label="Production queue counts">${visibleStages.map(stage => `<div class="workspace-context-stat"><span>${stage.label}</span><strong>${Number(counts[stage.key]) || 0}</strong></div>`).join('')}</div><nav class="workspace-tool-links" aria-label="Production stage shortcuts">${visibleStages.map((stage,index) => `<a class="workspace-tool-link ${requestedStage === stage.key ? 'is-active' : ''}" href="${panelStageHref(stage)}" ${requestedStage === stage.key ? 'aria-current="step"' : ''}><span class="workspace-tool-number">0${index + 1}</span><span>${stage.label}</span><b>${Number(counts[stage.key]) || 0}</b><span class="workspace-tool-arrow" aria-hidden="true">${stage.key === 'dispatch' ? '↗' : '›'}</span></a>`).join('')}</nav>${role === 'tech' ? '<p class="workspace-tool-note">Your assigned tasks are listed in My Work.</p>' : '<p class="workspace-tool-note">Select cases in Quality check, then pass them together or open the issue review page.</p>'}`;
+    const collapsedTools = document.getElementById('workspace-collapsed-tools');
+    if (collapsedTools) collapsedTools.innerHTML = visibleStages.map(stage => `<a class="workspace-collapsed-tool ${requestedStage === stage.key ? 'is-active' : ''}" href="${panelStageHref(stage)}" aria-label="${stage.label}: ${Number(counts[stage.key]) || 0}" title="${stage.label} · ${Number(counts[stage.key]) || 0}" ${requestedStage === stage.key ? 'aria-current="step"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/icons/onyx.svg#${stage.icon}"/></svg><span class="workspace-collapsed-count">${Number(counts[stage.key]) || 0}</span></a>`).join('');
   } catch (error) {
-    contextContent.innerHTML = `<p class="workspace-context-error">Could not refresh this summary. Use the page refresh button to try again.</p>`;
-    console.warn('Workspace context refresh failed:', error);
+    contextContent.innerHTML = '<p class="workspace-context-error">Could not load production queue counts. Refresh to try again.</p>';
+    console.warn('Production tools refresh failed:', error);
   }
 }
 
@@ -393,10 +367,9 @@ appRoot?.addEventListener('submit', () => { refreshHasEdits = false; }, true);
 refreshControl?.addEventListener('click', async () => {
   if (refreshHasEdits && !window.confirm('Refreshing will discard unsaved form changes. Continue?')) return;
   refreshHasEdits = false;
-  refreshControl.disabled = true;
-  refreshControl.classList.add('is-refreshing');
-  try { await navigate(); window.dispatchEvent(new Event('carnix:data-changed')); }
-  finally { refreshControl.disabled = false; refreshControl.classList.remove('is-refreshing'); }
+  if (refreshControl) { refreshControl.disabled = true; refreshControl.classList.add('is-refreshing'); }
+  try { await navigate(); }
+  finally { if (refreshControl) { refreshControl.disabled = false; refreshControl.classList.remove('is-refreshing'); } }
 });
 window.addEventListener('carnix:data-changed', () => refreshWorkspaceContext());
 window.addEventListener('hashchange', () => { refreshHasEdits = false; navigate(); });

@@ -48,6 +48,8 @@ test('routes group deliveries by clinic and pickups independently; agent complet
   assert.match(agent, /data-stop-action="complete"/);
   assert.match(agent, /Mark delivered/);
   assert.match(agent, /Mark picked up/);
+  assert.match(agent, /aria-label="\$\{type === 'delivery' \? 'Mark delivery complete'/);
+  assert.match(agent, /aria-label="\$\{type === 'delivery' \? 'Mark delivery complete' : 'Mark pickup complete'\} for \$\{esc\(stop\.clinic_name \|\| stop\.doctor_name\)\}"/);
   assert.match(migration, /delivery_stop_cases/);
   assert.match(migration, /delivery_status='completed'/);
 });
@@ -90,6 +92,9 @@ test('dispatch builds a clinic-group delivery list and can append a live pickup 
   assert.match(appCss, /\.dispatch-route-builder/);
   assert.match(appCss, /\.dispatch-midrun-pickup/);
   assert.match(boardCss, /@media \(max-width: 620px\)/);
+  assert.match(boardCss, /dispatch-wizard-step > summary \{ display: grid/);
+  assert.match(boardCss, /dispatch-wizard-step > summary span b \{ flex: none; white-space: nowrap; \}/);
+  assert.match(boardCss, /dispatch-case-choice > input\[type="checkbox"\] \{ width: 20px; height: 20px; \}/);
 });
 
 test('doctor directory stores map coordinates and exposes route-ready Maps links', () => {

@@ -31,7 +31,7 @@ function renderTask(stop, type, status, count) {
   const finished = status === 'completed';
   return `<div class="delivery-agent-task ${finished ? 'is-complete' : ''}">
     <span class="delivery-task-label"><span class="delivery-task-check" aria-hidden="true">${finished ? '✓' : ''}</span><span><b>${label}</b><small>${finished ? 'Completed' : status === 'in-progress' ? 'In progress' : 'Assigned'}</small></span></span>
-    ${finished ? '<span class="delivery-task-done">Done</span>' : `<div class="delivery-task-actions">${status !== 'in-progress' ? `<button class="btn-ghost" type="button" data-stop-action="start" data-stop-id="${esc(stop.stop_id)}" data-task-type="${type}">Start</button>` : ''}<button class="btn-primary" type="button" data-stop-action="complete" data-stop-id="${esc(stop.stop_id)}" data-task-type="${type}">${type === 'delivery' ? 'Mark delivered' : 'Mark picked up'}</button></div>`}
+    ${finished ? '<span class="delivery-task-done">Done</span>' : `<div class="delivery-task-actions">${status !== 'in-progress' ? `<button class="btn-ghost" type="button" data-stop-action="start" data-stop-id="${esc(stop.stop_id)}" data-task-type="${type}" aria-label="Start ${type === 'delivery' ? 'delivery' : 'pickup'} for ${esc(stop.clinic_name || stop.doctor_name)}">Start</button>` : ''}<button class="btn-primary" type="button" data-stop-action="complete" data-stop-id="${esc(stop.stop_id)}" data-task-type="${type}" aria-label="${type === 'delivery' ? 'Mark delivery complete' : 'Mark pickup complete'} for ${esc(stop.clinic_name || stop.doctor_name)}">${type === 'delivery' ? 'Mark delivered' : 'Mark picked up'}</button></div>`}
   </div>`;
 }
 

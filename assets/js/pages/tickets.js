@@ -9,6 +9,8 @@ let tickets = [];
 let comments = [];
 let cases = [];
 let inventory = [];
+let ticketSearch = '';
+let ticketStatusFilter = 'all';
 
 function relatedLabel(ticket) {
   if (ticket.related_case_id) {
@@ -20,6 +22,32 @@ function relatedLabel(ticket) {
     return item ? `Inventory · ${item.name}` : 'Linked inventory item';
   }
   return '';
+}
+
+function filteredTickets() {
+  const normalizedQuery = ticketSearch.trim().toLowerCase();
+  return tickets.filter(ticket => {
+    if (ticketStatusFilter !== 'all' && ticket.status !== ticketStatusFilter) return false;
+    if (!normalizedQuery) return true;
+    const related = relatedLabel(ticket);
+    return `${ticket.ticket_code} ${ticket.title} ${ticket.description} ${categories[ticket.category] || ticket.category} ${ticket.creator_name} ${related}`.toLowerCase().includes(normalizedQuery);
+  });
+}
+
+function renderTicketList(canManage) {
+  const matching = filteredTickets();
+  return matching.map(ticket => renderTicketRow(ticket, canManage)).join('') || `<div class="issue-empty"><strong>${tickets.length ? 'No matching tickets' : canManage ? 'No team tickets yet.' : 'You have not raised any tickets yet.'}</strong>${tickets.length ? '<p>Try a different search or status filter.</p><button class="btn-ghost" type="button" data-clear-ticket-filters>Clear search and filters</button>' : ''}</div>`;
+}
+
+function paintTicketFilters(canManage) {
+  const root = document.getElementById('app');
+  const list = root?.querySelector('.issue-ticket-list');
+  const count = root?.querySelector('#issue-ticket-count');
+  if (list) list.innerHTML = renderTicketList(canManage);
+  if (count) {
+    const matching = filteredTickets().length;
+    count.textContent = `${matching} of ${tickets.length} ${tickets.length === 1 ? 'ticket' : 'tickets'}`;
+  }
 }
 
 function renderComment(comment) {
@@ -73,10 +101,11 @@ export async function renderTickets() {
 
   const canManage = ['admin', 'management'].includes(document.body.dataset.role);
   const activeCount = tickets.filter(ticket => ['open','in-progress'].includes(ticket.status)).length;
+  const matchingTicketCount = filteredTickets().length;
   return `<section class="issue-center">
     <header class="issue-page-heading"><div><h1>Issue tickets</h1><p>Your tickets are private to you and the people resolving them.</p></div><span class="issue-open-count">${activeCount} ${canManage ? 'open in team' : 'open for you'}</span></header>
     <div class="issue-workspace">
-      <section class="issue-list-panel"><header class="issue-list-heading"><div><h2>${canManage ? 'Team inbox' : 'My tickets'}</h2><span>${tickets.length} ${tickets.length === 1 ? 'ticket' : 'tickets'}</span></div><span class="issue-list-hint">Select a row to view or update</span></header><div class="issue-ticket-list">${tickets.map(ticket => renderTicketRow(ticket, canManage)).join('') || `<p class="issue-empty">${canManage ? 'No team tickets yet.' : 'You have not raised any tickets yet.'}</p>`}</div></section>
+      <section class="issue-list-panel"><header class="issue-list-heading"><div><h2>${canManage ? 'Team inbox' : 'My tickets'}</h2><span id="issue-ticket-count">${matchingTicketCount} of ${tickets.length} ${tickets.length === 1 ? 'ticket' : 'tickets'}</span></div><span class="issue-list-hint">Select a row to view or update</span></header><div class="issue-ticket-filters"><label><span class="sr-only">Search tickets</span><input type="search" id="issue-ticket-search" value="${escape(ticketSearch)}" placeholder="Search code, title, case…" /></label><label><span class="sr-only">Filter tickets by status</span><select id="issue-ticket-status"><option value="all" ${ticketStatusFilter === 'all' ? 'selected' : ''}>All statuses</option>${Object.entries(statuses).map(([value, label]) => `<option value="${value}" ${ticketStatusFilter === value ? 'selected' : ''}>${label}</option>`).join('')}</select></label></div><div class="issue-ticket-list">${renderTicketList(canManage)}</div></section>
       <aside class="issue-create-panel"><header><h2>Raise an issue</h2><p>Send it to Management and Admin.</p></header><form id="issue-create-form"><div class="issue-create-fields">
         <label class="field"><span>Category</span><select name="category" required>${Object.entries(categories).map(([value,label]) => `<option value="${value}">${label}</option>`).join('')}</select></label>
         <label class="field"><span>Priority</span><select name="priority"><option value="normal">Normal</option><option value="high">High</option><option value="low">Low</option></select></label>
@@ -111,7 +140,27 @@ export function wireTickets() {
     window.dispatchEvent(new Event('carnix:tickets-changed'));
     if (ticketId) openTicket(ticketId);
   };
+  root.addEventListener('input', event => {
+    if (event.target.id !== 'issue-ticket-search') return;
+    ticketSearch = event.target.value;
+    paintTicketFilters(canManage);
+  });
+  root.addEventListener('change', event => {
+    if (event.target.id !== 'issue-ticket-status') return;
+    ticketStatusFilter = event.target.value;
+    paintTicketFilters(canManage);
+  });
   root.addEventListener('click', event => {
+    if (event.target.closest('[data-clear-ticket-filters]')) {
+      ticketSearch = '';
+      ticketStatusFilter = 'all';
+      const search = root.querySelector('#issue-ticket-search');
+      const status = root.querySelector('#issue-ticket-status');
+      if (search) search.value = '';
+      if (status) status.value = 'all';
+      paintTicketFilters(canManage);
+      return;
+    }
     const row = event.target.closest('[data-open-ticket]');
     if (row) { openTicket(row.dataset.openTicket); return; }
     if (event.target.matches('[data-close-ticket-modal]')) closeTicket();

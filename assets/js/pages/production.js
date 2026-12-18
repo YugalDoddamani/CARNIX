@@ -1,4 +1,5 @@
 import { supabase } from '../supabase.js?v=20261212-ui';
+import { formatMoney } from '../formatting.js';
 import { showPrompt } from '../modal-dialogs.js?v=20261212-modal-system-1';
 import { notify } from '../ui-feedback.js?v=20261212-1';
 import { pageWindow, renderPagination } from '../list-pagination.js?v=20261212-list-1';
@@ -177,7 +178,7 @@ function renderCaseDetail(item, reviewsByCase, activeCaseIds) {
         </section>
       </div>
       <aside class="p2-detail-aside">
-        <section class="p2-detail-section"><div class="p2-section-heading"><div><h2>Case details</h2><p>Intake and billable work</p></div></div><dl class="p2-detail-facts"><div><dt>Doctor / clinic</dt><dd>${escapeHTML(item.doctor_name || '—')}</dd></div><div><dt>Patient reference</dt><dd>${escapeHTML(item.patient_identifier || '—')}</dd></div><div><dt>Received</dt><dd>${dateLabel(item.received_date)}</dd></div><div><dt>Delivery due</dt><dd>${dateLabel(item.delivery_date)}</dd></div></dl>${billableStages.length ? `<h3 class="p2-subheading">Billable stages</h3><ul class="p2-billable-stages">${billableStages.map(stage => `<li><span>${escapeHTML(stage.case_type || stage.label || 'Stage')} × ${Number(stage.quantity || 1)}</span><b>₹${Number(stage.amount || 0).toFixed(2)}</b></li>`).join('')}</ul>` : '<p class="p2-empty">No billable stages listed.</p>'}</section>
+        <section class="p2-detail-section"><div class="p2-section-heading"><div><h2>Case details</h2><p>Intake and billable work</p></div></div><dl class="p2-detail-facts"><div><dt>Doctor / clinic</dt><dd>${escapeHTML(item.doctor_name || '—')}</dd></div><div><dt>Patient reference</dt><dd>${escapeHTML(item.patient_identifier || '—')}</dd></div><div><dt>Received</dt><dd>${dateLabel(item.received_date)}</dd></div><div><dt>Delivery due</dt><dd>${dateLabel(item.delivery_date)}</dd></div></dl>${billableStages.length ? `<h3 class="p2-subheading">Billable stages</h3><ul class="p2-billable-stages">${billableStages.map(stage => `<li><span>${escapeHTML(stage.case_type || stage.label || 'Stage')} × ${Number(stage.quantity || 1)}</span><b>${formatMoney(stage.amount || 0)}</b></li>`).join('')}</ul>` : '<p class="p2-empty">No billable stages listed.</p>'}</section>
         <section class="p2-detail-section"><div class="p2-section-heading"><div><h2>Case activity</h2><p>Recorded events for this case</p></div></div><ol class="p2-case-timeline">${state.events.length ? state.events.map(event => `<li><span class="p2-timeline-dot"></span><div><b>${escapeHTML(statusLabel(event.event_type.replaceAll('.', ' ')))}</b><small>${escapeHTML(eventSummary(event))} · ${timeLabel(event.happened_at)}</small></div></li>`).join('') : '<li class="p2-empty-task">No case activity has been recorded yet.</li>'}</ol></section>
       </aside>
     </div>

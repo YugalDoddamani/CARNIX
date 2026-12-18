@@ -1,4 +1,5 @@
 import { supabase } from '../supabase.js?v=20261212-ui';
+import { formatMoney } from '../formatting.js';
 import { showConfirm } from '../modal-dialogs.js?v=20261212-modal-system-1';
 import { notify } from '../ui-feedback.js?v=20261212-1';
 import { pageWindow, renderPagination } from '../list-pagination.js?v=20261212-list-1';
@@ -16,6 +17,14 @@ const today = () =>
   new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 
 const currentMonth = () => today().slice(0, 7);
+const monthLabel = value => {
+  const [year, month] = value.split('-').map(Number);
+  return new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+};
+function renderExpenseMonthOptions() {
+  const months = [...new Set([...allExpenses.map(expense => expense.date?.slice(0, 7)), activeMonth].filter(Boolean))].sort().reverse();
+  return `<option value="">All months</option>${months.map(month => `<option value="${escapeAttr(month)}" ${activeMonth === month ? 'selected' : ''}>${escapeHtml(monthLabel(month))}</option>`).join('')}`;
+}
 
 const CATEGORIES = [
   'Fuel & Transport',
@@ -114,9 +123,16 @@ function statCard(label, value, tone = '') {
 }
 
 // ---------- Table rows ----------
+function renderExpenseEmptyState() {
+  const filtered = Boolean(searchQuery || activeCategory !== 'all' || activeMonth);
+  return filtered
+    ? `<div class="case-empty-state"><strong>No matching expenses</strong><p>Try another search or clear the current filters.</p><button type="button" class="btn-ghost" data-clear-expense-filters>Clear search &amp; filters</button></div>`
+    : '<div class="case-empty-state"><strong>No expenses yet</strong><p>Record an expense to start tracking lab costs.</p></div>';
+}
+
 function renderRows(list) {
   if (!list.length) {
-    return `<tr><td colspan="6" class="empty-row">No expenses to show</td></tr>`;
+    return `<tr><td colspan="6">${renderExpenseEmptyState()}</td></tr>`;
   }
   return list.map(e => `
     <tr data-id="${e.id}" class="expense-row">
@@ -129,7 +145,7 @@ function renderRows(list) {
         ${e.description && e.description !== 'Null' ? `<div class="cell-sub">${escapeHtml(e.description)}</div>` : ''}
         ${e.inventoryMovement ? `<div class="cell-sub">Stock received: ${Number(e.inventoryMovement.quantity_change)} ${escapeHtml(e.inventoryMovement.item?.unit || '')} · ${escapeHtml(e.inventoryMovement.item?.name || 'inventory item')}</div>` : ''}
       </td>
-      <td data-label="Amount" class="num"><b>₹${Number(e.amount).toFixed(2)}</b></td>
+      <td data-label="Amount" class="num"><b>${formatMoney(e.amount)}</b></td>
       <td data-label="Stock receipt">${e.inventoryMovement ? '<span class="badge badge-success">Received</span>' : '—'}</td>
       <td data-label="" class="row-actions">
         <button class="kebab-btn" data-action="menu" data-id="${e.id}" aria-label="Actions">⋯</button>
@@ -153,21 +169,21 @@ export async function renderExpenses() {
     </div>
 
     <div class="stats-row expenses-stats-row">
-      ${statCard('This month', '₹' + s.thisMonth.toFixed(0), 'primary')}
+      ${statCard('This month', formatMoney(s.thisMonth), 'primary')}
       ${statCard('Entries this month', s.thisMonthCount)}
-      ${statCard('Total logged', '₹' + s.total.toFixed(0), 'warning')}
+      ${statCard('Total logged', formatMoney(s.total), 'warning')}
     </div>
 
     <div class="filter-row">
       <div class="chips">
-        <button class="chip ${activeCategory === 'all' ? 'active' : ''}" data-cat="all">All</button>
+        <button type="button" class="chip ${activeCategory === 'all' ? 'active' : ''}" data-cat="all" aria-pressed="${activeCategory === 'all'}">All</button>
         ${CATEGORIES.map(c => `
-          <button class="chip ${activeCategory === c ? 'active' : ''}" data-cat="${escapeAttr(c)}">${escapeHtml(c)}</button>
+          <button type="button" class="chip ${activeCategory === c ? 'active' : ''}" data-cat="${escapeAttr(c)}" aria-pressed="${activeCategory === c}">${escapeHtml(c)}</button>
         `).join('')}
       </div>
       <div class="filter-row-right">
-        <input type="month" id="exp-month" class="search-input" value="${escapeAttr(activeMonth)}" />
-        <input type="search" id="exp-search" class="search-input" placeholder="Search vendor, description…" value="${escapeAttr(searchQuery)}" />
+        <label class="expense-month-filter"><span>Month</span><select id="exp-month" class="search-input" aria-label="Month">${renderExpenseMonthOptions()}</select></label>
+        <input type="search" id="exp-search" class="search-input" aria-label="Search expenses" placeholder="Search vendor, description…" value="${escapeAttr(searchQuery)}" />
       </div>
     </div>
 
@@ -197,7 +213,7 @@ export async function renderExpenses() {
 }
 
 function renderMobileRows(list) {
-  if (!list.length) return `<div class="empty-row">No expenses to show</div>`;
+  if (!list.length) return renderExpenseEmptyState();
   return list.map(e => `
     <div class="mcase-row" data-id="${e.id}">
       <div class="mcase-head">
@@ -209,7 +225,7 @@ function renderMobileRows(list) {
         <span>${fmtShort(e.date)}</span>
       </div>
       <div class="mcase-badges">
-        <span class="badge badge-neutral">₹${Number(e.amount).toFixed(0)}</span>
+        <span class="badge badge-neutral">${formatMoney(e.amount)}</span>
         ${e.inventoryMovement ? '<span class="badge badge-success">Stock receipt</span>' : ''}
       </div>
     </div>
@@ -218,11 +234,16 @@ function renderMobileRows(list) {
 
 // ---------- Wiring ----------
 export function wireExpenses() {
+  const appRoot = document.getElementById('app');
   document.querySelectorAll('.chip[data-cat]').forEach(chip => {
     chip.addEventListener('click', () => {
       activeCategory = chip.dataset.cat;
       expensesPage = 1;
-      document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+      document.querySelectorAll('.chip[data-cat]').forEach(c => {
+        const selected = c === chip;
+        c.classList.toggle('active', selected);
+        c.setAttribute('aria-pressed', String(selected));
+      });
       chip.classList.add('active');
       paintRows();
     });
@@ -232,6 +253,24 @@ export function wireExpenses() {
   monthInput?.addEventListener('change', () => {
     activeMonth = monthInput.value || '';
     expensesPage = 1;
+    paintRows();
+  });
+
+  appRoot?.addEventListener('click', e => {
+    if (!e.target.closest('[data-clear-expense-filters]')) return;
+    activeCategory = 'all';
+    activeMonth = '';
+    searchQuery = '';
+    expensesPage = 1;
+    document.querySelectorAll('.chip[data-cat]').forEach(chip => {
+      const selected = chip.dataset.cat === 'all';
+      chip.classList.toggle('active', selected);
+      chip.setAttribute('aria-pressed', String(selected));
+    });
+    const month = document.getElementById('exp-month');
+    if (month) month.value = '';
+    const searchInput = document.getElementById('exp-search');
+    if (searchInput) searchInput.value = '';
     paintRows();
   });
 
@@ -248,7 +287,6 @@ export function wireExpenses() {
 
   document.getElementById('new-expense-btn')?.addEventListener('click', () => openForm());
 
-   const appRoot = document.getElementById('app');
   let pressTimer = null;
   let pressCoordinates = null;
   let suppressRowClickUntil = 0;
@@ -337,9 +375,9 @@ export function wireExpenses() {
     const stats = document.querySelector('.stats-row');
     if (stats) {
       stats.innerHTML = [
-        statCard('This month', '₹' + s.thisMonth.toFixed(0), 'primary'),
+        statCard('This month', formatMoney(s.thisMonth), 'primary'),
         statCard('Entries this month', s.thisMonthCount),
-        statCard('Total logged', '₹' + s.total.toFixed(0), 'warning'),
+        statCard('Total logged', formatMoney(s.total), 'warning'),
       ].join('');
     }
   }
@@ -379,7 +417,7 @@ function openActions(exp, { desktop = false, x = 12, y = 12, protectBackdropClic
     const details = receipt
       ? ` This will reverse ${Number(receipt.quantity_change)} ${receipt.item?.unit || ''} of ${receipt.item?.name || 'inventory stock'} and keep the inventory item and ledger history.`
       : (STOCK_EXPENSE_CATEGORIES.has(exp.category) ? ' This expense is not linked to a stock receipt, so inventory will not change.' : '');
-    if (!await showConfirm(`Delete "${exp.vendor || exp.category}" · ₹${Number(exp.amount).toFixed(2)}?${details}`, { title: 'Delete expense?', confirmLabel: 'Delete expense', danger: true })) return;
+    if (!await showConfirm(`Delete "${exp.vendor || exp.category}" · ${formatMoney(exp.amount)}?${details}`, { title: 'Delete expense?', confirmLabel: 'Delete expense', danger: true })) return;
     const result = receipt
       ? await supabase.rpc('delete_material_purchase_expense', { p_expense_id: exp.id })
       : await supabase.from('expenses').delete().eq('id', exp.id);
@@ -574,9 +612,9 @@ async function refreshAll() {
   const stats = document.querySelector('.stats-row');
   if (stats) {
     stats.innerHTML = [
-      statCard('This month', '₹' + s.thisMonth.toFixed(0), 'primary'),
+      statCard('This month', formatMoney(s.thisMonth), 'primary'),
       statCard('Entries this month', s.thisMonthCount),
-      statCard('Total logged', '₹' + s.total.toFixed(0), 'warning'),
+      statCard('Total logged', formatMoney(s.total), 'warning'),
     ].join('');
   }
 }

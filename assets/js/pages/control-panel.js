@@ -1,4 +1,5 @@
 import { supabase } from '../supabase.js?v=20261212-ui';
+import { formatMoney } from '../formatting.js';
 import { showAlert, showConfirm } from '../modal-dialogs.js?v=20261212-modal-system-1';
 import { invalidateSettings } from '../pdf-helpers.js?v=20261212-ui';
 import { DEFAULT_DELIVERY_PREFERENCES, normalizeDeliveryPreferences } from '../delivery-scheduling.js?v=20261213-reception';
@@ -25,7 +26,7 @@ function fmtBytes(bytes) {
   return (n / (1024 * 1024 * 1024)).toFixed(3) + ' GB';
 }
 function inr(n) {
-  return '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN');
+  return formatMoney(n);
 }
 function fmtDate(d) {
   if (!d) return '—';
@@ -95,15 +96,15 @@ export async function renderControlPanel() {
   const dbMB            = (db.databaseBytes / (1024 ** 2)).toFixed(1);
 
   return `
-    <div class="cp-tabs">
-      <button class="cp-tab active" data-tab="overview">Overview</button>
-      <button class="cp-tab" data-tab="settings">Settings</button>
-      <button class="cp-tab" data-tab="users">Users</button>
-      <button class="cp-tab" data-tab="testing">Testing</button>
+    <div class="cp-tabs" role="tablist" aria-label="Control Panel sections">
+      <button class="cp-tab active" id="cp-tab-overview" role="tab" aria-selected="true" aria-controls="cp-pane-overview" tabindex="0" data-tab="overview">Overview</button>
+      <button class="cp-tab" id="cp-tab-settings" role="tab" aria-selected="false" aria-controls="cp-pane-settings" tabindex="-1" data-tab="settings">Settings</button>
+      <button class="cp-tab" id="cp-tab-users" role="tab" aria-selected="false" aria-controls="cp-pane-users" tabindex="-1" data-tab="users">Users</button>
+      <button class="cp-tab" id="cp-tab-testing" role="tab" aria-selected="false" aria-controls="cp-pane-testing" tabindex="-1" data-tab="testing">Testing</button>
     </div>
 
     <!-- ============ OVERVIEW ============ -->
-    <div class="cp-pane" data-pane="overview">
+    <div class="cp-pane" id="cp-pane-overview" role="tabpanel" aria-labelledby="cp-tab-overview" tabindex="0" data-pane="overview">
       <div class="kpi-row">
         ${statCard(
           'Storage used',
@@ -189,7 +190,7 @@ export async function renderControlPanel() {
     </div>
 
     <!-- ============ SETTINGS ============ -->
-    <div class="cp-pane" data-pane="settings" hidden>
+    <div class="cp-pane" id="cp-pane-settings" role="tabpanel" aria-labelledby="cp-tab-settings" tabindex="0" data-pane="settings" hidden>
       <form id="cp-settings-form">
         <div class="cp-section">
           <div class="dash-card-head"><div><h4>Bank details</h4><span class="dash-card-sub">Shown on invoice PDFs</span></div></div>
@@ -294,7 +295,7 @@ export async function renderControlPanel() {
     </div>
 
     <!-- ============ USERS ============ -->
-    <div class="cp-pane" data-pane="users" hidden>
+    <div class="cp-pane" id="cp-pane-users" role="tabpanel" aria-labelledby="cp-tab-users" tabindex="0" data-pane="users" hidden>
       <div class="cp-section">
         <div class="dash-card-head">
           <div><h4>Users</h4><span class="dash-card-sub">${users.length} account${users.length === 1 ? '' : 's'}</span></div>
@@ -354,7 +355,7 @@ export async function renderControlPanel() {
     </div>
 
     <!-- ============ TESTING ============ -->
-    <div class="cp-pane" data-pane="testing" hidden>
+    <div class="cp-pane" id="cp-pane-testing" role="tabpanel" aria-labelledby="cp-tab-testing" tabindex="0" data-pane="testing" hidden>
       <div class="cp-section demo-settings-panel">
         <div class="dash-card-head"><div><h4>Isolated demo mode</h4><span class="dash-card-sub">A local sandbox for trying the case workflow without touching real clinic data.</span></div><span class="demo-settings-badge">LOCAL ONLY</span></div>
         <div class="demo-settings-copy">
@@ -372,13 +373,29 @@ export async function renderControlPanel() {
 // ---------- Wire ----------
 export function wireControlPanel() {
   // Tabs
-  document.querySelectorAll('.cp-tab').forEach(tab => {
-    tab.addEventListener('click', () => {
-      const target = tab.dataset.tab;
-      document.querySelectorAll('.cp-tab').forEach(t => t.classList.toggle('active', t === tab));
-      document.querySelectorAll('.cp-pane').forEach(p => {
-        p.hidden = p.dataset.pane !== target;
-      });
+  const tabs = [...document.querySelectorAll('.cp-tab[role="tab"]')];
+  const activateTab = (tab, focus = false) => {
+    const target = tab.dataset.tab;
+    tabs.forEach(item => {
+      const selected = item === tab;
+      item.classList.toggle('active', selected);
+      item.setAttribute('aria-selected', String(selected));
+      item.tabIndex = selected ? 0 : -1;
+    });
+    document.querySelectorAll('.cp-pane[role="tabpanel"]').forEach(pane => {
+      pane.hidden = pane.dataset.pane !== target;
+    });
+    if (focus) tab.focus();
+  };
+  tabs.forEach((tab, index) => {
+    tab.addEventListener('click', () => activateTab(tab));
+    tab.addEventListener('keydown', event => {
+      const next = event.key === 'ArrowRight' ? (index + 1) % tabs.length
+        : event.key === 'ArrowLeft' ? (index - 1 + tabs.length) % tabs.length
+          : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : -1;
+      if (next < 0) return;
+      event.preventDefault();
+      activateTab(tabs[next], true);
     });
   });
 

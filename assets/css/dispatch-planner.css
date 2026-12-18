@@ -93,11 +93,20 @@
   .dispatch-date-picker { width: 100%; }
   .dispatch-agent-grid { grid-template-columns: 1fr; padding: 8px; }
   .dispatch-agent-actions { display: grid; grid-template-columns: 1fr 1fr; }
-  .dispatch-agent-actions button { width: 100%; }
+  .dispatch-agent-actions button { width: 100%; min-height: 40px; }
   .dispatch-add-pickup { margin-left: 0; }
   .dispatch-pickup-picker { align-items: stretch; flex-direction: column; }
-  .dispatch-pickup-picker button { width: 100%; }
+  .dispatch-pickup-picker button { width: 100%; min-height: 40px; }
   .dispatch-save-bar { align-items: stretch; flex-direction: column; }
-  .dispatch-save-bar button { width: 100%; }
+  .dispatch-save-bar button { width: 100%; min-height: 44px; }
   .dispatch-manage-trays { margin: 10px 0; padding: 12px; }
+  .dispatch-wizard-step > summary { display: grid; grid-template-columns: minmax(0,1fr) 24px; align-items: start; gap: 5px 10px; min-height: 62px; padding: 13px; }
+  .dispatch-wizard-step > summary span { grid-column: 1; align-items: baseline; flex-wrap: wrap; gap: 6px; line-height: 1.35; font-size: .9rem; }
+  .dispatch-wizard-step > summary span b { flex: none; white-space: nowrap; }
+  .dispatch-wizard-step > summary small { grid-column: 1; grid-row: 2; max-width: none; text-align: left; font-size: .7rem; line-height: 1.4; }
+  .dispatch-wizard-step > summary::after { grid-column: 2; grid-row: 1; align-self: center; }
+  .dispatch-wizard-step > summary:focus-visible { outline: 2px solid var(--primary); outline-offset: -3px; }
+  .dispatch-case-choice { min-height: 60px; }
+  .dispatch-case-choice > input[type="checkbox"] { width: 20px; height: 20px; }
+  .dispatch-case-choice select { min-height: 40px; }
 }

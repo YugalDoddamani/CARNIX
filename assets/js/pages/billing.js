@@ -1,4 +1,5 @@
 import { supabase } from '../supabase.js?v=20261212-ui';
+import { formatMoney } from '../formatting.js';
 import { showAlert, showConfirm } from '../modal-dialogs.js?v=20261212-modal-system-1';
 import { loadImage, loadSettings } from '../pdf-helpers.js?v=20261212-ui';
 import { pageWindow, renderPagination } from '../list-pagination.js?v=20261212-list-1';
@@ -137,10 +138,10 @@ export async function renderBilling() {
         </div>
         <div class="bill-preview-total">
           <span>Total</span>
-          <b id="b-total">₹0.00</b>
+          <b id="b-total">${formatMoney(0)}</b>
         </div>
       </div>
-      <div id="b-preview" class="bill-preview-body">
+      <div id="b-preview" class="bill-preview-body" aria-live="polite" aria-busy="false">
         <div class="empty-row">Select a doctor and date range to preview</div>
       </div>
 
@@ -203,7 +204,7 @@ function renderHistory() {
             </div>
           </div>
           <div class="bill-history-right">
-            <b>₹${Number(inv.total).toFixed(2)}</b>
+            <b>${formatMoney(inv.total)}</b>
             <div class="bill-history-actions">
               <button class="btn-ghost bill-download-button" type="button" data-action="download" data-id="${escapeAttr(inv.id)}">Download PDF</button>
               <button class="kebab-btn" type="button" data-action="menu" data-id="${escapeAttr(inv.id)}" aria-label="More actions for invoice ${escapeAttr(inv.invoice_number ?? '')}">⋯</button>
@@ -232,8 +233,10 @@ export function wireBilling() {
   if (!doctorSel) return;
 
   let refreshTimer = null;
+  let refreshSequence = 0;
 
   async function refresh() {
+    const sequence = ++refreshSequence;
     const doctor = doctorSel.value;
     const start = startInput.value;
     const end = endInput.value;
@@ -242,9 +245,12 @@ export function wireBilling() {
     currentStart = start;
     currentEnd = end;
 
+    msg.textContent = '';
+    msg.className = 'auth-msg';
     if (!doctor || !start || !end) {
+      previewEl.setAttribute('aria-busy', 'false');
       previewEl.innerHTML = '<div class="empty-row">Select a doctor and date range to preview</div>';
-      totalEl.textContent = '₹0.00';
+      totalEl.textContent = formatMoney(0);
       periodEl.textContent = '—';
       pdfBtn.disabled = true;
       saveBtn.disabled = true;
@@ -252,11 +258,24 @@ export function wireBilling() {
       currentTotal = 0;
       return;
     }
+    if (start > end) {
+      previewEl.setAttribute('aria-busy', 'false');
+      previewEl.innerHTML = '<div class="empty-row error">Choose a From date on or before the To date.</div>';
+      periodEl.textContent = 'Invalid date range';
+      pdfBtn.disabled = true;
+      saveBtn.disabled = true;
+      currentItems = [];
+      currentTotal = 0;
+      return;
+    }
 
+    previewEl.setAttribute('aria-busy', 'true');
     previewEl.innerHTML = '<div class="empty-row">Loading…</div>';
 
     try {
       const matches = await fetchMatches(doctor, start, end, uninvoicedBox.checked);
+      if (sequence !== refreshSequence) return;
+      previewEl.setAttribute('aria-busy', 'false');
       const { items, total } = buildLineItems(matches);
 
       currentItems = items;
@@ -265,7 +284,7 @@ export function wireBilling() {
 
       if (!items.length) {
         previewEl.innerHTML = '<div class="empty-row">No matching cases in this range</div>';
-        totalEl.textContent = '₹0.00';
+        totalEl.textContent = formatMoney(0);
         pdfBtn.disabled = true;
         saveBtn.disabled = true;
         return;
@@ -291,17 +310,19 @@ export function wireBilling() {
                   ${it.label ? `<span class="bill-label">${escapeHtml(it.label)}</span>` : ''}
                 </td>
                 <td class="num">${it.quantity}</td>
-                <td class="num">₹${it.unit_price.toFixed(2)}</td>
-                <td class="num">₹${it.amount.toFixed(2)}</td>
+                <td class="num">${formatMoney(it.unit_price)}</td>
+                <td class="num">${formatMoney(it.amount)}</td>
               </tr>
             `).join('')}
           </tbody>
         </table>
       `;
-      totalEl.textContent = '₹' + total.toFixed(2);
+      totalEl.textContent = formatMoney(total);
       pdfBtn.disabled = false;
       saveBtn.disabled = false;
     } catch (err) {
+      if (sequence !== refreshSequence) return;
+      previewEl.setAttribute('aria-busy', 'false');
       previewEl.innerHTML = `<div class="empty-row error">${escapeHtml(err.message)}</div>`;
       pdfBtn.disabled = true;
       saveBtn.disabled = true;
@@ -341,7 +362,7 @@ export function wireBilling() {
   // Save as invoice
   saveBtn.addEventListener('click', async () => {
     if (!currentItems.length) return;
-    if (!await showConfirm(`Create invoice for ${currentDoctor}?\n\n${currentItems.length} line items · ₹${currentTotal.toFixed(2)}`, { title: 'Create invoice?', confirmLabel: 'Create invoice' })) return;
+    if (!await showConfirm(`Create invoice for ${currentDoctor}?\n\n${currentItems.length} line items · ${formatMoney(currentTotal)}`, { title: 'Create invoice?', confirmLabel: 'Create invoice' })) return;
 
     msg.textContent = ''; msg.className = 'auth-msg';
     saveBtn.disabled = true;
@@ -521,9 +542,35 @@ async function setInvoicePaid(inv, paid) {
 }
 
 // ---------- PDF ----------
+const PDF_CURRENCY_FONT_FILE = 'NotoSansDevanagari-Latin.ttf';
+const PDF_CURRENCY_FONT_FAMILY = 'NotoSansDevanagari';
+const formatPdfMoney = (value, supportsRupee) => supportsRupee
+  ? formatMoney(value)
+  : formatMoney(value).replace(/^₹/, 'Rs. ');
+
+async function registerPdfCurrencyFont(doc) {
+  try {
+    const response = await fetch('/assets/fonts/noto-sans-devanagari-latin.ttf');
+    if (!response.ok) throw new Error(`Font request failed (${response.status})`);
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    let binary = '';
+    for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+      binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+    }
+    doc.addFileToVFS(PDF_CURRENCY_FONT_FILE, btoa(binary));
+    doc.addFont(PDF_CURRENCY_FONT_FILE, PDF_CURRENCY_FONT_FAMILY, 'normal');
+    doc.addFont(PDF_CURRENCY_FONT_FILE, PDF_CURRENCY_FONT_FAMILY, 'bold');
+    return true;
+  } catch (error) {
+    console.warn('Invoice PDF rupee font unavailable; using an ASCII currency fallback.', error);
+    return false;
+  }
+}
+
 async function buildPDF({ doctor, start, end, items, total, invoiceNumber }) {
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+  const pdfSupportsRupee = await registerPdfCurrencyFont(doc);
   const W = doc.internal.pageSize.getWidth();
   const H = doc.internal.pageSize.getHeight();
   const M = 18;
@@ -578,10 +625,10 @@ async function buildPDF({ doctor, start, end, items, total, invoiceNumber }) {
       it.date ? fmtShort(it.date) : '—',
       it.label ? `${it.case_type} (${it.label})` : it.case_type,
       String(it.quantity),
-      `Rs. ${Number(it.unit_price).toFixed(2)}`,
-      `Rs. ${Number(it.amount).toFixed(2)}`,
+      formatPdfMoney(it.unit_price, pdfSupportsRupee),
+      formatPdfMoney(it.amount, pdfSupportsRupee),
     ]),
-    foot: [['', '', '', 'Total', `Rs. ${Number(total).toFixed(2)}`]],
+    foot: [['', '', '', 'Total', formatPdfMoney(total, pdfSupportsRupee)]],
     margin: { left: M, right: M },
     styles: { font: 'helvetica', fontSize: 9, cellPadding: 3 },
     headStyles: { fillColor: [31, 58, 147], textColor: 255, fontStyle: 'bold' },
@@ -589,8 +636,8 @@ async function buildPDF({ doctor, start, end, items, total, invoiceNumber }) {
     columnStyles: {
       0: { cellWidth: 24 },
       2: { cellWidth: 14, halign: 'right' },
-      3: { cellWidth: 26, halign: 'right' },
-      4: { cellWidth: 28, halign: 'right' },
+      3: { cellWidth: 26, halign: 'right', ...(pdfSupportsRupee ? { font: PDF_CURRENCY_FONT_FAMILY } : {}) },
+      4: { cellWidth: 28, halign: 'right', ...(pdfSupportsRupee ? { font: PDF_CURRENCY_FONT_FAMILY } : {}) },
     },
   });
 

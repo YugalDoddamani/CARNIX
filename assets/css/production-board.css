@@ -137,6 +137,13 @@
   .prod-header-actions { width: 100%; justify-content: flex-start; }
   .prod-my-task { align-items: stretch; flex-direction: column; }
   .prod-my-task-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  /* On phones, let the page scroll rather than nesting a second scroll area in each lane. */
+  .prod-lane-cases { max-height: none; overflow: visible; }
+  .prod-action { min-height: 44px; padding: 8px 10px; font-size: 11px; }
+  .prod-case-select { min-height: 42px; margin-top: 5px; font-size: 11px; }
+  .prod-case-select input { width: 18px; height: 18px; }
+  .prod-assignment select { min-height: 42px; font-size: 11px; }
+  .prod-bulk-select-all { min-height: 40px; font-size: 11px; }
 }
 
 .prod-qc-item input[readonly] { background: var(--surface-soft); color: var(--text); font-weight: 650; }

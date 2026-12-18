@@ -1,4 +1,5 @@
 import { supabase } from '../supabase.js?v=20261212-ui';
+import { formatMoney } from '../formatting.js';
 import { showConfirm } from '../modal-dialogs.js?v=20261212-modal-system-1';
 import { notify } from '../ui-feedback.js?v=20261212-1';
 
@@ -31,7 +32,7 @@ function renderRows(list) {
     <tr data-id="${it.id}" class="price-row">
       <td data-label="Case Type"><b>${escapeHtml(it.case_type)}</b></td>
       <td data-label="Label">${escapeHtml(it.label)}</td>
-      <td data-label="Price" class="num">₹${Number(it.price).toFixed(2)}</td>
+      <td data-label="Price" class="num">${formatMoney(it.price)}</td>
       <td data-label="Active">
         <span class="badge ${it.active ? 'badge-success' : 'badge-neutral'}">
           ${it.active ? 'Active' : 'Inactive'}
@@ -56,7 +57,7 @@ function renderMobileRows(list) {
       </div>
       <div class="mcase-type">${escapeHtml(it.label)}</div>
       <div class="mcase-badges">
-        <span class="badge badge-primary">₹${Number(it.price).toFixed(2)}</span>
+        <span class="badge badge-primary">${formatMoney(it.price)}</span>
       </div>
     </div>
   `).join('');

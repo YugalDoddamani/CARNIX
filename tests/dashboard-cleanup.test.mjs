@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 const page = await readFile(new URL('../assets/js/pages/dashboard.js', import.meta.url), 'utf8');
-const styles = await readFile(new URL('../assets/css/dashboard-interactions.css', import.meta.url), 'utf8');
+const [styles, refinements] = await Promise.all([
+  readFile(new URL('../assets/css/dashboard-interactions.css', import.meta.url), 'utf8'),
+  readFile(new URL('../assets/css/refinements.css', import.meta.url), 'utf8'),
+]);
 
 test('dashboard keeps a clear title and primary action without transient greeting or eyebrow copy', () => {
   assert.match(page, /<h2>Dashboard<\/h2>/);
@@ -16,6 +19,12 @@ test('dashboard mobile layouts constrain rows and detail content to the viewport
   assert.match(styles, /\.dash-header,[\s\S]*?\.dash-detail-case\s*\{[^}]*min-width:\s*0;[^}]*max-width:\s*100%/);
   assert.match(styles, /@media \(max-width: 600px\)[\s\S]*?\.dash-row \{ display: grid; grid-template-columns: minmax\(0, 1fr\) auto/);
   assert.match(styles, /\.dash-panel-content \{ overflow-x: hidden; \}/);
+});
+
+test('dashboard follow-up rows identify cases and empty overdue state does not stretch to list height', () => {
+  assert.ok((page.match(/c\.patient_identifier \? ` · \$\{escapeHtml\(c\.patient_identifier\)\}` : ''/g) || []).length >= 2);
+  assert.match(refinements, /\.attention-grid \{ align-items:start;/);
+  assert.match(refinements, /\.attention-grid \.dash-empty \{ padding:9px 2px; text-align:left;/);
 });
 
 test('delivery calendar shows a dot per case and opens the selected date in the side panel', () => {

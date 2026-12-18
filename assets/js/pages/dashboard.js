@@ -1,4 +1,5 @@
 import { supabase } from '../supabase.js?v=20261212-ui';
+import { formatMoney } from '../formatting.js';
 
 let chartInstance = null;
 let chartThemeListenerAdded = false;
@@ -258,7 +259,7 @@ function dashboardCaseRow(c, filter) {
   return `<button class="dash-detail-row" type="button" data-dashboard-case-id="${escapeHtml(c.id)}" data-dashboard-case-filter="${escapeHtml(filter)}">
     <span class="dash-detail-main"><b>${escapeHtml(c.doctor_name || 'Unnamed clinic')}</b><small>${escapeHtml(caseType)}${c.patient_identifier ? ` · ${escapeHtml(c.patient_identifier)}` : ''}</small></span>
     <span class="dash-detail-side"><span class="dash-detail-status">${escapeHtml(detailStatus(c))}</span><small>${due}</small></span>
-    <span class="dash-detail-total">₹${caseTotal(c).toFixed(0)}</span>
+    <span class="dash-detail-total">${formatMoney(caseTotal(c))}</span>
   </button>`;
 }
 
@@ -267,7 +268,7 @@ function renderMobileRecentCase(c) {
   const type = c.case_stages?.[0]?.case_type ?? 'Case';
   const due = c.delivery_date ? `Due ${fmtShort(c.delivery_date)}` : 'No due date';
   return `<div class="dash-mobile-recent-row">
-    <button class="dash-mobile-recent-open" type="button" data-dashboard-case-id="${escapeHtml(c.id)}" data-dashboard-case-filter="all" aria-label="Open ${escapeHtml(c.doctor_name)} · ${escapeHtml(type)} · ${due} · ₹${caseTotal(c).toFixed(0)}">
+    <button class="dash-mobile-recent-open" type="button" data-dashboard-case-id="${escapeHtml(c.id)}" data-dashboard-case-filter="all" aria-label="Open ${escapeHtml(c.doctor_name)} · ${escapeHtml(type)} · ${due} · ${formatMoney(caseTotal(c))}">
       <b>${escapeHtml(c.doctor_name || 'Unnamed clinic')}</b><span>${escapeHtml(type)}</span>
     </button>
     <button class="badge badge-${cls} dash-status-trigger dash-mobile-recent-status" type="button" data-dashboard-status="${escapeHtml(filter)}" aria-haspopup="dialog">${escapeHtml(status)}</button>
@@ -280,7 +281,7 @@ function renderDashboardCaseDetail(c) {
     <button type="button" class="dash-detail-back" data-dashboard-back>Back to list</button>
     <div class="dash-detail-case-heading"><span class="dash-detail-status">${escapeHtml(detailStatus(c))}</span><h3>${escapeHtml(c.doctor_name || 'Unnamed clinic')}</h3><p>${escapeHtml(c.patient_identifier || 'Case')}</p></div>
     <dl class="dash-detail-facts"><div><dt>Received</dt><dd>${fmtShort(c.received_date)}</dd></div><div><dt>Expected delivery</dt><dd>${fmtShort(c.delivery_date)}</dd></div><div><dt>Payment status</dt><dd>${c.payment_status ? 'Paid' : 'Unpaid'}</dd></div></dl>
-    <section class="dash-detail-stages"><h4>Billable stages</h4>${stages.length ? stages.map(stage => `<div class="dash-detail-stage"><span>${escapeHtml(stage.case_type)}${stage.label ? ` · ${escapeHtml(stage.label)}` : ''}<small>${Number(stage.quantity)} × ₹${Number(stage.unit_price).toFixed(0)}</small></span><b>₹${Number(stage.amount).toFixed(0)}</b></div>`).join('') : '<p>No billable stages.</p>'}<div class="dash-detail-stage-total"><span>Case total</span><b>₹${caseTotal(c).toFixed(0)}</b></div></section>
+    <section class="dash-detail-stages"><h4>Billable stages</h4>${stages.length ? stages.map(stage => `<div class="dash-detail-stage"><span>${escapeHtml(stage.case_type)}${stage.label ? ` · ${escapeHtml(stage.label)}` : ''}<small>${Number(stage.quantity)} × ${formatMoney(stage.unit_price)}</small></span><b>${formatMoney(stage.amount)}</b></div>`).join('') : '<p>No billable stages.</p>'}<div class="dash-detail-stage-total"><span>Case total</span><b>${formatMoney(caseTotal(c))}</b></div></section>
     ${c.notes ? `<section class="dash-detail-notes"><h4>Case notes</h4><p>${escapeHtml(c.notes)}</p></section>` : ''}
     <a class="btn-primary dash-detail-open-case" href="#/cases">Open cases</a>
   </div>`;
@@ -382,7 +383,7 @@ export async function renderDashboard(user) {
     <div class="kpi-row">
       ${statCard('Active cases', active.length, `${dueSoon.length} due this week`, 'active')}
       ${statCard('Overdue', overdue.length, overdue.length ? 'Needs attention' : 'All on track', 'overdue', overdue.length ? 'danger' : '')}
-      ${statCard('Unpaid', '₹' + unpaidTotal.toFixed(0), `${unpaidCases.length} cases`, 'unpaid', 'warning')}
+      ${statCard('Unpaid', formatMoney(unpaidTotal), `${unpaidCases.length} cases`, 'unpaid', 'warning')}
       ${statCard('Delivered', deliveredThisMonth, 'This month', 'delivered-month', 'success')}
     </div>
 
@@ -396,7 +397,7 @@ export async function renderDashboard(user) {
         <div class="dash-list">
           ${dueSoon.length ? dueSoon.slice(0, 6).map(c => `
             <button class="dash-row" type="button" data-dashboard-case-id="${escapeHtml(c.id)}" data-dashboard-case-filter="due-soon">
-              <span class="dash-row-left"><b>${escapeHtml(c.doctor_name)}</b><span>${escapeHtml(c.case_stages?.[0]?.case_type ?? '—')}</span></span>
+              <span class="dash-row-left"><b>${escapeHtml(c.doctor_name)}</b><span>${escapeHtml(c.case_stages?.[0]?.case_type ?? '—')}${c.patient_identifier ? ` · ${escapeHtml(c.patient_identifier)}` : ''}</span></span>
               <span class="dash-row-right"><span class="dash-date">${fmtShort(c.delivery_date)}</span><span class="dash-pill primary">${dueLabel(c)}</span></span>
             </button>
           `).join('') : '<div class="dash-empty">Nothing due this week</div>'}
@@ -412,7 +413,7 @@ export async function renderDashboard(user) {
         <div class="dash-list">
           ${overdue.length ? overdue.slice(0, 6).map(c => `
             <button class="dash-row" type="button" data-dashboard-case-id="${escapeHtml(c.id)}" data-dashboard-case-filter="overdue">
-              <span class="dash-row-left"><b>${escapeHtml(c.doctor_name)}</b><span>${escapeHtml(c.case_stages?.[0]?.case_type ?? '—')}</span></span>
+              <span class="dash-row-left"><b>${escapeHtml(c.doctor_name)}</b><span>${escapeHtml(c.case_stages?.[0]?.case_type ?? '—')}${c.patient_identifier ? ` · ${escapeHtml(c.patient_identifier)}` : ''}</span></span>
               <span class="dash-row-right"><span class="dash-date overdue">${fmtShort(c.delivery_date)}</span><span class="dash-pill danger">${dueLabel(c)}</span></span>
             </button>
           `).join('') : '<div class="dash-empty">No overdue cases</div>'}
@@ -471,7 +472,7 @@ export async function renderDashboard(user) {
   <td class="dash-cell-doctor" data-label="Doctor"><button class="dash-case-table-trigger" type="button" data-dashboard-case-id="${escapeHtml(c.id)}" data-dashboard-case-filter="all">${escapeHtml(c.doctor_name)}</button></td>
   <td class="dash-cell-case" data-label="Case">${escapeHtml(c.case_stages?.[0]?.case_type ?? '—')}</td>
   <td class="dash-cell-delivery ${overdue ? 'cell-overdue' : ''}" data-label="Delivery">${fmtShort(c.delivery_date)}</td>
-  <td class="dash-cell-total" data-label="Total">₹${caseTotal(c).toFixed(0)}</td>
+  <td class="dash-cell-total" data-label="Total">${formatMoney(caseTotal(c))}</td>
   <td class="dash-cell-status" data-label="Status"><button class="badge badge-${cls} dash-status-trigger" type="button" data-dashboard-status="${escapeHtml(filter)}" aria-haspopup="dialog">${escapeHtml(status)}</button></td>
 </tr>
                 `;

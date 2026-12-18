@@ -68,6 +68,7 @@ function filterCases() {
     list = list.filter(c =>
       (c.doctor_name ?? '').toLowerCase().includes(q) ||
       (c.patient_identifier ?? '').toLowerCase().includes(q) ||
+      `${c.arch ?? ''} ${(c.tooth_units ?? []).join(' ')}`.toLowerCase().includes(q) ||
       (c.case_stages ?? []).some(s => `${s.case_type ?? ''} ${s.label ?? ''}`.toLowerCase().includes(q))
     );
   }
@@ -92,6 +93,85 @@ function trayOptions(selectedId = '', includeInactiveSelection = false) {
   const options = caseTrays.filter(tray => tray.active || (includeInactiveSelection && tray.id === selectedId))
     .map(tray => `<option value="${escapeAttr(tray.id)}" ${tray.id === selectedId ? 'selected' : ''}>${escapeHtml(tray.tray_code)}${tray.active ? '' : ' · inactive'}</option>`);
   return `<option value="">No tray assigned</option>${options.join('')}`;
+}
+
+const FDI_UPPER_UNITS = ['11','12','13','14','15','16','17','18','21','22','23','24','25','26','27','28','51','52','53','54','55','61','62','63','64','65'];
+const FDI_LOWER_UNITS = ['31','32','33','34','35','36','37','38','41','42','43','44','45','46','47','48','71','72','73','74','75','81','82','83','84','85'];
+const FDI_ALL_UNITS = [...FDI_UPPER_UNITS, ...FDI_LOWER_UNITS];
+const FDI_ARCH_OPTIONS = [
+  ['', 'Select arch'],
+  ['upper', 'Upper / maxillary'],
+  ['lower', 'Lower / mandibular'],
+  ['both', 'Both arches'],
+  ['not-applicable', 'Not applicable'],
+];
+function archLabel(value) { return FDI_ARCH_OPTIONS.find(([key]) => key === value)?.[1] || ''; }
+function renderArchUnitFields(prefix, selectedArch = '', selectedUnits = []) {
+  const archOptions = FDI_ARCH_OPTIONS.map(([value, label]) => `<option value="${value}" ${value === selectedArch ? 'selected' : ''}>${label}</option>`).join('');
+  const chips = selectedUnits.map(unit => `<span class="case-tooth-chip">${escapeHtml(unit)}<button type="button" data-remove-tooth="${escapeAttr(unit)}" aria-label="Remove tooth ${escapeAttr(unit)}">×</button></span>`).join('');
+  return `
+    <label class="field"><span>Arch <small class="case-optional-label">Optional</small></span>
+      <select id="${prefix}-arch">${archOptions}</select><small>Choose upper, lower, both, or not applicable.</small></label>
+    <div class="field case-tooth-field">
+      <label for="${prefix}-unit-choice">Tooth units <small class="case-optional-label">FDI numbers</small></label>
+      <div class="case-tooth-picker"><select id="${prefix}-unit-choice" aria-label="Choose a tooth number"><option value="">Choose a tooth</option></select><button type="button" class="btn-ghost" data-add-tooth="${prefix}">Add tooth</button></div>
+      <div class="case-tooth-chips" id="${prefix}-tooth-chips" aria-live="polite">${chips || '<span class="case-tooth-empty">No tooth numbers selected</span>'}</div>
+      <small id="${prefix}-tooth-help">Select multiple teeth for bridges or full-arch work. Leave blank for appliances without tooth-specific units.</small>
+      <p class="case-tooth-error" id="${prefix}-tooth-error" role="status" aria-live="polite"></p>
+    </div>`;
+}
+function wireArchUnitFields(root, prefix, initialUnits = []) {
+  const archSelect = root.querySelector(`#${prefix}-arch`);
+  const unitSelect = root.querySelector(`#${prefix}-unit-choice`);
+  const chipContainer = root.querySelector(`#${prefix}-tooth-chips`);
+  const errorEl = root.querySelector(`#${prefix}-tooth-error`);
+  const selectedUnits = new Set(initialUnits.filter(unit => FDI_ALL_UNITS.includes(String(unit))).map(String));
+  const groupedOptions = (label, units) => units.length
+    ? `<optgroup label="${label}">${units.map(unit => `<option value="${unit}">${unit}</option>`).join('')}</optgroup>` : '';
+  const renderPicker = () => {
+    const arch = archSelect.value;
+    const upper = arch === 'lower' || arch === 'not-applicable' ? [] : FDI_UPPER_UNITS;
+    const lower = arch === 'upper' || arch === 'not-applicable' ? [] : FDI_LOWER_UNITS;
+    unitSelect.innerHTML = `<option value="">Choose a tooth</option>${groupedOptions('Upper / maxillary', upper)}${groupedOptions('Lower / mandibular', lower)}`;
+  };
+  const validationMessage = () => {
+    const arch = archSelect.value;
+    const units = [...selectedUnits];
+    if (units.length && !arch) return 'Choose an arch for the selected tooth numbers.';
+    if (arch === 'not-applicable' && units.length) return 'Remove tooth numbers or choose an arch that applies.';
+    if (arch === 'upper' && units.some(unit => !FDI_UPPER_UNITS.includes(unit))) return 'One or more selected teeth are not in the upper arch.';
+    if (arch === 'lower' && units.some(unit => !FDI_LOWER_UNITS.includes(unit))) return 'One or more selected teeth are not in the lower arch.';
+    return '';
+  };
+  const renderChips = () => {
+    const units = FDI_ALL_UNITS.filter(unit => selectedUnits.has(unit));
+    chipContainer.innerHTML = units.length
+      ? units.map(unit => `<span class="case-tooth-chip">${unit}<button type="button" data-remove-tooth="${unit}" aria-label="Remove tooth ${unit}">×</button></span>`).join('')
+      : '<span class="case-tooth-empty">No tooth numbers selected</span>';
+    errorEl.textContent = validationMessage();
+  };
+  archSelect.addEventListener('change', () => { renderPicker(); renderChips(); });
+  root.querySelector(`[data-add-tooth="${prefix}"]`).addEventListener('click', () => {
+    const unit = unitSelect.value;
+    if (unit) selectedUnits.add(unit);
+    unitSelect.value = '';
+    renderChips();
+  });
+  chipContainer.addEventListener('click', event => {
+    const removeButton = event.target.closest('[data-remove-tooth]');
+    if (!removeButton) return;
+    selectedUnits.delete(removeButton.dataset.removeTooth);
+    renderChips();
+  });
+  renderPicker();
+  renderChips();
+  return {
+    arch: () => archSelect.value || null,
+    units: () => FDI_ALL_UNITS.filter(unit => selectedUnits.has(unit)),
+    validate: validationMessage,
+    focus: () => archSelect.focus(),
+    reset: () => { selectedUnits.clear(); archSelect.value = ''; renderPicker(); renderChips(); },
+  };
 }
 
 function fmtDate(d) {
@@ -161,6 +241,7 @@ function renderRows(list) {
       <td data-label="Case">
         <div class="cell-main">${escapeHtml(primaryType)}${stageNote}</div>
         ${stages.length > 1 ? `<div class="cell-sub">${stages.length} stages</div>` : ''}
+        ${c.arch || c.tooth_units?.length ? `<div class="cell-sub">${escapeHtml([archLabel(c.arch), (c.tooth_units || []).join(', ')].filter(Boolean).join(' · '))}</div>` : ''}
       </td>
       <td data-label="Delivery" class="${isOverdue(c) ? 'cell-overdue' : ''}">${fmtShort(c.delivery_date)}</td>
       <td data-label="Status">
@@ -196,6 +277,7 @@ function renderMobileRows(list) {
         </div>
         ${c.patient_identifier ? `<div class="mcase-reference">${escapeHtml(c.patient_identifier)}</div>` : ''}
         <div class="mcase-type">${escapeHtml(primaryType)}${stageNote}</div>
+        ${c.arch || c.tooth_units?.length ? `<div class="mcase-reference">${escapeHtml([archLabel(c.arch), (c.tooth_units || []).join(', ')].filter(Boolean).join(' · '))}</div>` : ''}
         <div class="mcase-dates">
           <span>${received}</span>
           <span class="mcase-arrow">→</span>
@@ -514,6 +596,8 @@ function renderDetail(c) {
           <div class="detail-item"><span>Received</span><b>${fmtDate(c.received_date)}</b></div>
           <div class="detail-item"><span>Delivery</span><b class="${isOverdue(c) ? 'cell-overdue' : ''}">${fmtDate(c.delivery_date)}</b></div>
           <div class="detail-item"><span>Delivered at</span><b>${fmtDate(c.delivered_at)}</b></div>
+          <div class="detail-item"><span>Arch</span><b>${escapeHtml(archLabel(c.arch) || '—')}</b></div>
+          <div class="detail-item"><span>Tooth units · FDI</span><b>${escapeHtml((c.tooth_units || []).join(', ') || '—')}</b></div>
         </div>
 
         <div class="detail-section">
@@ -672,6 +756,7 @@ function renderEditForm(c) {
                 <input type="text" id="e-patient" value="${escapeAttr(c.patient_identifier ?? '')}" /></label>
               <label class="field"><span>Assigned tray</span>
                 <select id="e-tray">${trayOptions(c.tray_id ?? '', true)}</select><small>Pre-assign a physical tray before dispatch (up to 30 cases).</small></label>
+              ${renderArchUnitFields('e', c.arch ?? '', c.tooth_units ?? [])}
             </div>
           </div>
 
@@ -708,6 +793,7 @@ function wireEdit(c) {
   const root = document.getElementById('modal-root');
   const stagesList = root.querySelector('#edit-stages');
   const totalEl = root.querySelector('#edit-total');
+  const archUnits = wireArchUnitFields(root, 'e', c.tooth_units ?? []);
 
   function recalcTotals() {
     let total = 0;
@@ -782,6 +868,12 @@ function wireEdit(c) {
     if (!newStages.length) {
       msg.textContent = 'Add at least one stage.'; msg.className = 'auth-msg error'; return;
     }
+    const archUnitError = archUnits.validate();
+    if (archUnitError) {
+      msg.textContent = archUnitError; msg.className = 'auth-msg error';
+      archUnits.focus();
+      return;
+    }
 
     const saveBtn = root.querySelector('#edit-save');
     saveBtn.disabled = true; saveBtn.textContent = 'Saving…';
@@ -793,6 +885,8 @@ function wireEdit(c) {
       doctor_name:        root.querySelector('#e-doctor').selectedOptions[0]?.dataset.name ?? '',
       patient_identifier: root.querySelector('#e-patient').value.trim() || null,
       tray_id:            root.querySelector('#e-tray').value || null,
+      arch:               archUnits.arch(),
+      tooth_units:        archUnits.units(),
     }).eq('id', c.id);
 
     if (upErr) {
@@ -902,6 +996,7 @@ export async function renderNewCase() {
             </div>
             <label class="field"><span>Assigned tray <small class="case-optional-label">Optional</small></span>
               <select id="f-tray">${trayOptions()}</select><small>Choose where this case will be packed, or leave unassigned.</small></label>
+            ${renderArchUnitFields('f')}
           </div>
           <details class="case-optional-details">
             <summary><span>More details</span><small>Patient reference and notes</small></summary>
@@ -935,6 +1030,7 @@ export async function renderNewCase() {
 
         <div class="form-actions">
           <a href="#/cases" class="btn-ghost">Cancel</a>
+          <button type="submit" class="btn-ghost" id="save-add-case">Save &amp; Add Another</button>
           <button type="submit" class="btn-primary" id="save-case">Save Case</button>
         </div>
       </div>
@@ -946,9 +1042,11 @@ export function wireNewCase() {
   const form = document.getElementById('case-form');
   const msg  = document.getElementById('case-msg');
   const saveBtn = document.getElementById('save-case');
+  const saveAddBtn = document.getElementById('save-add-case');
   const stagesList = document.getElementById('stages-list');
   const totalEl = document.getElementById('case-total');
   const doctorSelect = document.getElementById('f-doctor');
+  const archUnits = wireArchUnitFields(form, 'f');
   const doctorPanel = document.getElementById('new-doctor-panel');
   const doctorNameInput = document.getElementById('new-doctor-name');
   const doctorClinicInput = document.getElementById('new-doctor-clinic');
@@ -1108,6 +1206,13 @@ export function wireNewCase() {
       msg.className = 'case-form-message error';
       return;
     }
+    const archUnitError = archUnits.validate();
+    if (archUnitError) {
+      msg.textContent = archUnitError;
+      msg.className = 'case-form-message error';
+      archUnits.focus();
+      return;
+    }
     const selectedDeliveryDate = deliveryInput.value;
     const earliestDeliveryDate = minimumDeliveryDate(receivedInput.value, minimumDays);
     if (selectedDeliveryDate && !isDeliveryDateAvailable(selectedDeliveryDate, earliestDeliveryDate)) {
@@ -1117,8 +1222,11 @@ export function wireNewCase() {
       return;
     }
 
+    const isSaveAndAdd = e.submitter?.id === 'save-add-case';
     saveBtn.disabled = true;
-    saveBtn.textContent = 'Saving…';
+    saveAddBtn.disabled = true;
+    if (isSaveAndAdd) saveAddBtn.textContent = 'Saving…';
+    else saveBtn.textContent = 'Saving…';
     try {
       const { data: { user: signedInUser }, error: userError } = await supabase.auth.getUser();
       if (userError || !signedInUser) throw new Error(userError?.message || 'Your session expired. Sign in again.');
@@ -1131,6 +1239,8 @@ export function wireNewCase() {
         doctor_name:        doctorSelect.selectedOptions[0]?.dataset.name ?? '',
         patient_identifier: document.getElementById('f-patient').value.trim() || null,
         tray_id:            document.getElementById('f-tray').value || null,
+        arch:               archUnits.arch(),
+        tooth_units:        archUnits.units(),
         notes:              document.getElementById('f-notes').value.trim() || null,
         status:             'in-queue',
         payment_status:     false,
@@ -1147,6 +1257,25 @@ export function wireNewCase() {
       }
 
       casesPage = 1;
+      if (isSaveAndAdd) {
+        document.getElementById('f-patient').value = '';
+        document.getElementById('f-notes').value = '';
+        document.getElementById('f-tray').value = '';
+        archUnits.reset();
+        form.querySelector('.case-optional-details').open = true;
+        stagesList.replaceChildren();
+        addStage();
+        msg.textContent = 'Case saved. Add the next case details below.';
+        msg.className = 'case-form-message success';
+        notify('Case created · ready for another');
+        saveBtn.disabled = false;
+        saveBtn.textContent = 'Save Case';
+        saveAddBtn.disabled = false;
+        saveAddBtn.textContent = 'Save & Add Another';
+        document.getElementById('f-patient').focus();
+        checkDeliveryCapacity();
+        return;
+      }
       notify('Case created');
       window.location.hash = '#/cases';
     } catch (error) {
@@ -1157,6 +1286,8 @@ export function wireNewCase() {
       msg.scrollIntoView({ behavior: 'smooth', block: 'center' });
       saveBtn.disabled = false;
       saveBtn.textContent = 'Save Case';
+      saveAddBtn.disabled = false;
+      saveAddBtn.textContent = 'Save & Add Another';
     }
   });
 }

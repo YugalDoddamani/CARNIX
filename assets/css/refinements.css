@@ -371,8 +371,21 @@ body:not(.is-admin) .nav-group-label.admin-only { display:none!important; }
 .case-form-message { margin:0 0 12px; }
 .case-form-message:empty { display:none; }
 .case-form-message.error { padding:9px 11px; border:1px solid color-mix(in srgb,var(--danger) 28%,var(--border)); border-radius:8px; background:var(--danger-soft); color:var(--danger); font-size:11px; line-height:1.45; }
+.case-form-message.success { padding:9px 11px; border:1px solid color-mix(in srgb,var(--success) 28%,var(--border)); border-radius:8px; background:var(--success-soft); color:var(--success); font-size:11px; line-height:1.45; }
 .case-optional-label { margin-left:5px; color:var(--text-muted); font-size:9px; font-weight:500; }
+.case-tooth-picker { display:flex; gap:7px; }
+.case-tooth-picker select { min-width:0; flex:1; }
+.case-tooth-picker button { flex:none; min-height:38px; }
+.case-tooth-chips { display:flex; min-height:25px; flex-wrap:wrap; gap:5px; margin-top:7px; }
+.case-tooth-chip { display:inline-flex; align-items:center; gap:5px; padding:3px 5px 3px 8px; border:1px solid var(--border); border-radius:5px; color:var(--primary); background:var(--primary-soft); font-size:10px; font-weight:650; }
+.case-tooth-chip button { display:grid; width:20px; height:20px; place-items:center; padding:0; border:0; border-radius:4px; color:inherit; background:transparent; cursor:pointer; }
+.case-tooth-chip button:hover { background:color-mix(in srgb,var(--primary) 12%,transparent); }
+.case-tooth-empty { align-self:center; color:var(--text-muted); font-size:10px; }
+.case-tooth-error { margin:0; color:var(--danger); font-size:10px; line-height:1.4; }
+.case-tooth-error:empty { display:none; }
+.prod-case-arch-units,.p2-case-arch-units { margin:3px 0 0; color:var(--primary); font-size:10px; font-weight:620; }
 @media(max-width:600px) {
-  .case-form .form-actions { position:sticky; z-index:10; bottom:calc(var(--bottom-nav-h, 0px) + env(safe-area-inset-bottom)); margin:16px -14px -14px; padding:10px 14px; border-top:1px solid var(--border); background:color-mix(in srgb,var(--surface) 94%,transparent); box-shadow:0 -8px 24px rgb(18 32 46 / 9%); backdrop-filter:blur(12px); }
-  .case-form .form-actions > * { flex:1; min-height:44px; justify-content:center; }
+  .case-form .form-actions { position:sticky; z-index:10; bottom:calc(var(--bottom-nav-h, 0px) + env(safe-area-inset-bottom)); display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:16px -14px -14px; padding:10px 14px; border-top:1px solid var(--border); background:color-mix(in srgb,var(--surface) 94%,transparent); box-shadow:0 -8px 24px rgb(18 32 46 / 9%); backdrop-filter:blur(12px); }
+  .case-form .form-actions > * { min-width:0; min-height:44px; justify-content:center; }
+  .case-form .form-actions #save-case { grid-column:1 / -1; }
 }

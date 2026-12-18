@@ -11,6 +11,8 @@ let casePage = 1;
 let productionTab = 'cases';
 const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 const statusLabel = value => String(value ?? '').replaceAll('-', ' ').replace(/\b\w/g, char => char.toUpperCase());
+const archLabel = value => ({ upper: 'Upper / maxillary', lower: 'Lower / mandibular', both: 'Both arches', 'not-applicable': 'Not applicable' })[value] || '';
+const archUnitSummary = item => [archLabel(item.arch), (item.tooth_units || []).join(', ')].filter(Boolean).join(' · ');
 const dateLabel = value => value ? new Date(value.includes('T') ? value : `${value}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '—';
 const timeLabel = value => value ? new Date(value).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—';
 const latestByCase = rows => rows.reduce((map, row) => {
@@ -27,7 +29,7 @@ async function loadAllCases() {
   const rows = [];
   for (let page = 0; ; page += 1) {
     const { data, error } = await supabase.from('cases')
-      .select('id,received_date,doctor_name,patient_identifier,delivery_date,status,remake_of_case_id,created_at,case_stages(id,case_type,label,quantity,amount)')
+      .select('id,received_date,doctor_name,patient_identifier,delivery_date,status,arch,tooth_units,remake_of_case_id,created_at,case_stages(id,case_type,label,quantity,amount)')
       .order('received_date', { ascending: false }).order('id', { ascending: false })
       .range(page * 1000, (page + 1) * 1000 - 1);
     if (error) return { data: null, error };
@@ -162,7 +164,7 @@ function renderCaseDetail(item, reviewsByCase, activeCaseIds) {
   const billableStages = item.case_stages || [];
   return `<section class="p2-case-detail">
     <div class="p2-detail-toolbar"><a class="p2-back-link" href="#/production">← All cases</a><button class="p2-button p2-button-secondary" type="button" data-action="refresh">Refresh</button></div>
-    <header class="p2-detail-header"><div><span class="p2-status p2-status-${escapeHTML(item.status)}">${statusLabel(item.status)}</span><h1>${escapeHTML(item.doctor_name || 'Unnamed clinic')}</h1><p>${escapeHTML(item.patient_identifier || 'No patient reference')} · received ${dateLabel(item.received_date)}</p></div><div class="p2-detail-header-actions">${next ? `<button class="p2-button p2-button-primary" type="button" data-action="case-status" data-id="${escapeHTML(item.id)}" data-status="${escapeHTML(next[0])}">${escapeHTML(next[1])}</button>` : ''}${active && ['in-production', 'quality-check'].includes(item.status) ? `<button class="p2-button p2-button-secondary" type="button" data-action="qc-open" data-id="${escapeHTML(item.id)}">${item.status === 'quality-check' ? 'Review quality' : 'Submit QC'}</button>` : ''}${activeCaseIds.has(item.id) ? '<span class="p2-active-dispatch">On an active dispatch</span>' : ''}</div></header>
+    <header class="p2-detail-header"><div><span class="p2-status p2-status-${escapeHTML(item.status)}">${statusLabel(item.status)}</span><h1>${escapeHTML(item.doctor_name || 'Unnamed clinic')}</h1><p>${escapeHTML(item.patient_identifier || 'No patient reference')} · received ${dateLabel(item.received_date)}</p>${archUnitSummary(item) ? `<p class="p2-case-arch-units">${escapeHTML(archUnitSummary(item))}</p>` : ''}</div><div class="p2-detail-header-actions">${next ? `<button class="p2-button p2-button-primary" type="button" data-action="case-status" data-id="${escapeHTML(item.id)}" data-status="${escapeHTML(next[0])}">${escapeHTML(next[1])}</button>` : ''}${active && ['in-production', 'quality-check'].includes(item.status) ? `<button class="p2-button p2-button-secondary" type="button" data-action="qc-open" data-id="${escapeHTML(item.id)}">${item.status === 'quality-check' ? 'Review quality' : 'Submit QC'}</button>` : ''}${activeCaseIds.has(item.id) ? '<span class="p2-active-dispatch">On an active dispatch</span>' : ''}</div></header>
     <section class="p2-detail-section"><div class="p2-section-heading"><div><h2>Case progress</h2><p>Follow each stage from intake through delivery.</p></div><span class="p2-detail-due">${item.delivery_date ? `Promised ${dateLabel(item.delivery_date)}` : 'No promised date'}</span></div>${renderWorkflowTimeline(item)}</section>
     <div class="p2-detail-grid">
       <div class="p2-detail-main">
@@ -235,7 +237,7 @@ function renderCaseList(reviewsByCase, activeCaseIds) {
     if (!caseSearch.trim()) return true;
     const query = caseSearch.trim().toLowerCase();
     const stages = (item.case_stages || []).map(stage => `${stage.case_type || ''} ${stage.label || ''}`).join(' ');
-    return [item.doctor_name, item.patient_identifier, item.status, stages].some(value => String(value || '').toLowerCase().includes(query));
+    return [item.doctor_name, item.patient_identifier, item.status, stages, archUnitSummary(item)].some(value => String(value || '').toLowerCase().includes(query));
   });
   const page = pageWindow(filtered, casePage, 20);
   casePage = page.page;

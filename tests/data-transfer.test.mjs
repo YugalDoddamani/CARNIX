@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-const source = await readFile(new URL('../assets/js/data-transfer.js', import.meta.url), 'utf8');
+const [source, archMigration] = await Promise.all([
+  readFile(new URL('../assets/js/data-transfer.js', import.meta.url), 'utf8'),
+  readFile(new URL('../sql/20261218134000_case_arch_tooth_units.sql', import.meta.url), 'utf8'),
+]);
 const transfer = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
 
 const id = '46aa45ad-dab6-48dd-b2ec-0d80d9af8a33';
@@ -38,6 +41,23 @@ test('case upserts normalize allowed fields and exclude workflow/billing columns
   assert.equal(result.ready[0].row.payment_status, undefined);
   assert.deepEqual(new Set(result.ignoredFields), new Set(['status', 'payment_status', 'invoice_id', 'created_by']));
   assert.deepEqual(result.errors, []);
+});
+
+test('case arch and FDI tooth units import as typed values and reject conflicting arch selections', () => {
+  const imported = transfer.prepareImportRows('cases', [{
+    id, doctor_name: 'Dr. Test', received_date: '2026-12-12', arch: 'both', tooth_units: '["11","36"]',
+  }], new Set());
+  assert.deepEqual(imported.errors, []);
+  assert.equal(imported.ready[0].row.arch, 'both');
+  assert.deepEqual(imported.ready[0].row.tooth_units, ['11', '36']);
+
+  const conflict = transfer.prepareImportRows('cases', [{
+    id, doctor_name: 'Dr. Test', received_date: '2026-12-12', arch: 'upper', tooth_units: '["36"]',
+  }], new Set());
+  assert.match(conflict.errors[0], /Upper arch cases/);
+  assert.match(archMigration, /cases_arch_tooth_units_consistency_check/);
+  assert.match(archMigration, /tooth_units text\[\] NOT NULL DEFAULT '\{\}'::text\[\]/);
+  assert.match(archMigration, /arch = CASE WHEN v_row \? 'arch'/);
 });
 
 test('new related records require validated fields and preserve typed values', () => {

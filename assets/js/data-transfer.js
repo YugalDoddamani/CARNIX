@@ -4,7 +4,7 @@ export const EXPORT_TABLES = [
 ];
 
 export const TABLE_FIELDS = {
-  cases: ['id', 'received_date', 'doctor_name', 'patient_identifier', 'delivery_date', 'delivered_at', 'status', 'notes', 'created_by', 'created_at', 'updated_at', 'remake_of_case_id'],
+  cases: ['id', 'received_date', 'doctor_name', 'patient_identifier', 'delivery_date', 'arch', 'tooth_units', 'delivered_at', 'status', 'notes', 'created_by', 'created_at', 'updated_at', 'remake_of_case_id'],
   case_stages: ['id', 'case_id', 'position', 'case_type', 'label', 'unit_price', 'quantity', 'amount', 'created_at'],
   inventory: ['id', 'name', 'category', 'unit', 'quantity', 'min_quantity', 'vendor', 'notes', 'updated_at'],
   expenses: ['id', 'date', 'category', 'vendor', 'description', 'amount', 'payment_type', 'status', 'paid_from', 'frequency', 'is_asset', 'notes', 'created_by', 'created_at'],
@@ -19,7 +19,7 @@ export const TABLE_FIELDS = {
 
 export const IMPORT_ORDER = ['cases', 'case_stages', 'inventory', 'expenses', 'price_list', 'production_tasks'];
 export const IMPORT_FIELDS = {
-  cases: ['received_date', 'doctor_name', 'patient_identifier', 'delivery_date', 'notes', 'remake_of_case_id'],
+  cases: ['received_date', 'doctor_name', 'patient_identifier', 'delivery_date', 'arch', 'tooth_units', 'notes', 'remake_of_case_id'],
   case_stages: ['case_id', 'position', 'case_type', 'label', 'unit_price', 'quantity'],
   inventory: ['name', 'category', 'unit', 'quantity', 'min_quantity', 'vendor', 'notes'],
   expenses: ['date', 'category', 'vendor', 'description', 'amount', 'payment_type', 'status', 'paid_from', 'frequency', 'is_asset', 'notes'],
@@ -37,14 +37,14 @@ const REQUIRED_FOR_NEW = {
   production_tasks: ['case_id', 'title'],
 };
 const NULLABLE_FIELDS = new Set([
-  'patient_identifier', 'delivery_date', 'notes', 'remake_of_case_id', 'label',
+  'patient_identifier', 'delivery_date', 'arch', 'notes', 'remake_of_case_id', 'label',
   'category', 'unit', 'vendor', 'description', 'payment_type', 'status', 'paid_from',
   'frequency', 'instructions',
 ]);
 const NUMBER_FIELDS = new Set(['position', 'unit_price', 'quantity', 'min_quantity', 'amount', 'price']);
 const BOOLEAN_FIELDS = new Set(['is_asset', 'active', 'payment_status']);
 const DEFAULT_ON_CSV_BLANK = new Set([
-  'case_stages.position', 'case_stages.quantity', 'inventory.quantity', 'inventory.min_quantity',
+  'cases.tooth_units', 'case_stages.position', 'case_stages.quantity', 'inventory.quantity', 'inventory.min_quantity',
   'expenses.status', 'expenses.is_asset', 'price_list.active', 'production_tasks.position',
 ]);
 export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -110,6 +110,24 @@ function normaliseField(table, field, rawValue) {
     const value = String(rawValue).trim();
     return UUID_PATTERN.test(value) ? { value } : { error: `${field} must be a UUID.` };
   }
+  if (field === 'arch') {
+    const value = String(rawValue).trim();
+    return ['upper', 'lower', 'both', 'not-applicable'].includes(value)
+      ? { value } : { error: 'arch must be upper, lower, both, or not-applicable.' };
+  }
+  if (field === 'tooth_units') {
+    let units;
+    if (Array.isArray(rawValue)) units = rawValue.map(value => String(value).trim());
+    else {
+      const source = String(rawValue).trim();
+      try { units = source.startsWith('[') ? JSON.parse(source).map(value => String(value).trim()) : source.split(',').map(value => value.trim()).filter(Boolean); }
+      catch { return { error: 'tooth_units must be a JSON array or comma-separated FDI tooth numbers.' }; }
+    }
+    const allowed = new Set(['11','12','13','14','15','16','17','18','21','22','23','24','25','26','27','28','31','32','33','34','35','36','37','38','41','42','43','44','45','46','47','48','51','52','53','54','55','61','62','63','64','65','71','72','73','74','75','81','82','83','84','85']);
+    if (!Array.isArray(units) || units.some(unit => !allowed.has(unit))) return { error: 'tooth_units must contain valid FDI tooth numbers.' };
+    if (new Set(units).size !== units.length) return { error: 'tooth_units cannot contain duplicate teeth.' };
+    return { value: units };
+  }
   if (NUMBER_FIELDS.has(field)) {
     const value = typeof rawValue === 'number' ? rawValue : Number(String(rawValue).trim());
     if (!Number.isFinite(value)) return { error: `${field} must be a valid number.` };
@@ -169,6 +187,16 @@ export function prepareImportRows(table, sourceRows, existingIds, now = new Date
       const result = normaliseField(table, field, rawValue);
       if (result.error) { rowError = result.error; break; }
       if (!result.omitted) output[field] = result.value;
+    }
+    if (!rowError && table === 'cases') {
+      const arch = output.arch ?? null;
+      const units = output.tooth_units ?? [];
+      const upper = new Set(['11','12','13','14','15','16','17','18','21','22','23','24','25','26','27','28','51','52','53','54','55','61','62','63','64','65']);
+      const lower = new Set(['31','32','33','34','35','36','37','38','41','42','43','44','45','46','47','48','71','72','73','74','75','81','82','83','84','85']);
+      if (units.length && !arch) rowError = 'Choose an arch when tooth units are provided.';
+      else if (arch === 'not-applicable' && units.length) rowError = 'A not-applicable arch cannot include tooth units.';
+      else if (arch === 'upper' && units.some(unit => !upper.has(unit))) rowError = 'Upper arch cases can only include upper FDI tooth numbers.';
+      else if (arch === 'lower' && units.some(unit => !lower.has(unit))) rowError = 'Lower arch cases can only include lower FDI tooth numbers.';
     }
     if (rowError) { errors.push(`Row ${rowNumber} (${idValue}): ${rowError}`); return; }
     if (!existing) {

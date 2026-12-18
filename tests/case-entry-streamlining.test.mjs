@@ -30,7 +30,29 @@ test('hidden add-doctor controls cannot block case submission and errors remain 
   assert.match(cases, /if \(!form\.reportValidity\(\)\)/);
   assert.match(cases, /case-form-message error/);
   assert.match(cases, /cleanupError[\s\S]*may need admin cleanup/);
-  assert.match(cases, /catch \(error\)[\s\S]*saveBtn\.disabled = false/);
+  assert.match(cases, /catch \(error\)[\s\S]*saveAddBtn\.disabled = false/);
+});
+
+test('Save and Add Another creates separate cases while keeping shared doctor and dates', () => {
+  assert.match(cases, /id="save-add-case">Save &amp; Add Another/);
+  assert.match(cases, /const isSaveAndAdd = e\.submitter\?\.id === 'save-add-case'/);
+  assert.match(cases, /document\.getElementById\('f-patient'\)\.value = ''/);
+  assert.match(cases, /document\.getElementById\('f-notes'\)\.value = ''/);
+  assert.match(cases, /document\.getElementById\('f-tray'\)\.value = ''/);
+  assert.match(cases, /stagesList\.replaceChildren\(\);\s*addStage\(\)/);
+  assert.match(cases, /saveAddBtn\.textContent = 'Save & Add Another'/);
+  assert.match(cases, /window\.location\.hash = '#\/cases'/);
+  assert.match(styles, /\.case-form-message\.success/);
+});
+
+test('case intake captures arch and multiple FDI tooth numbers for each record', () => {
+  assert.match(cases, /renderArchUnitFields\('f'\)/);
+  assert.match(cases, /renderArchUnitFields\('e', c\.arch \?\? '', c\.tooth_units \?\? \[\]\)/);
+  assert.match(cases, /arch:\s+archUnits\.arch\(\)/);
+  assert.match(cases, /tooth_units:\s+archUnits\.units\(\)/);
+  assert.match(cases, /One or more selected teeth are not in the upper arch/);
+  assert.match(cases, /Tooth units · FDI/);
+  assert.match(cases, /archUnits\.reset\(\)/);
 });
 
 test('adding a case stage moves keyboard focus to its case type', () => {
@@ -41,6 +63,6 @@ test('adding a case stage moves keyboard focus to its case type', () => {
 });
 
 test('case-entry changes are cache-busted in the application route loader and stylesheet', () => {
-  assert.match(app, /pages\/cases\.js\?v=20261212-case-intake/);
-  assert.match(html, /refinements\.css\?v=20261212-case-intake/);
+  assert.match(app, /pages\/cases\.js\?v=20261212-case-arch-units/);
+  assert.match(html, /refinements\.css\?v=20261212-case-arch-units/);
 });

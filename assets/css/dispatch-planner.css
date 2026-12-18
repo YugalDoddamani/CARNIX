@@ -207,8 +207,8 @@
 .dispatch-run-times .field span { color:var(--text-muted); font-size:9px; font-weight:650; }
 .dispatch-run-times input { width:100%; min-width:0; min-height:34px; padding:6px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font:inherit; font-size:9px; }
 .dispatch-run-times > button { grid-column:1/-1; min-height:34px; padding:6px 9px; font-size:9px; }
-.carnix-delayed-tooltip { position:fixed; z-index:3000; max-width:min(280px,calc(100vw - 24px)); padding:8px 10px; border:1px solid rgb(255 255 255 / 12%); border-radius:7px; background:#172638; box-shadow:0 7px 22px rgb(10 20 34 / 22%); color:#fff; font:500 11px/1.4 Inter,system-ui,sans-serif; text-align:center; pointer-events:none; animation:tooltip-appear .12s ease-out both; }
-.carnix-delayed-tooltip::before { position:absolute; top:-5px; left:50%; width:8px; height:8px; border-top:1px solid rgb(255 255 255 / 12%); border-left:1px solid rgb(255 255 255 / 12%); background:#172638; content:""; transform:translateX(-50%) rotate(45deg); }
-.carnix-delayed-tooltip.is-above::before { top:auto; bottom:-5px; border:0; border-right:1px solid rgb(255 255 255 / 12%); border-bottom:1px solid rgb(255 255 255 / 12%); }
+.carnix-delayed-tooltip { position:fixed; z-index:3000; max-width:min(280px,calc(100vw - 24px)); padding:8px 10px; border:1px solid rgb(103 186 244 / 38%); border-radius:7px; background:#0D0D0D; box-shadow:0 7px 22px rgb(0 0 0 / 48%); color:#FAFAFA; font:500 11px/1.4 Inter,system-ui,sans-serif; text-align:center; pointer-events:none; animation:tooltip-appear .12s ease-out both; }
+.carnix-delayed-tooltip::before { position:absolute; top:-5px; left:50%; width:8px; height:8px; border-top:1px solid rgb(103 186 244 / 38%); border-left:1px solid rgb(103 186 244 / 38%); background:#0D0D0D; content:""; transform:translateX(-50%) rotate(45deg); }
+.carnix-delayed-tooltip.is-above::before { top:auto; bottom:-5px; border:0; border-right:1px solid rgb(103 186 244 / 38%); border-bottom:1px solid rgb(103 186 244 / 38%); }
 @keyframes tooltip-appear { from { opacity:0; transform:translate(-50%,-3px); } to { opacity:1; transform:translate(-50%,0); } }
 @media (prefers-reduced-motion:reduce) { .carnix-delayed-tooltip { animation:none; } }

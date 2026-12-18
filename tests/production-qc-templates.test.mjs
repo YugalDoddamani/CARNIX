@@ -41,5 +41,5 @@ test('The collapsible panel is production-specific, open by default, and exposes
   assert.match(css, /workspace-collapsed-tool/);
   assert.match(css, /workspace-tool-link/);
   assert.match(app, /production-board\.js\?v=20261220-onyx-dismiss/);
-  assert.match(html, /app\.js\?v=20261220-connected-dispatch-workflow/);
+  assert.match(html, /app\.js\?v=20261218-global-notifications/);
 });

@@ -1,0 +1,54 @@
+/* Global activity drawer */
+.notifications-trigger { position:relative; display:grid; width:36px; height:35px; flex:none; place-items:center; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text-muted); cursor:pointer; }
+.notifications-trigger:hover,.notifications-trigger[aria-expanded="true"] { border-color:var(--primary); background:var(--primary-soft); color:var(--primary); }
+.notifications-trigger svg { width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.notifications-count { position:absolute; top:-6px; right:-6px; display:grid; min-width:17px; height:17px; place-items:center; padding:0 4px; border:2px solid var(--surface); border-radius:99px; background:var(--danger); color:#fff; font-size:8px; font-weight:800; line-height:1; }
+.notifications-count[hidden] { display:none!important; }
+.notifications-scrim { position:fixed; z-index:2800; inset:0; background:rgb(15 24 35 / 38%); opacity:0; transition:opacity .2s ease; }
+.notifications-scrim.is-open { opacity:1; }
+.notifications-panel { position:fixed; z-index:2801; inset:0 0 0 auto; display:flex; width:min(440px,100vw); flex-direction:column; padding-top:env(safe-area-inset-top); padding-bottom:env(safe-area-inset-bottom); border-left:1px solid var(--border); background:var(--surface); color:var(--text); box-shadow:-18px 0 48px rgb(15 24 35 / 18%); transform:translateX(102%); transition:transform .24s cubic-bezier(.2,.75,.25,1); }
+.notifications-panel.is-open { transform:translateX(0); }
+.notifications-panel-header { display:flex; align-items:flex-start; justify-content:space-between; gap:18px; padding:24px 22px 18px; border-bottom:1px solid var(--border); background:var(--surface); }
+.notifications-panel-header h2 { margin:5px 0 4px; color:var(--text); font-size:21px; letter-spacing:-.03em; }
+.notifications-panel-header p { color:var(--text-muted); font-size:11px; line-height:1.45; }
+.notifications-close { display:grid; width:34px; height:34px; flex:none; place-items:center; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text-muted); cursor:pointer; }
+.notifications-close:hover { border-color:var(--primary); color:var(--primary); }
+.notifications-close svg { width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; }
+.notifications-panel-tools { display:flex; min-height:46px; align-items:center; justify-content:space-between; gap:10px; padding:8px 22px; border-bottom:1px solid var(--border); background:var(--surface-soft); }
+.notifications-panel-tools > span { color:var(--text-muted); font-size:10px; font-weight:650; }
+.notifications-panel-tools button { min-height:29px; padding:5px 9px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:10px; font-weight:650; cursor:pointer; }
+.notifications-panel-tools button:hover { border-color:var(--primary); color:var(--primary); }
+.notifications-list { display:grid; align-content:start; gap:9px; flex:1; overflow:auto; padding:14px 14px 22px; overscroll-behavior:contain; }
+.notification-item { position:relative; display:grid; grid-template-columns:34px minmax(0,1fr); gap:10px; padding:13px; border:1px solid var(--border); border-radius:10px; background:var(--surface); box-shadow:0 2px 8px rgb(20 38 61 / 3%); }
+.notification-item.is-unread { border-color:color-mix(in srgb,var(--primary) 36%,var(--border)); background:color-mix(in srgb,var(--primary-soft) 30%,var(--surface)); }
+.notification-symbol { display:grid; width:32px; height:32px; place-items:center; border-radius:9px; background:var(--primary-soft); color:var(--primary); font-size:13px; font-weight:800; }
+.notification-item.is-action .notification-symbol { background:var(--warning-soft); color:var(--warning); }
+.notification-copy { display:grid; min-width:0; gap:5px; }
+.notification-copy header { display:flex; align-items:center; justify-content:space-between; gap:7px; }
+.notification-copy header b { color:var(--text); font-size:11px; line-height:1.35; }
+.notification-copy time { flex:none; color:var(--text-muted); font-size:9px; white-space:nowrap; }
+.notification-copy p { color:var(--text-muted); font-size:10px; line-height:1.5; overflow-wrap:anywhere; }
+.notification-meta { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:2px; }
+.notification-pill { padding:3px 6px; border-radius:99px; background:var(--surface-soft); color:var(--text-muted); font-size:8px; font-weight:750; text-transform:capitalize; }
+.notification-pill.is-high { background:var(--danger-soft); color:var(--danger); }
+.notification-action { justify-self:start; margin-top:3px; color:var(--primary); font-size:10px; font-weight:750; }
+.notification-action:hover { text-decoration:underline; }
+.notifications-partial-note { padding:8px 10px; border:1px solid var(--warning); border-radius:7px; background:var(--warning-soft); color:var(--text-muted); font-size:9px; }
+.notifications-empty,.notifications-loading,.notifications-error { display:grid; min-height:180px; place-content:center; gap:8px; padding:24px; color:var(--text-muted); text-align:center; font-size:11px; line-height:1.5; }
+.notifications-empty::before { display:grid; width:42px; height:42px; place-items:center; justify-self:center; border-radius:50%; background:var(--success-soft); color:var(--success); content:"✓"; font-size:18px; font-weight:750; }
+.notifications-empty b { color:var(--text); font-size:13px; }
+.notifications-error button { justify-self:center; padding:7px 11px; border:1px solid var(--border); border-radius:7px; background:var(--surface); color:var(--primary); cursor:pointer; }
+body.notifications-open { overflow:hidden; }
+:root[data-theme="dark"] .notifications-trigger { background:var(--surface); }
+:root[data-theme="dark"] .notifications-count { border-color:var(--surface); }
+:root[data-theme="dark"] .notifications-panel { box-shadow:-18px 0 48px rgb(0 0 0 / 42%); }
+@media(max-width:600px) {
+  .notifications-trigger { width:35px; height:35px; }
+  .notifications-panel { width:100vw; border-left:0; }
+  .notifications-panel-header { padding:20px 17px 15px; }
+  .notifications-panel-tools { padding-right:17px; padding-left:17px; }
+  .notifications-list { padding-right:10px; padding-left:10px; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .notifications-panel,.notifications-scrim { transition:none; }
+}

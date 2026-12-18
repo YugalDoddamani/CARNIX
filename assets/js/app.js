@@ -1,4 +1,5 @@
 import { supabase } from './supabase.js?v=20261212-ui';
+import { initializeNotifications } from './notifications.js?v=20261218-global-drawer';
 import { isDemoModeEnabled, renderDemoWorkbench, wireDemoWorkbench, getDemoState } from './demo-mode.js?v=20261217-demo-sandbox';
 import { renderRouteSkeleton } from './skeletons.js?v=20261216-layout-skeletons';
 import { renderPriceList, wirePriceList } from './pages/price-list.js?v=20261220-onyx-close';
@@ -71,6 +72,7 @@ document.body.classList.toggle('is-dispatch-operator', ['admin', 'management', '
 document.body.classList.toggle('is-delivery-agent', user.role === 'delivery_agent');
 document.body.classList.toggle('can-enter-cases', ['admin', 'management', 'reception'].includes(user.role));
 document.body.dataset.role = user.role;
+initializeNotifications({ id: session.user.id, role: user.role });
 if (user.role !== 'admin' && isDemoModeEnabled()) setDemoModeEnabled(false);
 
 function syncDemoChrome(enabled = isDemoModeEnabled()) {

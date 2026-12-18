@@ -14,7 +14,7 @@ import { renderProductionBoard, wireProductionBoard } from './pages/production-b
 import { renderDispatch, wireDispatch } from './pages/dispatch.js?v=20261220-onyx-dismiss';
 import { renderTickets, wireTickets } from './pages/tickets.js?v=20261220-onyx-close';
 import { renderActivityLog, wireActivityLog } from './pages/activity-log.js?v=20261220-onyx-dismiss';
-import { renderDoctorDirectory, wireDoctorDirectory } from './pages/doctor-directory.js?v=20261220-doctor-panel';
+import { renderDoctorDirectory, wireDoctorDirectory } from './pages/doctor-directory.js?v=20261220-doctor-panel-fix';
 import { renderDeliveryAgent, wireDeliveryAgent } from './pages/delivery-agent.js?v=20261220-onyx-dismiss';
 
 // The interface theme is a local preference; business data remains server-backed.

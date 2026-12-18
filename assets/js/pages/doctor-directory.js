@@ -12,7 +12,7 @@ const normalizeMapsUrl = value => {
   let url;
   try { url = new URL(raw); } catch { throw new Error('Enter a valid Google Maps link.'); }
   const host = url.hostname.toLowerCase();
-  const isGoogleMaps = (host === 'maps.app.goo.gl' || host === 'goo.gl' || (/^(?:[a-z0-9-]+\.)*google\.(?:com|co\.[a-z]{2}|[a-z]{2,})$/.test(host) && url.pathname.startsWith('/maps'));
+  const isGoogleMaps = host === 'maps.app.goo.gl' || host === 'goo.gl' || (/^(?:[a-z0-9-]+\.)*google\.(?:com|co\.[a-z]{2}|[a-z]{2,})$/.test(host) && url.pathname.startsWith('/maps'));
   if (!['http:', 'https:'].includes(url.protocol) || !isGoogleMaps) throw new Error('Use a Google Maps link (maps.app.goo.gl or google.com/maps).');
   return url.href;
 };

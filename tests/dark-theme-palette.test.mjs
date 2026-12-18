@@ -2,22 +2,27 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-const [variables, html, installStyles, workflowStyles] = await Promise.all([
+const [variables, html, installStyles, workflowStyles, dispatchStyles] = await Promise.all([
   readFile(new URL('../assets/css/variables.css', import.meta.url), 'utf8'),
   readFile(new URL('../app.html', import.meta.url), 'utf8'),
   readFile(new URL('../assets/css/pwa.css', import.meta.url), 'utf8'),
   readFile(new URL('../assets/css/phase2.css', import.meta.url), 'utf8'),
+  readFile(new URL('../assets/css/dispatch-planner.css', import.meta.url), 'utf8'),
 ]);
 
-test('dark theme uses the requested Unexis midnight, navy, blue, white, and black palette', () => {
+test('dark theme follows the Jet Black, Bold Blue, Light Blue, and Soft White palette', () => {
   const darkTheme = variables.match(/:root\[data-theme="dark"\]\s*\{([\s\S]*?)\n\}/)?.[1] || '';
-  assert.match(darkTheme, /--bg:\s*#030923/i);
-  assert.match(darkTheme, /--surface:\s*#041A53/i);
-  assert.match(darkTheme, /--primary:\s*#0059FF/i);
-  assert.match(darkTheme, /--text:\s*#FFFFFF/i);
-  assert.match(darkTheme, /rgb\(0 0 0 \/ 48%\)/);
-  assert.match(html, /variables\.css\?v=20261212-unexis-dark-palette/);
-  assert.match(installStyles, /--install-surface: #041A53/);
-  assert.match(installStyles, /--install-primary: #0059FF/);
-  assert.match(workflowStyles, /:root\[data-theme="dark"\] \.p2-message/);
+  assert.match(darkTheme, /--bg:\s*#0D0D0D/i);
+  assert.match(darkTheme, /--brand-blue:\s*#1E466B/i);
+  assert.match(darkTheme, /--accent-blue:\s*#67BAF4/i);
+  assert.match(darkTheme, /--soft-white:\s*#FAFAFA/i);
+  assert.match(darkTheme, /--surface:\s*color-mix\(in srgb, #1E466B 20%, #0D0D0D\)/i);
+  assert.match(darkTheme, /--text:\s*#FAFAFA/i);
+  assert.match(darkTheme, /rgb\(0 0 0 \/ 58%\)/);
+  assert.match(variables, /\.btn-primary,[\s\S]*?background: var\(--brand-blue\)/);
+  assert.match(html, /variables\.css\?v=20261218-jet-black-blue-palette/);
+  assert.match(installStyles, /--install-surface: color-mix\(in srgb, #1E466B 20%, #0D0D0D\)/);
+  assert.match(installStyles, /--install-primary: #1E466B/);
+  assert.match(workflowStyles, /background:#1E466B;color:#FAFAFA/);
+  assert.match(dispatchStyles, /background:#0D0D0D/);
 });

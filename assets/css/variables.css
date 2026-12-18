@@ -30,27 +30,30 @@
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  /* Unexis palette: midnight canvas, deep-navy surfaces, electric-blue actions. */
-  --bg: #030923;
-  --surface: #041A53;
-  --surface-hover: #0a245f;
-  --surface-soft: #07163f;
-  --border: rgb(255 255 255 / 14%);
-  --border-focus: #0059FF;
-  --text: #FFFFFF;
-  --text-muted: #B8C6E8;
-  --text-inverse: #030923;
-  --primary: #0059FF;
-  --primary-dark: #2673FF;
-  --primary-soft: rgb(0 89 255 / 20%);
+  /* 70/20/10 palette balance: Jet Black base, Bold Blue brand, Light Blue/Soft White accents. */
+  --bg: #0D0D0D;
+  --surface: color-mix(in srgb, #1E466B 20%, #0D0D0D);
+  --surface-hover: color-mix(in srgb, #1E466B 30%, #0D0D0D);
+  --surface-soft: color-mix(in srgb, #1E466B 25%, #0D0D0D);
+  --border: color-mix(in srgb, #1E466B 54%, #0D0D0D);
+  --border-focus: #67BAF4;
+  --text: #FAFAFA;
+  --text-muted: #B6BDC5;
+  --text-inverse: #0D0D0D;
+  --brand-blue: #1E466B;
+  --accent-blue: #67BAF4;
+  --soft-white: #FAFAFA;
+  --primary: #67BAF4;
+  --primary-dark: #2a5377;
+  --primary-soft: rgb(30 70 107 / 34%);
   --danger: #ff9a91;
-  --danger-soft: #4a2029;
+  --danger-soft: #3b2024;
   --success: #75dfb5;
-  --success-soft: #123f45;
+  --success-soft: #17322a;
   --warning: #ffd16a;
-  --warning-soft: #483711;
-  --shadow: 0 2px 18px rgb(0 0 0 / 48%);
-  --canvas-grid: rgb(255 255 255 / 4%);
+  --warning-soft: #3a301c;
+  --shadow: 0 2px 18px rgb(0 0 0 / 58%);
+  --canvas-grid: rgb(250 250 250 / 3%);
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { min-height: 100%; font-family: var(--font); color: var(--text); background: var(--bg); -webkit-font-smoothing: antialiased; }
@@ -67,3 +70,25 @@ a { color: var(--primary); text-decoration: none; }
 [hidden] { display: none !important; }
 :focus-visible { outline: 3px solid color-mix(in srgb, var(--primary) 70%, white); outline-offset: 2px; }
 ::selection { background: color-mix(in srgb, var(--primary) 24%, transparent); }
+
+/* Keep solid action fills on Bold Blue; reserve Light Blue for readable accents and focus. */
+:root[data-theme="dark"] .btn-primary,
+:root[data-theme="dark"] .prod-action-primary,
+:root[data-theme="dark"] .delivery-task-complete,
+:root[data-theme="dark"] .p2-button-primary,
+:root[data-theme="dark"] .demo-card-actions > button,
+:root[data-theme="dark"] .demo-case-actions button,
+:root[data-theme="dark"] .demo-stop-tasks button {
+  border-color: var(--brand-blue);
+  background: var(--brand-blue);
+  color: var(--soft-white);
+}
+:root[data-theme="dark"] .btn-primary:hover,
+:root[data-theme="dark"] .prod-action-primary:hover,
+:root[data-theme="dark"] .delivery-task-complete:hover,
+:root[data-theme="dark"] .p2-button-primary:hover { border-color:var(--primary-dark); background:var(--primary-dark); color:var(--soft-white); }
+:root[data-theme="dark"] .chip.active,
+:root[data-theme="dark"] .p2-tabs button[aria-pressed="true"] { background:var(--brand-blue); color:var(--soft-white); }
+:root[data-theme="dark"] .workspace-collapsed-count,
+:root[data-theme="dark"] .prod-stage-link.is-active .prod-stage-index,
+:root[data-theme="dark"] .dispatch-source-doctor.is-selected .dispatch-source-check { border-color:var(--brand-blue); background:var(--brand-blue); color:var(--soft-white); }

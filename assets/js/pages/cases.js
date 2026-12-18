@@ -582,7 +582,7 @@ function renderDetail(c) {
             <h3>${escapeHtml(c.doctor_name)}</h3>
             ${c.patient_identifier ? `<div class="case-modal-sub">${escapeHtml(c.patient_identifier)}</div>` : ''}
           </div>
-          <button class="modal-close" id="detail-close">×</button>
+          <button type="button" class="modal-close case-detail-close" id="detail-close" aria-label="Close case details" title="Close case details"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/icons/onyx.svg#close"/></svg></button>
         </div>
 
         <div class="case-modal-badges">

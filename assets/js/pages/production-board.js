@@ -26,12 +26,13 @@ let search = '';
 let selectedStage = 'to-start';
 const selectedCaseIds = new Set();
 const BULK_SELECTION_LIMIT = 100;
+let openInspectorCaseId = null;
 
 async function loadCases() {
   const rows = [];
   for (let page = 0; ; page += 1) {
     const { data, error } = await supabase.from('cases')
-      .select('id,received_date,doctor_name,patient_identifier,delivery_date,status,arch,tooth_units,tray_id,dispatch_trays(tray_code),updated_at,case_stages(id,case_type,label,quantity)')
+      .select('id,received_date,doctor_name,patient_identifier,delivery_date,status,arch,tooth_units,tray_id,dispatch_trays(tray_code),updated_at,case_stages(id,case_type,label,quantity,unit_price,amount)')
       .order('delivery_date', { ascending: true, nullsFirst: false }).order('id', { ascending: true })
       .range(page * 1000, (page + 1) * 1000 - 1);
     if (error) throw error;
@@ -182,7 +183,7 @@ function renderCaseCard(item) {
     ${needsReview ? `<p class="prod-case-alert">Last QC review needs another look${review.reason ? `: ${esc(review.reason)}` : '.'}</p>` : ''}
     ${item.status === 'delivery-failed' ? '<p class="prod-case-alert">Delivery failed. Check the dispatch record before returning this case to production.</p>' : ''}
     ${isBulkSelectable(item) || isQcSelectable(item) ? `<label class="prod-case-select"><input type="checkbox" data-bulk-case-id="${esc(item.id)}" ${selectedCaseIds.has(item.id) ? 'checked' : ''}/><span>${isQcSelectable(item) ? 'Select for quality check' : 'Select for batch update'}</span></label>` : ''}
-    <div class="prod-card-actions"><a class="prod-action prod-action-secondary" href="#/production?case=${encodeURIComponent(item.id)}">Open case details <span aria-hidden="true">→</span></a>${caseAction(item)}${canOverride ? `<button type="button" class="prod-action prod-action-override" data-qc-override="${esc(item.id)}">Override QC &amp; mark ready</button>` : ''}${assignmentControl(item)}</div>
+    <div class="prod-card-actions"><a class="prod-action prod-action-secondary" data-case-inspector="${esc(item.id)}" href="#/production?case=${encodeURIComponent(item.id)}">View case <span aria-hidden="true">→</span></a>${caseAction(item)}${canOverride ? `<button type="button" class="prod-action prod-action-override" data-qc-override="${esc(item.id)}">Override QC &amp; mark ready</button>` : ''}${assignmentControl(item)}</div>
   </article>`;
 }
 
@@ -225,6 +226,17 @@ function renderHistory() {
   return `<details class="prod-history"><summary>Dispatched and completed cases <span>${history.length}</span></summary><div class="prod-history-list">${history.map(item => `<div><span><b>${esc(item.patient_identifier || item.doctor_name || 'Case')}</b><small>${esc(item.doctor_name || 'Clinic not recorded')} · ${esc(dateText(item.delivery_date))}</small></span><span class="prod-case-status">${esc(statusText(item.status))}</span></div>`).join('') || '<p class="prod-lane-empty">No dispatched or completed cases match this search.</p>'}</div></details>`;
 }
 
+const CASE_WORKFLOW_STEPS = ['Logged', 'Received', 'Production', 'Quality check', 'Ready to dispatch', 'Dispatched', 'Delivered', 'Complete'];
+const caseWorkflowIndex = status => ({ 'in-queue': 0, received: 1, 'in-production': 2, returned: 2, 'quality-check': 3, 'ready-for-dispatch': 4, dispatched: 5, 'delivery-failed': 5, delivered: 6, complete: 7 }[status] ?? 0);
+function renderCaseInspector() {
+  const item = cases.find(row => row.id === openInspectorCaseId);
+  if (!item) return '';
+  const index = caseWorkflowIndex(item.status);
+  const review = latestReviews.get(item.id);
+  const stages = (item.case_stages || []).map(stage => `<li><span><b>${esc(stage.case_type || stage.label || 'Work')}</b><small>${esc(stage.label || '')}${Number(stage.quantity) > 1 ? ` · ×${Number(stage.quantity)}` : ''}</small></span></li>`).join('');
+  return `<div class="prod-case-inspector-backdrop" data-case-inspector-backdrop><aside class="prod-case-inspector" role="dialog" aria-modal="true" aria-labelledby="prod-inspector-title"><header class="prod-case-inspector-head"><div><span class="prod-case-inspector-kicker">CASE · ${esc(dateText(item.received_date))}</span><h2 id="prod-inspector-title">${esc(item.doctor_name || 'Clinic not recorded')}</h2><p>${esc(item.patient_identifier || `Case ${String(item.id).slice(0,8)}`)}${item.dispatch_trays?.tray_code ? ` · Tray ${esc(item.dispatch_trays.tray_code)}` : ''}</p></div><button type="button" class="prod-case-inspector-close" data-close-case-inspector aria-label="Close case details" title="Close case details"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/icons/onyx.svg#close"/></svg></button></header><div class="prod-case-inspector-scroll"><div class="prod-case-inspector-badges"><span class="prod-case-status">${esc(statusText(item.status))}</span><span class="prod-due ${dueInfo(item.delivery_date).className}">${esc(dueInfo(item.delivery_date).label)}</span></div><section class="prod-inspector-section"><header><div><h3>Case progress</h3><p>Current stage is highlighted.</p></div></header>${item.status === 'returned' || item.status === 'delivery-failed' ? `<p class="prod-inspector-exception">${item.status === 'returned' ? 'Returned to production' : 'Delivery needs attention'} · ${esc(statusText(item.status))}</p>` : ''}<ol class="prod-inspector-workflow">${CASE_WORKFLOW_STEPS.map((label, step) => { const state = step < index ? 'is-complete' : step === index ? 'is-current' : 'is-upcoming'; return `<li class="${state}" ${step === index ? 'aria-current="step"' : ''}><span class="prod-inspector-check" aria-hidden="true">${step < index ? '<svg viewBox="0 0 24 24"><use href="/assets/icons/onyx.svg#check"/></svg>' : step === index ? '<i></i>' : ''}</span><span><b>${label}</b><small>${step < index ? 'Complete' : step === index ? 'Current stage' : 'Not reached'}</small></span></li>`; }).join('')}</ol></section><section class="prod-inspector-section"><header><div><h3>Case details</h3><p>Intake and promised delivery</p></div></header><dl class="prod-inspector-facts"><div><dt>Doctor / clinic</dt><dd>${esc(item.doctor_name || '—')}</dd></div><div><dt>Patient reference</dt><dd>${esc(item.patient_identifier || '—')}</dd></div><div><dt>Received</dt><dd>${esc(dateText(item.received_date))}</dd></div><div><dt>Delivery due</dt><dd>${esc(dateText(item.delivery_date))}</dd></div><div><dt>Arch / tooth units</dt><dd>${esc(archSummary(item) || '—')}</dd></div></dl></section><section class="prod-inspector-section"><header><div><h3>Work stages</h3><p>Requested for this case</p></div></header><ul class="prod-inspector-work">${stages || '<li><span><b>No work stages listed</b></span></li>'}</ul></section><section class="prod-inspector-section"><header><div><h3>Quality check</h3><p>${review ? `Latest review · ${esc(statusText(review.outcome))}` : 'No review recorded yet'}</p></div></header>${review?.reason ? `<p class="prod-inspector-review-note">${esc(review.reason)}</p>` : '<p class="prod-inspector-empty">Review notes will appear here after a QC decision.</p>'}</section><footer class="prod-case-inspector-actions"><a class="prod-action prod-action-primary" href="#/production?case=${encodeURIComponent(item.id)}">Open full case record <span aria-hidden="true">→</span></a><button type="button" class="prod-action prod-action-secondary" data-close-case-inspector>Close</button></footer></div></aside></div>`;
+}
+
 function renderBoard() {
   if (isQcIssueReviewRoute()) return renderQcIssueReviewPage();
   return `<section class="prod-board-page">
@@ -235,6 +247,7 @@ function renderBoard() {
     <main class="prod-stage-content" id="prod-stage-content">${renderStage(STAGES.find(stage => stage.key === selectedStage) || STAGES[0])}</main>
     ${renderHistory()}
 `}
+    ${renderCaseInspector()}
   </section>`;
 }
 
@@ -367,7 +380,15 @@ export function wireProductionBoard() {
     }
 
   });
+  root.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && openInspectorCaseId) { openInspectorCaseId = null; paintBoard(); }
+  });
   root.addEventListener('click', async event => {
+    const closeInspector = event.target.closest('[data-close-case-inspector]');
+    if (closeInspector) { openInspectorCaseId = null; paintBoard(); return; }
+    if (event.target.matches('[data-case-inspector-backdrop]')) { openInspectorCaseId = null; paintBoard(); return; }
+    const inspectorLink = event.target.closest('[data-case-inspector]');
+    if (inspectorLink) { event.preventDefault(); openInspectorCaseId = inspectorLink.dataset.caseInspector; paintBoard(); root.querySelector('[data-close-case-inspector]')?.focus(); return; }
     if (event.target.closest('[data-qc-review-cancel]')) selectedCaseIds.clear();
     const stageSelect = event.target.closest('[data-stage-select]');
     if (stageSelect) { selectedStage = stageSelect.dataset.stageSelect; selectedCaseIds.clear(); paintBoard(); return; }

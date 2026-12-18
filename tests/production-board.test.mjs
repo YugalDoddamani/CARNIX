@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-const [board, migration, latestReviewMigration, technicianGuardMigration, bulkMigration, appHtml, css, workflowMigration, detail, app, qcBulkMigration] = await Promise.all([
+const [board, migration, latestReviewMigration, technicianGuardMigration, bulkMigration, appHtml, css, workflowMigration, detail, app, qcBulkMigration, casePage, refinementsCss] = await Promise.all([
   readFile(new URL('../assets/js/pages/production-board.js', import.meta.url), 'utf8'),
   readFile(new URL('../sql/20261216195649_admin_management_qc_override_and_production_lane.sql', import.meta.url), 'utf8'),
   readFile(new URL('../sql/20261216195721_qc_override_latest_review_guard.sql', import.meta.url), 'utf8'),
@@ -14,6 +14,8 @@ const [board, migration, latestReviewMigration, technicianGuardMigration, bulkMi
   readFile(new URL('../assets/js/pages/production.js', import.meta.url), 'utf8'),
   readFile(new URL('../assets/js/app.js', import.meta.url), 'utf8'),
   readFile(new URL('../sql/20261220120000_qc_bulk_pass_and_issue_reviews.sql', import.meta.url), 'utf8'),
+  readFile(new URL('../assets/js/pages/cases.js', import.meta.url), 'utf8'),
+  readFile(new URL('../assets/css/refinements.css', import.meta.url), 'utf8'),
 ]);
 
 test('production board shows the work queues and moves cases into QC before ready', () => {
@@ -22,7 +24,15 @@ test('production board shows the work queues and moves cases into QC before read
   assert.match(board, /title: 'Quality check'/);
   assert.match(app, /Ready for dispatch/);
   assert.match(board, /data-case-status="quality-check"/);
-  assert.match(board, /Open case details/);
+  assert.match(board, /View case/);
+  assert.match(board, /data-case-inspector/);
+  assert.match(board, /prod-inspector-workflow/);
+  assert.match(board, /aria-current="step"/);
+  assert.match(board, /data-close-case-inspector/);
+  assert.match(board, /onyx\.svg#close/);
+  assert.match(casePage, /case-detail-close/);
+  assert.match(casePage, /onyx\.svg#close/);
+  assert.match(refinementsCss, /#detail-close:hover/);
   assert.match(board, /renderProductionDetail/);
   assert.match(board, /submit_qc_pass_bulk/);
   assert.doesNotMatch(board, /data-case-status="ready-for-dispatch"/);

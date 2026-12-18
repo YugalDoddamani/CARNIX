@@ -194,3 +194,21 @@
   .dispatch-task-board .dispatch-case-choice > input[type="checkbox"] { width: 20px; height: 20px; }
   .dispatch-task-board .dispatch-case-choice select { min-height: 40px; }
 }
+
+.dispatch-date-field { margin:0 0 11px; }
+.dispatch-case-select-all { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:0 0 9px; padding:8px 9px; border:1px solid var(--border); border-radius:8px; background:var(--surface-soft); }
+.dispatch-case-select-all label { display:flex; align-items:center; gap:8px; color:var(--text); font-size:10px; font-weight:750; cursor:pointer; }
+.dispatch-case-select-all input { width:16px; height:16px; margin:0; accent-color:var(--primary); }
+.dispatch-case-select-all small { color:var(--text-muted); font-size:9px; text-align:right; }
+.dispatch-select-all-clinics { display:flex; align-items:center; gap:6px; padding:0; border:0; background:transparent; color:var(--primary); font:inherit; font-size:9px; font-weight:750; cursor:pointer; white-space:nowrap; }
+.dispatch-select-all-clinics .dispatch-column-count { min-width:22px; height:22px; font-size:9px; }
+.dispatch-run-times { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; padding:8px 0; border-top:1px solid var(--border); }
+.dispatch-run-times .field { display:grid; min-width:0; gap:4px; margin:0; }
+.dispatch-run-times .field span { color:var(--text-muted); font-size:9px; font-weight:650; }
+.dispatch-run-times input { width:100%; min-width:0; min-height:34px; padding:6px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font:inherit; font-size:9px; }
+.dispatch-run-times > button { grid-column:1/-1; min-height:34px; padding:6px 9px; font-size:9px; }
+.carnix-delayed-tooltip { position:fixed; z-index:3000; max-width:min(280px,calc(100vw - 24px)); padding:8px 10px; border:1px solid rgb(255 255 255 / 12%); border-radius:7px; background:#172638; box-shadow:0 7px 22px rgb(10 20 34 / 22%); color:#fff; font:500 11px/1.4 Inter,system-ui,sans-serif; text-align:center; pointer-events:none; animation:tooltip-appear .12s ease-out both; }
+.carnix-delayed-tooltip::before { position:absolute; top:-5px; left:50%; width:8px; height:8px; border-top:1px solid rgb(255 255 255 / 12%); border-left:1px solid rgb(255 255 255 / 12%); background:#172638; content:""; transform:translateX(-50%) rotate(45deg); }
+.carnix-delayed-tooltip.is-above::before { top:auto; bottom:-5px; border:0; border-right:1px solid rgb(255 255 255 / 12%); border-bottom:1px solid rgb(255 255 255 / 12%); }
+@keyframes tooltip-appear { from { opacity:0; transform:translate(-50%,-3px); } to { opacity:1; transform:translate(-50%,0); } }
+@media (prefers-reduced-motion:reduce) { .carnix-delayed-tooltip { animation:none; } }

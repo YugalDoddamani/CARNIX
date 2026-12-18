@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-const [migration, privacyMigration, app, html, planner, agent, directory, worker, middleware, controlPanel, workspaceCss, dispatchPage, boardCss, appendPickupMigration, routeCompletionMigration, deliveryAgentCss, pushFunction, appCss, batchMigration] = await Promise.all([
+const [migration, privacyMigration, app, html, planner, agent, directory, worker, middleware, controlPanel, workspaceCss, dispatchPage, boardCss, appendPickupMigration, routeCompletionMigration, deliveryAgentCss, pushFunction, appCss, batchMigration, routeTimesMigration] = await Promise.all([
   readFile(new URL('../sql/20261216190000_delivery_agent_routes_and_push.sql', import.meta.url), 'utf8'),
   readFile(new URL('../sql/20261216192000_delivery_agent_case_privacy_guard.sql', import.meta.url), 'utf8'),
   readFile(new URL('../assets/js/app.js', import.meta.url), 'utf8'),
@@ -22,6 +22,7 @@ const [migration, privacyMigration, app, html, planner, agent, directory, worker
   readFile(new URL('../supabase/functions/delivery-push/index.ts', import.meta.url), 'utf8'),
   readFile(new URL('../assets/css/app.css', import.meta.url), 'utf8'),
   readFile(new URL('../sql/20261218110000_dispatch_parent_batches_and_ready_case_dates.sql', import.meta.url), 'utf8'),
+  readFile(new URL('../sql/20261218181200_dispatch_route_timestamps.sql', import.meta.url), 'utf8'),
 ]);
 
 test('delivery role is restricted to assigned stops and is not granted case details', () => {
@@ -89,8 +90,20 @@ test('dispatch builds a clinic-group delivery list and can append a live pickup 
   assert.match(appendPickupMigration, /pickup_status='assigned'/);
   assert.match(pushFunction, /New clinic pickup added/);
   assert.match(dispatchPage, /Tray pool/);
-  assert.match(dispatchPage, /Prepare batch/);
-  assert.match(dispatchPage, /Create dispatch batch and pack trays/);
+  assert.match(dispatchPage, /Select cases/);
+  assert.match(dispatchPage, /Create case list &amp; continue/);
+  assert.match(dispatchPage, /dispatch-select-all/);
+  assert.match(dispatchPage, /data-tooltip="Select every available QC-passed case/);
+  assert.doesNotMatch(dispatchPage, /name="destination"|name="method"|name="courier_name"/);
+  assert.match(dispatchPage, /p_destination: 'Lab dispatch'/);
+  assert.match(dispatchPage, /p_method: 'Delivery agent'/);
+  assert.match(planner, /set_delivery_run_timestamps/);
+  assert.match(planner, /data-run-departed/);
+  assert.match(planner, /data-run-arrived/);
+  assert.match(planner, /data-toggle-all-source-groups/);
+  assert.match(routeTimesMigration, /delivery_runs_arrived_after_departure/);
+  assert.match(routeTimesMigration, /CREATE OR REPLACE FUNCTION public\.set_delivery_run_timestamps/);
+  assert.match(routeTimesMigration, /public\.can_manage_delivery\(\)/);
   assert.match(dispatchPage, /delivery dates do not limit selection/);
   assert.match(dispatchPage, /create_dispatch_batch/);
   assert.match(batchMigration, /CREATE TABLE IF NOT EXISTS public\.dispatch_batches/);
@@ -140,7 +153,7 @@ test('dispatch workflow renders as task columns and removes shell filler labels'
   assert.match(html, /<span>Cases<\/span>/);
   assert.match(html, /id="page-title"/);
   assert.match(dispatchPage, /class="dispatch-task-board"/);
-  assert.match(dispatchPage, /Prepare batch/);
+  assert.match(dispatchPage, /Select cases/);
   assert.match(dispatchPage, /Assign agent/);
   assert.match(dispatchPage, /Hand over/);
   assert.doesNotMatch(dispatchPage, /<details class="dispatch-wizard-step"/);

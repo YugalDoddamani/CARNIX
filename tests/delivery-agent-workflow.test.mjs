@@ -44,7 +44,9 @@ test('delivery role is restricted to assigned stops and is not granted case deta
 
 test('routes group deliveries by clinic and pickups independently; agent completion is stop-level', () => {
   assert.match(planner, /data-delivery-doctor/);
-  assert.match(planner, /data-add-pickup-to-draft/);
+  assert.match(planner, /id="draft-pickup-select"/);
+  assert.match(planner, /if \(event\.target\.id === 'draft-pickup-select'\)/);
+  assert.match(planner, /Choosing a clinic adds it to this unsaved route immediately/);
   assert.match(planner, /create_delivery_run/);
   assert.match(planner, /from\('cases'\)\.select\('id,doctor_id,doctor_name,patient_identifier,delivery_date,status'\)\.eq\('status', 'ready-for-dispatch'\)\.order/);
   assert.match(planner, /reorder_delivery_stops/);
@@ -78,7 +80,10 @@ test('dispatch builds a clinic-group delivery list and can append a live pickup 
   assert.match(planner, /data-route-drop-zone/);
   assert.match(planner, /data-add-selected-route/);
   assert.match(planner, /Delivery list/);
-  assert.match(planner, /Add pickup to list/);
+  assert.match(planner, /data-add-source=/);
+  assert.match(planner, /data-source-select=/);
+  assert.match(planner, /directly to this agent's route/);
+  assert.match(planner, /Add selected groups/);
   assert.match(planner, /Send to agent &amp; notify/);
   assert.match(planner, /create_delivery_run/);
   assert.match(planner, /from\('cases'\)\.select\('id,doctor_id,doctor_name,patient_identifier,delivery_date,status'\)\.eq\('status', 'ready-for-dispatch'\)\.order/);
@@ -113,19 +118,20 @@ test('dispatch builds a clinic-group delivery list and can append a live pickup 
   assert.doesNotMatch(batchMigration, /Every assigned case must be scheduled for the run date/);
   assert.match(dispatchPage, /data-wizard-step="3"/);
   assert.match(dispatchPage, /Hand over/);
-  assert.match(dispatchPage, /Assign each clinic group to an agent and save the assignment in Step 2/);
+  assert.match(dispatchPage, /Finish the agent route above; handover unlocks when every case has an assignment/);
   assert.match(dispatchPage, /data-wizard-step="2"/);
   assert.match(dispatchPage, /dispatch-task-board/);
   assert.match(dispatchPage, /aria-labelledby="dispatch-step-1-title"/);
   assert.doesNotMatch(dispatchPage, /<details class="dispatch-wizard-step"/);
-  assert.match(planner, /send the complete list to one agent/);
+  assert.match(planner, /ordered list when it is ready/);
   assert.match(planner, /carnix:delivery-plan-saved/);
   assert.doesNotMatch(planner, /delivery-plan-date/);
   assert.match(dispatchPage, /dispatch-create-form/);
   assert.match(appCss, /\.dispatch-route-builder/);
   assert.match(appCss, /\.dispatch-midrun-pickup/);
-  assert.match(boardCss, /\.dispatch-task-board \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);
-  assert.match(boardCss, /\.dispatch-task-board \.dispatch-route-builder \{ grid-template-columns: minmax\(0, 1fr\)/);
+  assert.match(boardCss, /\.dispatch-task-board \{ display:grid; grid-template-columns:minmax\(0,1fr\); gap:14px/);
+  assert.match(boardCss, /\.dispatch-flow-track \{ display:grid; grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
+  assert.match(boardCss, /\.dispatch-task-board \.dispatch-route-builder \{ grid-template-columns:minmax\(0,1fr\) minmax\(0,1\.15fr\)/);
   assert.match(boardCss, /@media \(max-width: 760px\)/);
   assert.match(boardCss, /\.dispatch-task-board \{ grid-template-columns: minmax\(0, 1fr\)/);
   assert.match(boardCss, /\.dispatch-task-board \.dispatch-case-choice > input\[type="checkbox"\] \{ width: 20px; height: 20px; \}/);
@@ -148,7 +154,7 @@ test('assignment sends a privacy-safe web push and the service worker opens the 
   assert.match(middleware, /SUPABASE_PUBLISHABLE_KEY/);
 });
 
-test('dispatch workflow renders as task columns and removes shell filler labels', () => {
+test('dispatch workflow is a connected, readable sequence and removes shell filler labels', () => {
   assert.doesNotMatch(html, /Case workflow|CARNIX <span aria-hidden="true">\/<\/span> LAB OPERATIONS/);
   assert.match(html, /<span>Cases<\/span>/);
   assert.match(html, /id="page-title"/);

@@ -86,13 +86,15 @@ async function loadPlanningData() {
     if (!groups.has(key)) groups.set(key, { key, dispatch_id: dispatch.id, tray_code: trayById.get(dispatch.tray_id)?.tray_code || dispatch.dispatch_ref, doctor, cases: [] });
     groups.get(key).cases.push({ ...record, tray_slot: item.tray_slot });
   }
-  sourceGroups = [...groups.values()].sort((a, b) => a.tray_code.localeCompare(b.tray_code) || (a.doctor.clinic_name || a.doctor.name).localeCompare(b.doctor.clinic_name || b.doctor.name));
+  sourceGroups = [...groups.values()].sort((a, b) => a.tray_code.localeCompare(b.tray_code) || (a.doctor.clinic_name || a.doctor.name || 'Clinic').localeCompare(b.doctor.clinic_name || b.doctor.name || 'Clinic'));
 }
 
 function doctorForCase(item) {
   const linkedDoctor = doctors.find(doctor => doctor.id === item.doctor_id);
   if (linkedDoctor || item.doctor_id) return linkedDoctor || null;
-  return doctors.find(doctor => doctor.name.trim().toLowerCase() === String(item.doctor_name || '').trim().toLowerCase()) || null;
+  const caseDoctorName = String(item.doctor_name || '').trim().toLowerCase();
+  if (!caseDoctorName) return null;
+  return doctors.find(doctor => String(doctor.name || '').trim().toLowerCase() === caseDoctorName) || null;
 }
 
 function renderSourceGroups() {
@@ -110,10 +112,12 @@ function renderSourceGroups() {
 function renderSourceGroup(group) {
   const selected = selectedSources.has(group.key);
   const casesMarkup = group.cases.map(item => `<span class="dispatch-case-tag">${esc(item.patient_identifier || `Case ${String(item.id).slice(0, 8)}`)}${item.tray_slot ? ` · position ${item.tray_slot}` : ''}</span>`).join('');
-  return `<div class="dispatch-source-doctor ${selected ? 'is-selected' : ''}" role="button" tabindex="0" draggable="true" data-source-key="${esc(group.key)}" data-delivery-doctor="${esc(group.doctor.id)}" aria-pressed="${selected}" aria-label="Select or drag ${esc(group.doctor.name)} and ${group.cases.length} cases" data-tooltip="Select this clinic group, then add it to the agent route, or drag it to the delivery list.">
-    <div class="dispatch-source-doctor-head"><span class="dispatch-drag-handle" aria-hidden="true">⠿</span><span class="dispatch-source-doctor-name"><b>${esc(group.doctor.clinic_name || group.doctor.name)}</b><small>Dr. ${esc(group.doctor.name)} · ${group.cases.length} case${group.cases.length === 1 ? '' : 's'}</small></span><span class="dispatch-source-check" aria-hidden="true">${selected ? '✓' : '+'}</span></div>
-    <div class="dispatch-case-tags">${casesMarkup}</div>
-  </div>`;
+  const clinicLabel = group.doctor.clinic_name || group.doctor.name || 'Clinic';
+  return `<article class="dispatch-source-doctor ${selected ? 'is-selected' : ''}" draggable="true" data-source-key="${esc(group.key)}" data-delivery-doctor="${esc(group.doctor.id)}">
+    <label class="dispatch-source-select"><input type="checkbox" data-source-select="${esc(group.key)}" ${selected ? 'checked' : ''} aria-label="Select ${esc(clinicLabel)} for bulk route addition"/><span class="sr-only">Select clinic group</span></label>
+    <div class="dispatch-source-doctor-main"><span class="dispatch-drag-handle" aria-hidden="true">⠿</span><span class="dispatch-source-doctor-name"><b>${esc(clinicLabel)}</b><small>${group.doctor.name ? `Dr. ${esc(group.doctor.name)} · ` : ''}${group.cases.length} case${group.cases.length === 1 ? '' : 's'}</small></span><div class="dispatch-case-tags">${casesMarkup}</div></div>
+    <button type="button" class="dispatch-add-source" data-add-source="${esc(group.key)}" data-tooltip="Add ${esc(group.cases.length)} case${group.cases.length === 1 ? '' : 's'} for ${esc(clinicLabel)} directly to this agent's route.">Add to route</button>
+  </article>`;
 }
 
 function routeGroups() {
@@ -152,17 +156,17 @@ export async function renderDeliveryPlanner() {
   const selectedCount = [...selectedSources].filter(key => sourceGroups.some(group => group.key === key)).length;
   const hasDrafts = draftStops.length > 0;
   return `<section class="delivery-planner dispatch-interactive-planner">
-    <header class="delivery-planner-heading"><div><span class="page-kicker">BUILD THE DELIVERY LIST</span><h2>Choose clinics, add pickups, send to an agent</h2><p>Ready cases are grouped by dentist. Add or drag clinic groups into the delivery list, add pickups, then send the complete list to one agent.</p></div></header>
+    <header class="delivery-planner-heading"><div><span class="page-kicker">BUILD THE DELIVERY LIST</span><h2>Choose clinics, add pickups, send to an agent</h2><p>Choose an agent, add clinic groups directly to the route, and send the ordered list when it is ready. Use checkboxes to add several groups at once.</p></div></header>
     ${unmatchedCases ? `<p class="dispatch-profile-warning"><b>${unmatchedCases} case${unmatchedCases === 1 ? '' : 's'} need a saved doctor profile.</b> Link each case to a doctor before assigning it.</p>` : ''}
     ${agents.length ? `<div class="dispatch-route-toolbar"><label class="field"><span>Delivery agent</span><select id="delivery-agent-select" data-tooltip="Choose the agent who will receive this delivery list.">${agents.map(agent => `<option value="${esc(agent.id)}" ${agent.id === selectedAgentId ? 'selected' : ''}>${esc(agent.name)}</option>`).join('')}</select></label><span class="dispatch-route-date">Route date · <b>${dateLabel(planDate)}</b></span></div>
       <div class="dispatch-route-builder">
         <section class="dispatch-tray-column"><header class="dispatch-column-heading"><div><h3>Ready clinics</h3><p>Select one or more dentist groups, or drag them right.</p></div><button type="button" class="dispatch-select-all-clinics" data-toggle-all-source-groups data-tooltip="Select all clinic groups with ready cases for the chosen agent.">${selectedCount === sourceGroups.length && sourceGroups.length ? 'Clear all' : 'Select all'} <span class="dispatch-column-count">${sourceGroups.length}</span></button></header>
           <div class="dispatch-source-list">${renderSourceGroups()}</div>
-          <footer class="dispatch-source-actions"><span>${selectedCount} clinic group${selectedCount === 1 ? '' : 's'} selected</span><button type="button" class="btn-primary" data-add-selected-route data-tooltip="Move the selected clinics and their cases into the chosen agent's route." ${selectedCount ? '' : 'disabled'}>Add selected to delivery list</button></footer>
+          <footer class="dispatch-source-actions"><span>${selectedCount ? `${selectedCount} selected for bulk add` : 'Use “Add to route” for one clinic, or select several above.'}</span>${selectedCount ? '<button type="button" class="btn-primary" data-add-selected-route data-tooltip="Add all checked clinics and their cases to the chosen agent’s route.">Add selected groups</button>' : ''}</footer>
         </section>
         <section class="dispatch-route-list-panel"><header class="dispatch-column-heading"><div><h3>Delivery list</h3><p>${esc(selectedAgent?.name || '')} · Arrange stops before sending.</p></div><span class="dispatch-column-count">${draftStops.length}</span></header>
           <div class="dispatch-route-drop-zone" data-route-drop-zone="${esc(selectedAgentId)}"><ol class="dispatch-draft-stops">${renderDraftStops(selectedAgentId)}</ol></div>
-          <div class="dispatch-pickup-picker"><label class="field"><span>Add a pickup clinic</span><select id="draft-pickup-select"><option value="">Choose clinic</option>${doctors.map(doctor => `<option value="${esc(doctor.id)}">${esc(doctor.clinic_name || doctor.name)}${doctor.clinic_name ? ` · ${esc(doctor.name)}` : ''}</option>`).join('')}</select></label><button type="button" class="btn-ghost" data-add-pickup-to-draft ${selectedAgentId ? '' : 'disabled'}>+ Add pickup to list</button></div>
+          <div class="dispatch-pickup-picker"><label class="field"><span>Add a pickup clinic</span><select id="draft-pickup-select" ${selectedAgentId ? '' : 'disabled'}><option value="">Choose clinic to add pickup</option>${doctors.map(doctor => `<option value="${esc(doctor.id)}">${esc(doctor.clinic_name || doctor.name)}${doctor.clinic_name ? ` · ${esc(doctor.name)}` : ''}</option>`).join('')}</select></label><small>Choosing a clinic adds it to this unsaved route immediately.</small></div>
           ${hasDrafts ? `<footer class="dispatch-save-bar"><span>Ready to send ${draftStops.length} stop${draftStops.length === 1 ? '' : 's'} to ${esc(selectedAgent?.name || 'agent')}.</span><button type="button" class="btn-primary" data-save-dispatch-plan data-tooltip="Finalize this ordered delivery list, assign it to the selected agent, and send a notification.">Send to agent &amp; notify</button></footer>` : ''}
         </section>
       </div>
@@ -276,6 +280,20 @@ export function wireDeliveryPlanner() {
   if (!root || root.dataset.deliveryPlannerWired) return;
   root.dataset.deliveryPlannerWired = 'true';
   root.addEventListener('change', async event => {
+    if (event.target.matches('[data-source-select]')) {
+      const key = event.target.dataset.sourceSelect;
+      if (event.target.checked) selectedSources.add(key); else selectedSources.delete(key);
+      await refreshPlanner();
+      return;
+    }
+    if (event.target.id === 'draft-pickup-select') {
+      const doctorId = event.target.value;
+      if (!doctorId) return;
+      if (!addPickup(selectedAgentId, doctorId)) { notify('Choose a clinic first.', { type: 'error' }); return; }
+      notify('Pickup added to the unsaved route.');
+      await refreshPlanner();
+      return;
+    }
     if (event.target.id !== 'delivery-agent-select') return;
     selectedAgentId = event.target.value;
     selectedSources.clear();
@@ -289,26 +307,19 @@ export function wireDeliveryPlanner() {
       await refreshPlanner();
       return;
     }
-    const saveTimes = event.target.closest('[data-save-run-times]');
-    if (saveTimes) { await saveRouteTimes(saveTimes.dataset.saveRunTimes, saveTimes); return; }
-    const source = event.target.closest('[data-source-key]');
-    if (source) {
-      const key = source.dataset.sourceKey;
-      if (selectedSources.has(key)) selectedSources.delete(key); else selectedSources.add(key);
+    const addSource = event.target.closest('[data-add-source]');
+    if (addSource) {
+      if (!selectedAgentId) { notify('Choose a delivery agent first.', { type: 'error' }); return; }
+      addGroupsToAgent(selectedAgentId, [addSource.dataset.addSource]);
       await refreshPlanner();
       return;
     }
+    const saveTimes = event.target.closest('[data-save-run-times]');
+    if (saveTimes) { await saveRouteTimes(saveTimes.dataset.saveRunTimes, saveTimes); return; }
     const addSelected = event.target.closest('[data-add-selected-route]');
     if (addSelected) {
       if (!selectedAgentId) { notify('Choose a delivery agent first.', { type: 'error' }); return; }
       addGroupsToAgent(selectedAgentId, [...selectedSources]);
-      await refreshPlanner();
-      return;
-    }
-    const addPickupToDraft = event.target.closest('[data-add-pickup-to-draft]');
-    if (addPickupToDraft) {
-      const doctorId = root.querySelector('#draft-pickup-select')?.value;
-      if (!addPickup(selectedAgentId, doctorId)) { notify('Choose a clinic first.', { type: 'error' }); return; }
       await refreshPlanner();
       return;
     }
@@ -354,14 +365,6 @@ export function wireDeliveryPlanner() {
       return;
     }
     if (event.target.closest('[data-save-dispatch-plan]')) { await saveDraftAssignments(); return; }
-  });
-  root.addEventListener('keydown', async event => {
-    const source = event.target.closest('[data-source-key]');
-    if (!source || !['Enter',' '].includes(event.key)) return;
-    event.preventDefault();
-    const key = source.dataset.sourceKey;
-    if (selectedSources.has(key)) selectedSources.delete(key); else selectedSources.add(key);
-    await refreshPlanner();
   });
   root.addEventListener('dragstart', event => {
     const source = event.target.closest('[data-source-key]');

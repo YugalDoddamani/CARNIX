@@ -9,7 +9,6 @@ const archSummary = item => [({ upper: 'Upper / maxillary', lower: 'Lower / mand
 const dateText = value => value ? new Date(`${value}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'No date';
 const currentRole = () => document.body.dataset.role || '';
 const canStartWork = () => ['tech', 'admin', 'management'].includes(currentRole());
-const canReceive = () => ['reception', 'admin', 'management'].includes(currentRole());
 const canReviewQc = () => ['admin', 'management'].includes(currentRole());
 const canOpenDispatch = () => ['admin', 'management', 'dispatcher'].includes(currentRole());
 const canResolveDelivery = () => ['admin', 'management', 'reception', 'dispatcher'].includes(currentRole());
@@ -17,7 +16,6 @@ const STAGES = [
   { key: 'to-start', title: 'To start', statuses: ['in-queue','received','returned'], empty: 'New cases appear here when intake is complete.' },
   { key: 'in-production', title: 'In production', statuses: ['in-production'], empty: 'Cases appear here when production starts.' },
   { key: 'quality-check', title: 'Quality check', statuses: ['quality-check'], empty: 'Cases appear here when they are sent for review.' },
-  { key: 'ready', title: 'Ready for dispatch', statuses: ['ready-for-dispatch'], empty: 'Cases appear here after a QC pass or an authorized override.' },
 ];
 let cases = [];
 let latestReviews = new Map();
@@ -27,7 +25,7 @@ let qcTemplates = [];
 let currentUserId = null;
 let boardView = 'board';
 let search = '';
-let mobileStage = 'all';
+let selectedStage = 'to-start';
 const selectedCaseIds = new Set();
 const BULK_SELECTION_LIMIT = 100;
 
@@ -35,7 +33,7 @@ async function loadCases() {
   const rows = [];
   for (let page = 0; ; page += 1) {
     const { data, error } = await supabase.from('cases')
-      .select('id,received_date,doctor_name,patient_identifier,delivery_date,status,arch,tooth_units,updated_at,case_stages(id,case_type,label,quantity)')
+      .select('id,received_date,doctor_name,patient_identifier,delivery_date,status,arch,tooth_units,tray_id,dispatch_trays(tray_code),updated_at,case_stages(id,case_type,label,quantity)')
       .order('delivery_date', { ascending: true, nullsFirst: false }).order('id', { ascending: true })
       .range(page * 1000, (page + 1) * 1000 - 1);
     if (error) throw error;
@@ -44,7 +42,7 @@ async function loadCases() {
   }
   cases = rows;
   const { data: reviews, error: reviewError } = await supabase.from('qc_reviews')
-    .select('id,case_id,outcome,reason,reviewed_at,reviewer_id')
+    .select('id,case_id,outcome,reason,checklist_snapshot,reviewed_at,reviewer_id')
     .order('reviewed_at', { ascending: false }).order('id', { ascending: false }).limit(5000);
   if (reviewError) throw reviewError;
   latestReviews = new Map();
@@ -112,22 +110,21 @@ function matchesSearch(item) {
   const query = search.trim().toLowerCase();
   const work = (item.case_stages || []).map(stage => `${stage.case_type || ''} ${stage.label || ''}`).join(' ');
   const archUnits = [item.arch, ...(item.tooth_units || [])].join(' ');
-  return [item.doctor_name, item.patient_identifier, item.status, work, archUnits].some(value => String(value || '').toLowerCase().includes(query));
+  return [item.doctor_name, item.patient_identifier, item.status, item.dispatch_trays?.tray_code, work, archUnits].some(value => String(value || '').toLowerCase().includes(query));
 }
 
 function caseAction(item) {
-  if (item.status === 'in-queue' && canReceive()) return '<button type="button" class="prod-action prod-action-secondary" data-case-status="received" data-case-id="' + esc(item.id) + '">Mark received</button>';
-  if (item.status === 'received' && canStartWork()) return `<button type="button" class="prod-action prod-action-primary" data-case-status="in-production" data-case-id="${esc(item.id)}">Start production</button>`;
-  if (item.status === 'returned' && canReviewQc()) return `<button type="button" class="prod-action prod-action-primary" data-case-status="in-production" data-case-id="${esc(item.id)}">Return to production</button>`;
+  if (['in-queue','received'].includes(item.status) && canStartWork()) return `<button type="button" class="prod-action prod-action-primary" data-case-status="in-production" data-case-id="${esc(item.id)}">Start production</button>`;
+  if (item.status === 'returned' && canStartWork()) return `<button type="button" class="prod-action prod-action-primary" data-case-status="in-production" data-case-id="${esc(item.id)}">Return to production</button>`;
   if (item.status === 'delivery-failed' && canResolveDelivery()) return `<button type="button" class="prod-action prod-action-secondary" data-case-status="returned" data-case-id="${esc(item.id)}">Mark returned</button>`;
   if (item.status === 'in-production' && canStartWork()) return `<button type="button" class="prod-action prod-action-primary" data-case-status="quality-check" data-case-id="${esc(item.id)}">Send to quality check</button>`;
   if (item.status === 'quality-check' && canReviewQc()) return `<button type="button" class="prod-action prod-action-primary" data-open-qc="${esc(item.id)}">Review quality</button>`;
   return '';
 }
 
-function isBulkSelectable(item) { return canStartWork() && ['received', 'in-production'].includes(item.status); }
+function isBulkSelectable(item) { return canStartWork() && ['in-queue', 'received', 'returned', 'in-production'].includes(item.status); }
 function matchingBulkCases() {
-  const stage = STAGES.find(item => item.key === mobileStage);
+  const stage = STAGES.find(item => item.key === selectedStage);
   return visibleCases().filter(isBulkSelectable).filter(item => !stage || stage.statuses.includes(item.status));
 }
 function selectedBulkCases() { return cases.filter(item => selectedCaseIds.has(item.id) && isBulkSelectable(item)); }
@@ -137,7 +134,7 @@ function renderBulkActions() {
   const matching = matchingBulkCases();
   const eligible = matching.slice(0, BULK_SELECTION_LIMIT);
   const selected = selectedBulkCases();
-  const toStart = selected.filter(item => item.status === 'received');
+  const toStart = selected.filter(item => ['in-queue','received','returned'].includes(item.status));
   const toQc = selected.filter(item => item.status === 'in-production');
   const allSelected = eligible.length > 0 && eligible.every(item => selectedCaseIds.has(item.id));
   if (!eligible.length && !selected.length) return '';
@@ -155,7 +152,7 @@ function renderMyWork() {
   const mine = productionTasks.filter(task => task.assigned_to === currentUserId && task.status !== 'completed');
   const rows = [...mine].sort((a,b) => (a.status === 'blocked' ? -1 : 0) - (b.status === 'blocked' ? -1 : 0) || a.created_at.localeCompare(b.created_at));
   const caseById = new Map(cases.map(item => [item.id, item]));
-  return `<section class="prod-my-work"><header><div><span class="page-kicker">MY WORK</span><h2>Your assigned production tasks</h2><p>Update progress on tasks assigned to you. Blocked work stays visible until it is resolved.</p></div><span class="prod-lane-count">${rows.length}</span></header><div class="prod-my-work-list">${rows.map(task => { const item = caseById.get(task.case_id); const next = task.status === 'pending' || task.status === 'blocked' ? 'in-progress' : 'completed'; return `<article class="prod-my-task"><div><span class="prod-case-status ${task.status === 'blocked' ? 'is-blocked' : ''}">${esc(statusText(task.status))}</span><h3>${esc(task.title)}</h3><p>${esc(item?.doctor_name || 'Clinic')} · ${esc(item?.patient_identifier || `Case ${task.case_id.slice(0,8)}`)}</p>${task.blocked_reason ? `<p class="prod-task-reason">${esc(task.blocked_reason)}</p>` : ''}<small>${esc((item?.case_stages || []).map(stage => stage.case_type || stage.label).filter(Boolean).join(' · ') || 'Production work')} · Due ${esc(dateText(item?.delivery_date))}</small></div><div class="prod-my-task-actions">${currentRole() === 'tech' ? '' : `<a class="prod-action prod-action-secondary" href="#/production?case=${encodeURIComponent(task.case_id)}">Case details</a>`}${task.status === 'pending' ? `<button class="prod-action prod-action-primary" data-my-task-status="in-progress" data-task-id="${esc(task.id)}">${currentRole() === 'tech' ? 'Receive case' : 'Start'}</button>` : ''}${task.status === 'in-progress' ? `<button class="prod-action prod-action-secondary" data-my-task-block="${esc(task.id)}">Block</button><button class="prod-action prod-action-primary" data-my-task-status="completed" data-task-id="${esc(task.id)}">Complete</button>` : ''}${task.status === 'blocked' ? `<button class="prod-action prod-action-secondary" data-my-task-status="in-progress" data-task-id="${esc(task.id)}">Resume</button>` : ''}</div></article>`; }).join('') || '<div class="prod-lane-empty"><b>No assigned tasks waiting</b><span>When a production lead assigns work to you, it will appear here.</span></div>'}</div></section>`;
+  return `<section class="prod-my-work"><header><div><span class="page-kicker">MY WORK</span><h2>Your assigned production tasks</h2><p>Update progress on tasks assigned to you. Blocked work stays visible until it is resolved.</p></div><span class="prod-lane-count">${rows.length}</span></header><div class="prod-my-work-list">${rows.map(task => { const item = caseById.get(task.case_id); const next = task.status === 'pending' || task.status === 'blocked' ? 'in-progress' : 'completed'; return `<article class="prod-my-task"><div><span class="prod-case-status ${task.status === 'blocked' ? 'is-blocked' : ''}">${esc(statusText(task.status))}</span><h3>${esc(task.title)}</h3><p>${esc(item?.doctor_name || 'Clinic')} · ${esc(item?.patient_identifier || `Case ${task.case_id.slice(0,8)}`)}</p>${task.blocked_reason ? `<p class="prod-task-reason">${esc(task.blocked_reason)}</p>` : ''}<small>${esc((item?.case_stages || []).map(stage => stage.case_type || stage.label).filter(Boolean).join(' · ') || 'Production work')} · Due ${esc(dateText(item?.delivery_date))}</small></div><div class="prod-my-task-actions">${currentRole() === 'tech' ? '' : `<a class="prod-action prod-action-secondary" href="#/production?case=${encodeURIComponent(task.case_id)}">Case details</a>`}${task.status === 'pending' ? `<button class="prod-action prod-action-primary" data-my-task-status="in-progress" data-task-id="${esc(task.id)}">Start task</button>` : ''}${task.status === 'in-progress' ? `<button class="prod-action prod-action-secondary" data-my-task-block="${esc(task.id)}">Block</button><button class="prod-action prod-action-primary" data-my-task-status="completed" data-task-id="${esc(task.id)}">Complete</button>` : ''}${task.status === 'blocked' ? `<button class="prod-action prod-action-secondary" data-my-task-status="in-progress" data-task-id="${esc(task.id)}">Resume</button>` : ''}</div></article>`; }).join('') || '<div class="prod-lane-empty"><b>No assigned tasks waiting</b><span>When a production lead assigns work to you, it will appear here.</span></div>'}</div></section>`;
 }
 
 function renderCaseCard(item) {
@@ -168,16 +165,18 @@ function renderCaseCard(item) {
   const isOverride = review?.outcome === 'overridden';
   const canOverride = canReviewQc() && ['in-production','quality-check'].includes(item.status);
   const qcFailed = review?.outcome === 'failed';
+  const failedChecks = (review?.checklist_snapshot || []).filter(check => check.result === 'fail').map(check => check.label);
   const needsReview = review?.outcome === 'requires-review';
   return `<article class="prod-case-card ${selectedCaseIds.has(item.id) ? 'is-selected' : ''}">
     <header><span class="prod-case-status">${esc(statusText(item.status))}</span><span class="prod-due ${due.className}">${esc(due.label)}</span></header>
     <h4>${esc(item.doctor_name || 'Clinic not recorded')}</h4>
     <p class="prod-case-reference">${esc(item.patient_identifier || `Case ${String(item.id).slice(0,8)}`)}</p>
+    ${item.dispatch_trays?.tray_code ? `<p class="prod-case-reference prod-tray-number">Tray ${esc(item.dispatch_trays.tray_code)}</p>` : ''}
     ${archSummary(item) ? `<p class="prod-case-arch-units">${esc(archSummary(item))}</p>` : ''}
     ${stageText.length ? `<div class="prod-work-types">${stageText.slice(0,3).map(label => `<span>${esc(label)}</span>`).join('')}${stageText.length > 3 ? `<span>+${stageText.length - 3} more</span>` : ''}</div>` : '<p class="prod-case-reference">No work type listed</p>'}
     <div class="prod-case-foot"><span>Received ${esc(dateText(item.received_date))}</span>${review ? `<span class="prod-qc-state ${isOverride ? 'is-override' : review.outcome === 'passed' ? 'is-passed' : review.outcome === 'failed' ? 'is-failed' : 'is-review'}">QC ${esc(statusText(review.outcome))}</span>` : ''}</div>
     ${isOverride && review.reason ? `<p class="prod-override-reason">Override reason: ${esc(review.reason)}</p>` : ''}
-    ${qcFailed ? `<p class="prod-case-alert">Last QC review failed${review.reason ? `: ${esc(review.reason)}` : '. Correct the issue, then run a new review.'}</p>` : ''}
+    ${qcFailed ? `<p class="prod-case-alert">Held for correction${failedChecks.length ? ` · Failed checks: ${esc(failedChecks.join(', '))}` : ''}${review.reason ? ` · ${esc(review.reason)}` : ''}</p>` : ''}
     ${needsReview ? `<p class="prod-case-alert">Last QC review needs another look${review.reason ? `: ${esc(review.reason)}` : '.'}</p>` : ''}
     ${item.status === 'delivery-failed' ? '<p class="prod-case-alert">Delivery failed. Check the dispatch record before returning this case to production.</p>' : ''}
     ${isBulkSelectable(item) ? `<label class="prod-case-select"><input type="checkbox" data-bulk-case-id="${esc(item.id)}" ${selectedCaseIds.has(item.id) ? 'checked' : ''}/><span>Select for batch update</span></label>` : ''}
@@ -196,7 +195,18 @@ function stageCases(stage) {
 
 function renderStage(stage) {
   const rows = stageCases(stage);
-  return `<section class="prod-lane" data-stage="${stage.key}"><header class="prod-lane-heading"><div><h2>${stage.title}</h2><p>${stage.key === 'to-start' ? 'Receive and begin new work.' : stage.key === 'in-production' ? 'Work currently being made.' : stage.key === 'quality-check' ? 'An authorized reviewer checks finished work.' : 'Passed or overridden cases can be packed.'}</p></div><span class="prod-lane-count">${rows.length}</span></header>${stage.key === 'ready' && canOpenDispatch() ? '<a class="prod-lane-link" href="#/dispatch">Open dispatch board →</a>' : ''}<div class="prod-lane-cases">${rows.map(renderCaseCard).join('') || `<div class="prod-lane-empty"><b>Nothing waiting here</b><span>${stage.empty}</span></div>`}</div></section>`;
+  const help = stage.key === 'to-start' ? 'Intake is complete. Start production directly from any waiting case.' : stage.key === 'in-production' ? 'Active work, ready to send for a quality check.' : 'Review finished work. Issues stay held here with the recorded reason until they are resolved and checked again.';
+  return `<section class="prod-lane" data-stage="${stage.key}"><header class="prod-lane-heading"><div><h2>${stage.title}</h2><p>${help}</p></div><span class="prod-lane-count">${rows.length}</span></header><div class="prod-lane-cases">${rows.map(renderCaseCard).join('') || `<div class="prod-lane-empty"><b>Nothing waiting here</b><span>${stage.empty}</span></div>`}</div></section>`;
+}
+
+function renderStageNavigation() {
+  const navStages = STAGES;
+  const counts = {
+    'to-start': cases.filter(item => ['in-queue','received','returned'].includes(item.status)).length,
+    'in-production': cases.filter(item => item.status === 'in-production').length,
+    'quality-check': cases.filter(item => item.status === 'quality-check').length,
+  };
+  return `<nav class="prod-stage-nav" aria-label="Production stages"><span class="prod-stage-nav-label">WORK STAGES</span>${navStages.map((stage,index) => `<button type="button" class="prod-stage-link ${selectedStage === stage.key ? 'is-active' : ''}" data-stage-select="${stage.key}" aria-pressed="${selectedStage === stage.key}"><span class="prod-stage-link-copy"><span class="prod-stage-index">0${index + 1}</span><span>${stage.title}</span></span><span class="prod-stage-link-end"><b>${counts[stage.key]}</b><span aria-hidden="true">›</span></span></button>`).join('')}${canOpenDispatch() ? `<a class="prod-stage-link prod-stage-dispatch" href="#/dispatch"><span class="prod-stage-link-copy"><span class="prod-stage-index">04</span><span>Ready for dispatch</span></span><span class="prod-stage-link-end"><b>${cases.filter(item => item.status === 'ready-for-dispatch').length}</b><span aria-hidden="true">↗</span></span></a>` : `<div class="prod-stage-link prod-stage-dispatch"><span class="prod-stage-link-copy"><span class="prod-stage-index">04</span><span>Ready for dispatch</span></span><span class="prod-stage-link-end"><b>${cases.filter(item => item.status === 'ready-for-dispatch').length}</b><span aria-hidden="true">↗</span></span></div>`}<p class="prod-stage-nav-note">Dispatch stays on its own board. QC-passed cases appear there automatically.</p></nav>`;
 }
 
 function renderAttention() {
@@ -249,19 +259,12 @@ function appendQcItem(list, { label = '', result = 'pass', templateCaseType = ''
 }
 
 function renderBoard() {
-  const activeStages = STAGES.map(stage => ({ ...stage, count: cases.filter(item => stage.statuses.includes(item.status)).length }));
-  const attentionCount = cases.filter(item => item.status === 'delivery-failed').length;
-  const readyCount = cases.filter(item => item.status === 'ready-for-dispatch').length;
-  const startCount = cases.filter(item => ['in-queue','received','returned'].includes(item.status)).length;
-  const productionCount = cases.filter(item => item.status === 'in-production').length;
-  const qcCount = cases.filter(item => item.status === 'quality-check').length;
   return `<section class="prod-board-page">
-    <header class="prod-board-header"><div><span class="page-kicker">WORKFLOW / PRODUCTION</span><h1>${currentRole() === 'tech' ? 'My production work' : 'Production board'}</h1><p>${currentRole() === 'tech' ? 'Receive assigned cases and update only your own production tasks.' : 'See what is waiting, what is being made, and what needs a quality check.'}</p></div><div class="prod-header-actions">${['admin','management'].includes(currentRole()) ? `<div class="prod-view-switch"><button type="button" data-board-view="board" aria-pressed="${boardView === 'board'}">Production board</button><button type="button" data-board-view="mine" aria-pressed="${boardView === 'mine'}">My work</button></div>` : ''}${boardView === 'board' && ['admin','management'].includes(currentRole()) ? '<button type="button" class="prod-header-link" data-template-open>QC checklists</button>' : ''}${canOpenDispatch() ? '<a class="prod-header-link" href="#/dispatch">Go to dispatch <span aria-hidden="true">→</span></a>' : ''}</div></header>
-    ${boardView === 'mine' ? renderMyWork() : `<div class="prod-summary" aria-label="Production queue counts"><div><span>To start</span><b>${startCount}</b></div><div><span>In production</span><b>${productionCount}</b></div><div><span>Quality check</span><b>${qcCount}</b></div><div><span>Ready to dispatch</span><b>${readyCount}</b></div></div>
-    <div class="prod-board-controls"><label><span class="sr-only">Search the production board</span><input id="prod-search" type="search" value="${esc(search)}" placeholder="Search clinic, case reference, or work type"/></label><label class="prod-mobile-filter"><span>Show stage</span><select id="prod-mobile-stage"><option value="all" ${mobileStage === 'all' ? 'selected' : ''}>All stages</option>${STAGES.map(stage => `<option value="${stage.key}" ${mobileStage === stage.key ? 'selected' : ''}>${stage.title}</option>`).join('')}</select></label></div>
+    <header class="prod-board-header"><div><span class="page-kicker">WORKFLOW / PRODUCTION</span><h1>${currentRole() === 'tech' ? 'My production work' : 'Production board'}</h1><p>${currentRole() === 'tech' ? 'Start assigned tasks and update only your own production work.' : 'Move through waiting work, active production, and quality check. Intake already confirms receipt.'}</p></div><div class="prod-header-actions">${['admin','management'].includes(currentRole()) ? `<div class="prod-view-switch"><button type="button" data-board-view="board" aria-pressed="${boardView === 'board'}">Production board</button><button type="button" data-board-view="mine" aria-pressed="${boardView === 'mine'}">My work</button></div>` : ''}${boardView === 'board' && ['admin','management'].includes(currentRole()) ? '<button type="button" class="prod-header-link" data-template-open>QC checklists</button>' : ''}</div></header>
+    ${boardView === 'mine' ? renderMyWork() : `<div class="prod-board-controls"><label><span class="sr-only">Search production cases</span><input id="prod-search" type="search" value="${esc(search)}" placeholder="Search tray, clinic, case reference, tooth, or work type"/></label></div>
     ${renderBulkActions()}
     ${renderAttention()}
-    <div class="prod-lanes" id="prod-lanes" data-mobile-stage="${esc(mobileStage)}">${activeStages.map(renderStage).join('')}</div>
+    <div class="prod-workspace"><main class="prod-stage-content" id="prod-stage-content">${renderStage(STAGES.find(stage => stage.key === selectedStage) || STAGES[0])}</main>${renderStageNavigation()}</div>
     ${renderHistory()}
     ${renderQcModal()}${renderQcTemplateModal()}`}
   </section>`;
@@ -335,7 +338,7 @@ async function updateStatus(button) {
 
 async function updateBulkStatus(button) {
   const status = button.dataset.bulkStatus;
-  const selected = selectedBulkCases().filter(item => status === 'in-production' ? item.status === 'received' : item.status === 'in-production');
+  const selected = selectedBulkCases().filter(item => status === 'in-production' ? ['in-queue','received','returned'].includes(item.status) : item.status === 'in-production');
   const ids = selected.map(item => item.id);
   if (!ids.length) { notify('Select cases that can move to this stage first.', { type: 'error' }); return; }
   button.disabled = true;
@@ -379,7 +382,7 @@ async function submitQc(form) {
   const { error } = await supabase.rpc('submit_qc_review', { p_case_id: data.get('case_id'), p_outcome: outcome, p_checklist_snapshot: checklist, p_reason: reason });
   if (error) throw error;
   document.getElementById('prod-qc-modal').hidden = true;
-  notify(outcome === 'passed' ? 'QC passed. Case is ready for dispatch.' : outcome === 'failed' ? 'QC failed. Case returned to production.' : 'QC review saved. Another review is needed.');
+  notify(outcome === 'passed' ? 'QC passed. Case is ready for dispatch.' : outcome === 'failed' ? 'Issue recorded. Case is held in Quality check until corrected and reviewed again.' : 'QC review saved. Case remains held for another review.');
   const html = await renderProductionBoard();
   const root = document.getElementById('app');
   if (root && document.body.dataset.route === 'production') root.innerHTML = html;
@@ -412,11 +415,11 @@ export function wireProductionBoard() {
       paintBoard();
       return;
     }
-    if (event.target.id !== 'prod-mobile-stage') return;
-    mobileStage = event.target.value;
-    paintBoard();
+
   });
   root.addEventListener('click', async event => {
+    const stageSelect = event.target.closest('[data-stage-select]');
+    if (stageSelect) { selectedStage = stageSelect.dataset.stageSelect; selectedCaseIds.clear(); paintBoard(); return; }
     const selectAll = event.target.closest('[data-bulk-select-all]');
     if (selectAll) {
       const eligible = matchingBulkCases();

@@ -330,13 +330,13 @@ This phase depends on stable case references and reliable case-to-invoice relati
 
 The current README describes invoice creation as a sequence: create invoice, insert invoice items and link cases. These operations must not be allowed to leave a partially-created invoice.
 
-- [ ] Move invoice creation into a PostgreSQL function/RPC transaction.
-- [ ] Validate that selected cases are eligible and not already invoiced.
-- [ ] Snapshot invoice line descriptions, quantities and prices.
-- [ ] Link cases and create invoice items in the same transaction.
-- [ ] Roll back all changes if any step fails.
-- [ ] Preserve sequential invoice numbering with a database-safe mechanism.
-- [ ] Add tests for duplicate submissions and concurrent invoice generation.
+- [x] Move invoice creation into a PostgreSQL function/RPC transaction (`create_invoice_atomic`).
+- [x] Validate that selected cases match doctor/date selection and are not already invoiced.
+- [x] Snapshot invoice line descriptions, quantities and prices from locked stage rows.
+- [x] Link cases and create invoice items in the same transaction.
+- [x] Roll back all changes if any step fails.
+- [x] Preserve sequential invoice numbering with the database sequence.
+- [ ] Add/run adversarial tests for duplicate submissions and concurrent invoice generation against safe test cases.
 
 ## 3.2 Separate invoice state from payment transactions
 
@@ -365,29 +365,30 @@ Suggested invoice states:
 - `void`
 - `overdue` as a derived display state, not necessarily a stored state
 
-- [ ] Define how existing paid/unpaid invoices migrate.
-- [ ] Support manual cash, UPI and bank-transfer entries.
-- [ ] Support partial payments.
-- [ ] Keep payment history immutable; corrections should use reversal/refund/adjustment records rather than editing history silently.
-- [ ] Derive outstanding balance from invoice total minus confirmed payments and adjustments.
-- [ ] Decide how invoice deletion should work. Prefer voiding/cancelling issued invoices with an audit reason instead of deleting financial history.
+- [x] Preserve existing paid/unpaid invoice rows as legacy state; do not fabricate a method, actor, payment time, or ledger entry. Reconcile existing paid invoices manually later.
+- [x] Support manual cash, UPI and bank-transfer entries through a permission-checked RPC.
+- [x] Support partial payments with server-validated outstanding balances.
+- [x] Keep payment history immutable; corrections use separate refund/reversal events.
+- [x] Derive outstanding balance from invoice total minus confirmed payments/refunds.
+- [x] Void/cancel eligible invoices with a required reason; never delete financial history and never void invoices with payment events.
 
 ## 3.3 Public invoice links
 
 Create a secure, read-only public invoice page.
 
-- [ ] Generate a cryptographically random token for each share link.
-- [ ] Store only a hash of the token where practical.
-- [ ] Allow admins to revoke or regenerate a link.
-- [ ] Support an optional expiry date.
-- [ ] Expose only the information required to view and pay the invoice.
-- [ ] Do not expose internal database IDs, patient details, unrelated cases or admin data.
-- [ ] Add rate limiting or abuse protection at the server/edge layer.
-- [ ] Use an Edge Function or Cloudflare Worker/server endpoint to validate the token. Do not place privileged service-role keys in frontend JavaScript.
-- [ ] Make the public page usable on mobile.
-- [ ] Include invoice number, lab details, line items, total, paid amount and outstanding balance.
-- [ ] Provide a PDF download.
-- [ ] Show a clear expired/revoked/paid state.
+- [x] Generate a cryptographically random token for each share link.
+- [x] Store only a SHA-256 token hash in the database.
+- [x] Allow management to revoke or replace a link.
+- [x] Support an optional expiry date (limited to one year).
+- [x] Expose only the invoice snapshot, payment totals, and configured public lab/payment details.
+- [x] Do not expose internal database IDs, patient details, unrelated cases or admin data.
+- [x] Add persistent per-link rate limiting plus best-effort Edge per-IP throttling.
+- [x] Use a JWT-disabled Supabase Edge Function to validate the token; keep service-role credentials server-side.
+- [x] Make the public page responsive and usable on mobile.
+- [x] Include invoice number, lab details, line items, total, paid amount and outstanding balance.
+- [x] Provide a PDF download.
+- [x] Show a clear expired/revoked/paid/void state.
+- [ ] Browser/device test with a generated safe test invoice link before real clinic distribution.
 
 A shareable invoice link should not grant access to the whole CARNIX application.
 
@@ -408,12 +409,14 @@ Choose the provider only after confirming business account eligibility, settleme
 
 ### Phase 3 exit criteria
 
-- Invoice creation is transactional.
-- Invoice totals and outstanding balances are derived consistently.
-- Partial and manual payments are supported.
-- A public invoice link is revocable and reveals only intended information.
-- Online payments are confirmed by verified server-side provider events.
-- PDF invoices still work and preserve historical line-item values.
+- [x] Invoice creation is transactional.
+- [x] Invoice totals and outstanding balances are derived consistently for manual payments/refunds.
+- [x] Partial and manual payments are supported.
+- [x] A public invoice link is revocable and reveals only intended information.
+- [ ] Online payments are confirmed by verified server-side provider events (provider/account decision and integration pending).
+- [x] PDF invoices still work and preserve historical line-item values.
+
+Phase 3 is not complete until the gateway decision, signed server-side event flow, and end-to-end test gates are closed.
 
 ---
 

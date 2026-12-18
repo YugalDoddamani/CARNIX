@@ -1,10 +1,11 @@
 import { supabase } from '../supabase.js?v=20261212-ui';
 import { formatMoney } from '../formatting.js';
-import { showAlert, showConfirm } from '../modal-dialogs.js?v=20261212-modal-system-1';
+import { showAlert, showConfirm, showPrompt } from '../modal-dialogs.js?v=20261212-modal-system-1';
 import { loadImage, loadSettings } from '../pdf-helpers.js?v=20261212-ui';
 import { pageWindow, renderPagination } from '../list-pagination.js?v=20261212-list-1';
 
 let allInvoices = [];
+let paymentSummaries = new Map();
 let invoicePage = 1;
 let currentItems = [];
 let currentTotal = 0;
@@ -57,6 +58,13 @@ async function loadInvoices() {
     if (!data || data.length < 1000) break;
   }
   allInvoices = rows;
+  paymentSummaries = new Map();
+  for (let offset = 0; offset < rows.length; offset += 500) {
+    const ids = rows.slice(offset, offset + 500).map(invoice => invoice.id);
+    const { data: summaries, error: summaryError } = await supabase.rpc('invoice_payment_summaries', { p_invoice_ids: ids });
+    if (summaryError) throw summaryError;
+    for (const summary of summaries ?? []) paymentSummaries.set(summary.invoice_id, summary);
+  }
   invoicePage = Math.min(invoicePage, Math.max(1, Math.ceil(allInvoices.length / 20)));
 }
 
@@ -190,18 +198,19 @@ function renderHistory() {
   invoicePage = page.page;
   return `
     <div class="bill-history">
-      ${page.items.map(inv => `
+      ${page.items.map(inv => {
+        const summary = paymentSummaries.get(inv.id) ?? { display_status: inv.status === 'paid' ? 'legacy_paid' : 'unpaid', outstanding_amount: inv.status === 'paid' ? 0 : Number(inv.total) };
+        const statusLabel = ({ legacy_paid: 'Paid · legacy', paid: 'Paid', partially_paid: 'Partially paid', unpaid: 'Unpaid', void: 'Void' })[summary.display_status] || 'Unpaid';
+        const badge = summary.display_status === 'paid' || summary.display_status === 'legacy_paid' ? 'success' : summary.display_status === 'void' ? 'neutral' : summary.display_status === 'partially_paid' ? 'info' : 'warning';
+        return `
         <div class="bill-history-row" data-id="${escapeAttr(inv.id)}">
           <div class="bill-history-main">
             <div class="bill-history-top">
               <b class="bill-history-num">${escapeHtml(inv.invoice_number ?? '—')}</b>
-              <span class="badge badge-${inv.status === 'paid' ? 'success' : 'warning'}">
-                ${inv.status === 'paid' ? 'Paid' : 'Unpaid'}
-              </span>
+              <span class="badge badge-${badge}">${statusLabel}</span>
             </div>
-            <div class="bill-history-sub">
-              ${escapeHtml(inv.doctor_name)} · ${fmtShort(inv.start_date)} – ${fmtShort(inv.end_date)}
-            </div>
+            <div class="bill-history-sub">${escapeHtml(inv.doctor_name)} · ${fmtShort(inv.start_date)} – ${fmtShort(inv.end_date)}</div>
+            <div class="bill-history-sub">Outstanding ${formatMoney(summary.outstanding_amount)}</div>
           </div>
           <div class="bill-history-right">
             <b>${formatMoney(inv.total)}</b>
@@ -210,8 +219,8 @@ function renderHistory() {
               <button class="kebab-btn" type="button" data-action="menu" data-id="${escapeAttr(inv.id)}" aria-label="More actions for invoice ${escapeAttr(inv.invoice_number ?? '')}">⋯</button>
             </div>
           </div>
-        </div>
-      `).join('')}
+        </div>`;
+      }).join('')}
     </div>
     ${renderPagination(page, 'invoice-history')}
   `;
@@ -369,51 +378,28 @@ export function wireBilling() {
     saveBtn.textContent = 'Saving…';
 
     try {
-      const year = new Date().getFullYear();
-      const { data: num, error: numErr } = await supabase
-        .rpc('next_invoice_number', { p_year: year });
-      if (numErr) throw numErr;
+      const caseIds = [...new Set(currentItems.map(item => item.case_id))];
+      const { data: saved, error } = await supabase.rpc('create_invoice_atomic', {
+        p_doctor_name: currentDoctor,
+        p_start_date: currentStart,
+        p_end_date: currentEnd,
+        p_case_ids: caseIds,
+      });
+      if (error) throw error;
+      const invoice = Array.isArray(saved) ? saved[0] : saved;
+      if (!invoice?.invoice_number) throw new Error('The invoice response was incomplete. Refresh invoice history before retrying.');
 
-      const { data: inv, error: invErr } = await supabase
-        .from('invoices')
-        .insert({
-          invoice_number: num,
-          doctor_name: currentDoctor,
-          start_date: currentStart,
-          end_date: currentEnd,
-          total: currentTotal,
-          status: 'unpaid',
-        })
-        .select()
-        .single();
-      if (invErr) throw invErr;
-
-      const itemRows = currentItems.map(it => ({
-        invoice_id: inv.id,
-        case_id: it.case_id,
-        description: it.label ? `${it.case_type} (${it.label})` : it.case_type,
-        unit_price: it.unit_price,
-        quantity: it.quantity,
-        amount: it.amount,
-      }));
-      const { error: itemsErr } = await supabase.from('invoice_items').insert(itemRows);
-      if (itemsErr) {
-        await supabase.from('invoices').delete().eq('id', inv.id);
-        throw itemsErr;
-      }
-
-      const caseIds = [...new Set(currentItems.map(i => i.case_id))];
-      const { error: linkErr } = await supabase
-        .from('cases').update({ invoice_id: inv.id }).in('id', caseIds);
-      if (linkErr) throw linkErr;
-
-      msg.textContent = `Invoice ${num} saved. You can download it from the invoice list whenever you need it.`;
+      msg.textContent = `Invoice ${invoice.invoice_number} saved for ${formatMoney(invoice.total)}. You can download it from the invoice list whenever you need it.`;
       msg.className = 'auth-msg ok';
 
-      await loadInvoices();
-      invoicePage = 1;
-      document.getElementById('b-history').innerHTML = renderHistory();
-      refresh();
+      try {
+        await loadInvoices();
+        invoicePage = 1;
+        document.getElementById('b-history').innerHTML = renderHistory();
+        refresh();
+      } catch {
+        msg.textContent = `Invoice ${invoice.invoice_number} was saved, but history could not refresh. Use Refresh or reload the page; do not create it again.`;
+      }
     } catch (err) {
       msg.textContent = err.message ?? String(err);
       msg.className = 'auth-msg error';
@@ -462,10 +448,15 @@ async function downloadInvoicePdf(inv) {
     await showAlert('No items found', { title: 'Invoice items' });
     return;
   }
+  const summary = paymentSummaries.get(inv.id) ?? { paid_amount: 0, outstanding_amount: Number(inv.total), display_status: inv.status === 'paid' ? 'legacy_paid' : 'unpaid' };
   const doc = await buildPDF({
     doctor: inv.doctor_name,
     start: inv.start_date,
     end: inv.end_date,
+    paidAmount: Number(summary.paid_amount ?? 0),
+    outstandingAmount: Number(summary.outstanding_amount ?? inv.total),
+    invoiceStatus: inv.status,
+    voidReason: inv.void_reason,
     items: items.map(item => ({
       date: null,
       case_type: item.description,
@@ -482,65 +473,168 @@ async function downloadInvoicePdf(inv) {
 
 function openInvoiceMenu(inv) {
   document.getElementById('inv-menu')?.remove();
+  const summary = paymentSummaries.get(inv.id) ?? { display_status: inv.status === 'paid' ? 'legacy_paid' : 'unpaid', outstanding_amount: Number(inv.total), payment_count: 0 };
   const menu = document.createElement('div');
   menu.id = 'inv-menu';
   menu.className = 'kebab-menu-root';
   menu.innerHTML = `
     <div class="kebab-backdrop"></div>
-    <div class="kebab-sheet">
+    <div class="kebab-sheet" role="menu" aria-label="Invoice actions">
       <button class="kebab-action" data-action="pdf">Download PDF</button>
-      ${inv.status !== 'paid'
-        ? `<button class="kebab-action" data-action="paid">Mark as paid</button>`
-        : `<button class="kebab-action" data-action="unpaid">Mark as unpaid</button>`}
-      <button class="kebab-action danger" data-action="delete">Delete invoice</button>
-    </div>
-  `;
+      <button class="kebab-action" data-action="payments">Payment history</button>
+      ${summary.outstanding_amount > 0 && summary.display_status !== 'legacy_paid' && inv.status !== 'void' ? '<button class="kebab-action" data-action="record">Record payment</button>' : ''}
+      ${inv.status !== 'void' ? '<button class="kebab-action" data-action="share">Create or replace share link</button><button class="kebab-action" data-action="revoke">Revoke share link</button>' : ''}
+      ${inv.status !== 'void' && summary.payment_count === 0 && summary.display_status !== 'legacy_paid' ? '<button class="kebab-action danger" data-action="void">Void invoice</button>' : ''}
+    </div>`;
   document.body.appendChild(menu);
-
   const close = () => menu.remove();
   menu.querySelector('.kebab-backdrop').addEventListener('click', close);
-
-  menu.querySelector('[data-action="pdf"]').onclick = async () => {
+  menu.querySelectorAll('[data-action]').forEach(button => button.addEventListener('click', async () => {
+    const action = button.dataset.action;
     close();
     try {
-      await downloadInvoicePdf(inv);
-    } catch (err) {
-      await showAlert(err.message ?? String(err), { title: 'Could not download invoice' });
+      if (action === 'pdf') await downloadInvoicePdf(inv);
+      else if (action === 'payments') await showPaymentHistory(inv);
+      else if (action === 'record') await openRecordPaymentDialog(inv);
+      else if (action === 'share') await createShareLink(inv);
+      else if (action === 'revoke') await revokeShareLink(inv);
+      else if (action === 'void') await voidInvoice(inv);
+    } catch (error) {
+      await showAlert(error.message ?? String(error), { title: 'Invoice action failed' });
     }
-  };
-
-  menu.querySelector('[data-action="paid"]')?.addEventListener('click', async () => {
-    close();
-    await setInvoicePaid(inv, true);
-  });
-  menu.querySelector('[data-action="unpaid"]')?.addEventListener('click', async () => {
-    close();
-    await setInvoicePaid(inv, false);
-  });
-
-  menu.querySelector('[data-action="delete"]').onclick = async () => {
-    close();
-    if (!await showConfirm(`Delete ${inv.invoice_number}?\n\nCases will be unlocked and can be re-invoiced.`, { title: 'Delete invoice?', confirmLabel: 'Delete invoice', danger: true })) return;
-    await supabase.from('cases')
-      .update({ invoice_id: null, payment_status: false })
-      .eq('invoice_id', inv.id);
-    await supabase.from('invoices').delete().eq('id', inv.id);
-    await loadInvoices();
-    document.getElementById('b-history').innerHTML = renderHistory();
-  };
+  }));
 }
 
-async function setInvoicePaid(inv, paid) {
-  await supabase.from('invoices')
-    .update({ status: paid ? 'paid' : 'unpaid', paid_at: paid ? new Date().toISOString() : null })
-    .eq('id', inv.id);
-  await supabase.from('cases')
-    .update({ payment_status: paid })
-    .eq('invoice_id', inv.id);
+async function refreshInvoiceHistory() {
   await loadInvoices();
-  document.getElementById('b-history').innerHTML = renderHistory();
+  invoicePage = 1;
+  const history = document.getElementById('b-history');
+  if (history) history.innerHTML = renderHistory();
 }
 
+function openFormDialog({ title, description, fields, submitLabel, onSubmit }) {
+  return new Promise(resolve => {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'app-native-dialog invoice-action-dialog';
+    dialog.innerHTML = `<form method="dialog" class="invoice-action-form"><h2>${escapeHtml(title)}</h2><p>${escapeHtml(description)}</p><div class="invoice-action-fields">${fields}</div><div class="app-dialog-actions"><button type="button" class="btn-ghost" data-cancel>Cancel</button><button type="submit" class="btn-primary">${escapeHtml(submitLabel)}</button></div></form>`;
+    const form = dialog.querySelector('form');
+    dialog.querySelector('[data-cancel]').addEventListener('click', () => dialog.close());
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      const submit = form.querySelector('[type="submit"]');
+      submit.disabled = true;
+      try {
+        await onSubmit(new FormData(form));
+        dialog.dataset.confirmed = 'true';
+        dialog.close();
+      } catch (error) {
+        submit.disabled = false;
+        await showAlert(error.message ?? String(error), { title: 'Could not save' });
+      }
+    });
+    dialog.addEventListener('close', () => { const saved = dialog.dataset.confirmed === 'true'; dialog.remove(); resolve(saved); }, { once: true });
+    document.body.append(dialog);
+    dialog.showModal();
+    dialog.querySelector('input,select,textarea,button')?.focus();
+  });
+}
+
+async function openRecordPaymentDialog(inv) {
+  const summary = paymentSummaries.get(inv.id) ?? { outstanding_amount: Number(inv.total) };
+  const requestKey = crypto.randomUUID();
+  const saved = await openFormDialog({
+    title: `Record payment · ${inv.invoice_number}`,
+    description: `Outstanding balance: ${formatMoney(summary.outstanding_amount)}. Record only funds already received/verified. Entries are immutable; use a refund event to correct them.`,
+    submitLabel: 'Save payment',
+    fields: `<label class="field"><span>Amount (INR)</span><input name="amount" type="number" min="0.01" max="${Number(summary.outstanding_amount)}" step="0.01" value="${Number(summary.outstanding_amount)}" required /></label>
+      <label class="field"><span>Method</span><select name="method" required><option value="cash">Cash</option><option value="upi">UPI</option><option value="bank_transfer">Bank transfer</option></select></label>
+      <label class="field"><span>Transaction / receipt reference (optional)</span><input name="reference" maxlength="160" autocomplete="off" /></label>
+      <label class="field"><span>Note (optional)</span><textarea name="notes" maxlength="1000" rows="2"></textarea></label>`,
+    onSubmit: async form => {
+      const { error } = await supabase.rpc('record_manual_payment', {
+        p_invoice_id: inv.id,
+        p_amount: Number(form.get('amount')),
+        p_method: form.get('method'),
+        p_request_key: requestKey,
+        p_reference: form.get('reference') || null,
+        p_notes: form.get('notes') || null,
+      });
+      if (error) throw error;
+      await refreshInvoiceHistory();
+    },
+  });
+  if (saved) await showAlert('The payment was recorded in the immutable invoice ledger.', { title: 'Payment saved' });
+}
+
+async function showPaymentHistory(inv) {
+  const { data, error } = await supabase.from('payments')
+    .select('id,amount,entry_type,method,status,provider_reference,notes,created_at,reverses_payment_id')
+    .eq('invoice_id', inv.id).order('created_at', { ascending: false });
+  if (error) throw error;
+  const refundedByPayment = new Map();
+  for (const event of data ?? []) if (event.entry_type === 'refund' && event.reverses_payment_id) {
+    refundedByPayment.set(event.reverses_payment_id, (refundedByPayment.get(event.reverses_payment_id) || 0) + Number(event.amount));
+  }
+  const rows = (data ?? []).map(payment => {
+    const refundable = Number((Number(payment.amount) - (refundedByPayment.get(payment.id) || 0)).toFixed(2));
+    return `<tr><td>${new Date(payment.created_at).toLocaleString('en-IN')}</td><td>${payment.entry_type === 'refund' ? 'Refund' : payment.status === 'confirmed' ? 'Payment' : escapeHtml(payment.status)}</td><td>${escapeHtml(payment.method.replaceAll('_', ' '))}</td><td>${formatMoney(payment.amount)}</td><td>${escapeHtml(payment.provider_reference || payment.notes || '—')}</td><td>${payment.entry_type === 'payment' && payment.status === 'confirmed' && payment.method !== 'gateway' && refundable > 0 ? `<button class="btn-ghost" data-refund="${escapeAttr(payment.id)}" data-amount="${refundable}">Refund</button>` : ''}</td></tr>`;
+  }).join('');
+  const dialog = document.createElement('dialog');
+  dialog.className = 'app-native-dialog invoice-history-dialog';
+  dialog.innerHTML = `<section><h2>Payment history · ${escapeHtml(inv.invoice_number)}</h2><p>Events are append-only. Refunds create separate ledger records.</p><div class="invoice-payment-table-wrap"><table><thead><tr><th>Date</th><th>Event</th><th>Method</th><th>Amount</th><th>Reference / note</th><th></th></tr></thead><tbody>${rows || `<tr><td colspan="6">${inv.status === 'paid' ? 'Legacy paid status; no payment method or event history has been recorded.' : 'No payment events recorded.'}</td></tr>`}</tbody></table></div><div class="app-dialog-actions"><button class="btn-primary" data-close>Close</button></div></section>`;
+  dialog.querySelector('[data-close]').addEventListener('click', () => dialog.close());
+  dialog.querySelectorAll('[data-refund]').forEach(button => button.addEventListener('click', async () => {
+    const originalId = button.dataset.refund;
+    const max = Number(button.dataset.amount);
+    const refund = await openFormDialog({
+      title: 'Record refund', description: `Original payment amount: ${formatMoney(max)}. Enter the amount returned and a reason.`, submitLabel: 'Record refund',
+      fields: `<label class="field"><span>Refund amount (INR)</span><input name="amount" type="number" min="0.01" max="${max}" step="0.01" value="${max}" required /></label><label class="field"><span>Reason</span><textarea name="reason" maxlength="1000" required rows="3"></textarea></label>`,
+      onSubmit: async form => {
+        const { error: refundError } = await supabase.rpc('reverse_manual_payment', { p_payment_id: originalId, p_amount: Number(form.get('amount')), p_request_key: crypto.randomUUID(), p_reason: form.get('reason') });
+        if (refundError) throw refundError;
+        await refreshInvoiceHistory();
+      },
+    });
+    if (refund) { dialog.close(); await showPaymentHistory(inv); }
+  }));
+  dialog.addEventListener('close', () => dialog.remove(), { once: true });
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
+async function createShareLink(inv) {
+  const expiryInput = await showPrompt('Choose how long the link should work. Enter 1–365 days, or 0 for no expiry.', { title: 'Share invoice', confirmLabel: 'Create link', placeholder: '90', defaultValue: '90' });
+  if (expiryInput === null) return;
+  const days = Number(expiryInput);
+  if (!Number.isInteger(days) || days < 0 || days > 365) throw new Error('Enter a whole number from 0 to 365.');
+  const expiresAt = days === 0 ? null : new Date(Date.now() + days * 86400000).toISOString();
+  const { data: token, error } = await supabase.rpc('create_invoice_public_link', { p_invoice_id: inv.id, p_expires_at: expiresAt });
+  if (error) throw error;
+  const link = `${location.origin}/invoice.html#${token}`;
+  try {
+    await navigator.clipboard.writeText(link);
+    await showAlert('A new private link was copied. Creating a new link revoked any earlier link for this invoice.', { title: 'Invoice link ready' });
+  } catch {
+    await showAlert(`Copy this private link and send it only to the invoice recipient:\n\n${link}`, { title: 'Invoice link ready' });
+  }
+}
+
+async function revokeShareLink(inv) {
+  if (!await showConfirm(`Revoke the active public link for ${inv.invoice_number}? Recipients will no longer be able to open it.`, { title: 'Revoke invoice link', confirmLabel: 'Revoke link', danger: true })) return;
+  const { data, error } = await supabase.rpc('revoke_invoice_public_link', { p_invoice_id: inv.id });
+  if (error) throw error;
+  await showAlert(data ? 'The invoice link has been revoked.' : 'There was no active invoice link to revoke.', { title: 'Share link' });
+}
+
+async function voidInvoice(inv) {
+  const reason = await showPrompt(`This preserves the invoice in history and unlocks its cases for a corrected invoice. A voided invoice with any payment event cannot be voided. Reason for ${inv.invoice_number}:`, { title: 'Void invoice', confirmLabel: 'Continue', placeholder: 'Reason for cancellation' });
+  if (reason === null) return;
+  if (!reason.trim()) throw new Error('A reason is required to void an invoice.');
+  if (!await showConfirm(`Void ${inv.invoice_number}? This cannot be undone.`, { title: 'Confirm void', confirmLabel: 'Void invoice', danger: true })) return;
+  const { error } = await supabase.rpc('void_invoice', { p_invoice_id: inv.id, p_reason: reason.trim() });
+  if (error) throw error;
+  await refreshInvoiceHistory();
+}
 // ---------- PDF ----------
 const PDF_CURRENCY_FONT_FILE = 'NotoSansDevanagari-Latin.ttf';
 const PDF_CURRENCY_FONT_FAMILY = 'NotoSansDevanagari';
@@ -567,7 +661,7 @@ async function registerPdfCurrencyFont(doc) {
   }
 }
 
-async function buildPDF({ doctor, start, end, items, total, invoiceNumber }) {
+async function buildPDF({ doctor, start, end, items, total, invoiceNumber, paidAmount = 0, outstandingAmount = total, invoiceStatus = 'unpaid', voidReason = '' }) {
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const pdfSupportsRupee = await registerPdfCurrencyFont(doc);
@@ -600,6 +694,13 @@ async function buildPDF({ doctor, start, end, items, total, invoiceNumber }) {
   doc.setFontSize(10);
   doc.setTextColor(120);
   doc.text(invoiceNumber, W - M, M + 12, { align: 'right' });
+  if (invoiceStatus === 'void') {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9);
+    doc.setTextColor(165, 38, 50);
+    doc.text('VOIDED', W - M, M + 18, { align: 'right' });
+    if (voidReason) doc.text(`Reason: ${String(voidReason).slice(0, 75)}`, W - M, M + 23, { align: 'right' });
+  }
 
   // ---- Bill to / period ----
   let y = Math.max(headerBottomY, M + 20) + 8;
@@ -643,8 +744,17 @@ async function buildPDF({ doctor, start, end, items, total, invoiceNumber }) {
 
   // ---- Payment section ----
   const s = await loadSettings();
-  const payY = doc.lastAutoTable.finalY + 12;
-
+  let payY = doc.lastAutoTable.finalY + 9;
+  if (payY > H - 72) {
+    doc.addPage();
+    payY = M + 8;
+  }
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9);
+  doc.setTextColor(55);
+  doc.text(`Payments recorded: ${formatPdfMoney(paidAmount, pdfSupportsRupee)}`, M, payY);
+  doc.text(`Outstanding: ${formatPdfMoney(outstandingAmount, pdfSupportsRupee)}`, W - M, payY, { align: 'right' });
+  payY += 8;
   doc.setDrawColor(230);
   doc.setLineWidth(0.3);
   doc.line(M, payY, W - M, payY);

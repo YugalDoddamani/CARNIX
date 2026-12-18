@@ -18,7 +18,7 @@ A read-only audit first established the live CARNIX schema. With the user's expl
 - **Phase 1 live schema reconciliation:** [`docs/phase-1-live-schema-reconciliation.md`](docs/phase-1-live-schema-reconciliation.md)
 - **Phase 2 design and live migration record:** [`docs/phase-2-production-qc-logistics-plan.md`](docs/phase-2-production-qc-logistics-plan.md)
 - **Phase-wise roadmap:** [`docs/phase-wise-implementation-roadmap.md`](docs/phase-wise-implementation-roadmap.md)
-- **Phase 3 billing/payment preflight:** [`docs/phase-3-billing-payments-plan.md`](docs/phase-3-billing-payments-plan.md). Phase 3 is defined, but preflight only; its financial schema changes have not been applied.
+- **Phase 3 billing/payments:** [`docs/phase-3-billing-payments-plan.md`](docs/phase-3-billing-payments-plan.md). Atomic invoice creation, the append-only manual payment/refund ledger, voiding, and token-scoped public invoice links are implemented and applied to Supabase `main`. Gateway integration remains blocked on the provider/business-account decision and production credentials; transaction/browser role testing remains outstanding.
 - **Important:** the new migration entries establish a history for these seven Phase 2 changes only. The older live schema/migration provenance is still incomplete; no one should treat `001_schema.sql` and `002_seed_price_list.sql` as a complete production setup.
 
 ## Product areas

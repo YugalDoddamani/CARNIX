@@ -1,10 +1,53 @@
 -- Optional clinic contact fields and an explicit Google Maps link for directory profiles.
+-- Every profile field, including the doctor name, is optional.
 BEGIN;
 
 ALTER TABLE public.doctors
   ADD COLUMN IF NOT EXISTS clinic_phone text NULL,
   ADD COLUMN IF NOT EXISTS city text NULL,
-  ADD COLUMN IF NOT EXISTS maps_url text NULL;
+  ADD COLUMN IF NOT EXISTS maps_url text NULL,
+  ALTER COLUMN name DROP NOT NULL;
+ALTER TABLE public.doctors DROP CONSTRAINT IF EXISTS doctors_name_check;
+
+CREATE OR REPLACE FUNCTION public.create_doctor(p_name text, p_clinic_name text DEFAULT NULL)
+RETURNS TABLE(id uuid, doctor_code text, name text, clinic_name text)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, auth AS $function$
+DECLARE
+  v_role text;
+  v_name text;
+  v_clinic_name text;
+  v_doctor_id uuid;
+BEGIN
+  SELECT role INTO v_role FROM public.users WHERE id = auth.uid();
+  IF coalesce(v_role, '') NOT IN ('admin', 'management', 'reception') THEN
+    RAISE EXCEPTION 'Only Reception, Management, or Admin can add a doctor';
+  END IF;
+
+  v_name := nullif(regexp_replace(btrim(coalesce(p_name, '')), '\s+', ' ', 'g'), '');
+  v_clinic_name := nullif(regexp_replace(btrim(coalesce(p_clinic_name, '')), '\s+', ' ', 'g'), '');
+
+  -- Reuse a named profile when the normalized name and clinic match. Nameless
+  -- profiles are intentionally distinct and can be completed at a later time.
+  IF v_name IS NOT NULL THEN
+    SELECT d.id INTO v_doctor_id
+    FROM public.doctors AS d
+    WHERE lower(btrim(d.name)) = lower(v_name)
+      AND lower(btrim(coalesce(d.clinic_name, ''))) = lower(btrim(coalesce(v_clinic_name, '')))
+    LIMIT 1;
+  END IF;
+
+  IF v_doctor_id IS NULL THEN
+    INSERT INTO public.doctors AS inserted(name, clinic_name, created_by)
+    VALUES (v_name, v_clinic_name, auth.uid())
+    RETURNING inserted.id INTO v_doctor_id;
+  END IF;
+
+  RETURN QUERY SELECT d.id, d.doctor_code, d.name, d.clinic_name
+  FROM public.doctors AS d WHERE d.id = v_doctor_id;
+END;
+$function$;
+REVOKE ALL ON FUNCTION public.create_doctor(text, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.create_doctor(text, text) TO authenticated;
 
 CREATE OR REPLACE FUNCTION public.save_doctor_profile(
   p_doctor_id uuid,
@@ -38,7 +81,6 @@ BEGIN
   END IF;
 
   v_name := nullif(regexp_replace(btrim(coalesce(p_name,'')),'[[:space:]]+',' ','g'),'');
-  IF v_name IS NULL THEN RAISE EXCEPTION 'Enter the doctor name'; END IF;
   v_clinic := nullif(regexp_replace(btrim(coalesce(p_clinic_name,'')),'[[:space:]]+',' ','g'),'');
   v_address := nullif(regexp_replace(btrim(coalesce(p_address,'')),'[[:space:]]+',' ','g'),'');
   v_phone := nullif(regexp_replace(btrim(coalesce(p_clinic_phone,'')),'[[:space:]]+',' ','g'),'');

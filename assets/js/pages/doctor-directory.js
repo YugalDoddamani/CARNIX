@@ -53,16 +53,16 @@ function editorMarkup(doctor = null) {
   const val = key => esc(doctor?.[key] || '');
   return `<div class="doctor-directory-panel-backdrop" data-doctor-panel-backdrop>
     <aside class="doctor-directory-panel" role="dialog" aria-modal="true" aria-labelledby="doctor-panel-title">
-      <header class="case-modal-header"><div><span class="case-modal-eyebrow">DOCTOR DIRECTORY / ${editing ? 'EDIT PROFILE' : 'NEW PROFILE'}</span><h2 id="doctor-panel-title">${editing ? 'Edit doctor' : 'Add a doctor'}</h2><p>${editing ? 'Update the clinic contact and map details.' : 'Add the name now; clinic and contact details can be filled in later.'}</p></div><button type="button" class="modal-close" data-doctor-close aria-label="Close doctor panel" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/icons/onyx.svg#close"/></svg></button></header>
+      <header class="case-modal-header"><div><span class="case-modal-eyebrow">DOCTOR DIRECTORY / ${editing ? 'EDIT PROFILE' : 'NEW PROFILE'}</span><h2 id="doctor-panel-title">${editing ? 'Edit doctor' : 'Add a doctor'}</h2><p>${editing ? 'Update the clinic contact and map details.' : 'Add a profile now; all details can be filled in later.'}</p></div><button type="button" class="modal-close" data-doctor-close aria-label="Close doctor panel" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/icons/onyx.svg#close"/></svg></button></header>
       <form class="doctor-editor-form" data-doctor-form ${editing ? `data-doctor-id="${esc(doctor.id)}"` : ''}>
-        <label class="field"><span>Doctor name <small>Required</small></span><input name="name" maxlength="160" autocomplete="name" value="${val('name')}" required /></label>
+        <label class="field"><span>Doctor name <small>Optional</small></span><input name="name" maxlength="160" autocomplete="name" value="${val('name')}" /></label>
         <label class="field"><span>Clinic name <small>Optional</small></span><input name="clinic_name" maxlength="160" autocomplete="organization" value="${val('clinic_name')}" /></label>
         <label class="field"><span>Clinic phone <small>Optional</small></span><input name="clinic_phone" type="tel" maxlength="40" autocomplete="tel" value="${val('clinic_phone')}" placeholder="+91 …" /></label>
         <label class="field"><span>City <small>Optional</small></span><input name="city" maxlength="120" autocomplete="address-level2" value="${val('city')}" placeholder="Chennai" /></label>
         <label class="field"><span>Clinic address / location <small>Optional</small></span><textarea name="address" rows="3" maxlength="500" autocomplete="street-address" placeholder="Street, area, landmark">${val('address')}</textarea></label>
         <label class="field"><span>Google Maps link <small>Optional</small></span><input name="maps_url" type="url" maxlength="1000" value="${val('maps_url')}" placeholder="https://maps.app.goo.gl/…" /></label>
         <div class="doctor-editor-coordinates"><label class="field"><span>Latitude <small>Optional</small></span><input name="latitude" type="number" min="-90" max="90" step="any" value="${val('latitude')}" placeholder="13.0827" /></label><label class="field"><span>Longitude <small>Optional</small></span><input name="longitude" type="number" min="-180" max="180" step="any" value="${val('longitude')}" placeholder="80.2707" /></label></div>
-        <p class="doctor-editor-help">Clinic name, phone, city, address and map link are all optional. You can save a basic profile now and add these details later.</p>
+        <p class="doctor-editor-help">Every field is optional. Save a basic profile now and add the details later.</p>
         <p class="auth-msg doctor-editor-message" data-doctor-error role="alert" hidden></p>
         <footer class="case-modal-actions"><button type="button" class="btn-ghost" data-doctor-close>Cancel</button><button type="submit" class="btn-primary">${editing ? 'Save changes' : 'Add doctor'}</button></footer>
       </form>
@@ -107,7 +107,6 @@ async function saveDoctor(form) {
   const data = new FormData(form);
   const doctorId = form.dataset.doctorId;
   const name = normalized(data.get('name'));
-  if (!name) throw new Error('Enter the doctor name.');
   const clinicName = normalized(data.get('clinic_name'));
   const address = normalized(data.get('address'));
   const clinicPhone = normalized(data.get('clinic_phone'));

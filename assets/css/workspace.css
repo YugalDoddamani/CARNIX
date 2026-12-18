@@ -226,10 +226,6 @@ body.is-delivery-agent .main-col { margin-left: 218px; }
   .workspace-assistant-toggle span { display: none; }
   body.is-delivery-agent .sidebar { display: none; }
   body.is-delivery-agent .main-col { margin-left: 0; }
-  body.is-delivery-agent .topbar-kicker,
-  body.is-delivery-agent .topbar-divider,
-  body.is-delivery-agent #page-title { display: none; }
-  body.is-delivery-agent .topbar-route::after { content: 'My route'; font-size: 14px; font-weight: 650; }
   body.is-delivery-agent .bottom-nav { display: none !important; }
 }
 @media (max-width: 620px) {

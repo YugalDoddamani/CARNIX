@@ -56,7 +56,8 @@ test('production board routes cases through QC before dispatch readiness', () =>
   assert.match(dispatch, /id="dispatch-create-form"/);
   assert.match(dispatch, /30 numbered case positions/);
   assert.match(dispatch, /Create dispatch batch and pack trays/);
-  assert.match(dispatch, /STEP 3/);
+  assert.match(dispatch, /data-wizard-step="3"/);
+  assert.match(dispatch, /dispatch-task-board/);
   assert.match(dispatch, /register_dispatch_tray/);
   assert.match(dispatch, /create_dispatch_batch/);
   assert.match(dispatch, /update_dispatch_workflow/);
@@ -80,7 +81,7 @@ test('Default tray pool supports case intake/edit preassignment and dispatch vis
   assert.match(cases, /tray_id:\s+root\.querySelector\('#e-tray'\)\.value \|\| null/);
   assert.match(dispatch, /Assigned \${escape\(assignedTray\.tray_code\)}/);
   assert.match(dispatch, /Tray pool/);
-  assert.match(dispatch, /STEP 1/);
+  assert.match(dispatch, /data-wizard-step="1"/);
 });
 
 test('Activity Log remains audit-backed and tray labels are scannable Code 39', () => {

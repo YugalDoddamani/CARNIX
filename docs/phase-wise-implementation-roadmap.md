@@ -394,18 +394,17 @@ A shareable invoice link should not grant access to the whole CARNIX application
 
 ## 3.4 Payment gateway integration
 
-Choose the provider only after confirming business account eligibility, settlement terms, fees, supported payment methods and webhook support. For an India-based lab, evaluate a provider that supports the payment methods the clinics actually use. Do not hard-code a provider into the invoice data model.
+**Current product decision:** do not integrate a payment provider or online checkout for now. The lab receives cash/direct bank payments and staff record them manually in the immutable ledger. If this decision changes later, confirm business-account eligibility, settlement terms, fees, supported methods and webhook support before selecting a provider. Do not hard-code a provider into the invoice data model.
 
-- [ ] Create the payment order from a trusted server-side function.
-- [ ] Associate the provider order with the correct invoice and expected amount.
-- [ ] Never trust a browser redirect or success screen as proof of payment.
-- [ ] Verify provider webhooks/signatures server-side.
-- [ ] Make webhook processing idempotent so duplicate events cannot create duplicate payments.
-- [ ] Reconcile amount, currency, invoice and provider transaction reference.
-- [ ] Record failed, pending, successful and refunded transactions.
-- [ ] Update invoice balance only from verified payment records.
-- [ ] Add a manual reconciliation path for bank/UPI payments that happen outside the gateway.
-- [ ] Test success, failure, cancellation, duplicate webhook and delayed webhook scenarios.
+- [n/a] Create provider payment orders (no provider selected by product decision).
+- [n/a] Associate a provider order with an invoice.
+- [n/a] Validate provider redirect/signature events.
+- [n/a] Process provider webhooks idempotently.
+- [n/a] Reconcile provider order amount, currency, invoice and transaction reference.
+- [n/a] Record provider pending/failed/success/refund events.
+- [x] Derive balances from manually recorded, confirmed payment ledger events.
+- [x] Record direct cash and bank/UPI receipts through the manual reconciliation path.
+- [n/a] Provider success/failure/cancellation/webhook replay tests.
 
 ### Phase 3 exit criteria
 
@@ -413,16 +412,25 @@ Choose the provider only after confirming business account eligibility, settleme
 - [x] Invoice totals and outstanding balances are derived consistently for manual payments/refunds.
 - [x] Partial and manual payments are supported.
 - [x] A public invoice link is revocable and reveals only intended information.
-- [ ] Online payments are confirmed by verified server-side provider events (provider/account decision and integration pending).
+- [n/a] Online provider payments are intentionally out of scope by product decision; cash/direct bank payments are recorded through the manual ledger.
 - [x] PDF invoices still work and preserve historical line-item values.
 
-Phase 3 is not complete until the gateway decision, signed server-side event flow, and end-to-end test gates are closed.
+The user chose direct cash/bank payment collection without a provider for now; gateway order/webhook work is intentionally out of scope. Remaining Phase 3 release verification includes authorized browser/API, concurrency/refund, and public-link device tests.
 
 ---
 
 # Phase 4 — Inventory, expenses and financial reporting
 
 **Goal:** Make stock and financial records useful for day-to-day decisions, not just static lists.
+
+## 4.0 Dispatch workflow and application navigation UI
+
+**Status:** Dispatch-only interface pass implemented; no changes to production UI or dispatch business rules/data access.
+
+- [x] Replace the three-step horizontal accordion with three always-visible task columns: prepare batch, assign agent, and hand over.
+- [x] Keep the task columns desktop-first and stack them on narrow screens; keep controls reachable with keyboard/touch and constrain long lists for scrolling.
+- [x] Remove the decorative sidebar group label “Case workflow” and top-bar eyebrow “CARNIX / LAB OPERATIONS”; preserve destinations, page title, role access, and useful controls.
+- [ ] Verify with authorized-account browser testing on desktop and mobile, including a complete safe dispatch workflow.
 
 ## 4.1 Inventory movement history
 

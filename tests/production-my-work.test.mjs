@@ -47,7 +47,7 @@ test('Technician task updates retain state guards and case-only trigger fields a
   assert.match(migration, /existing audit triggers record it/i);
   assert.match(trayGuardFix, /IF TG_TABLE_NAME='cases' THEN[\s\S]*NEW\.tray_id IS DISTINCT FROM OLD\.tray_id[\s\S]*END IF;/);
   assert.match(app, /20261218-tech-production-only/);
-  assert.match(html, /20261218-tech-production-only/);
+  assert.match(html, /app\.js\?v=20261212-dispatch-task-columns/);
 });
 
 

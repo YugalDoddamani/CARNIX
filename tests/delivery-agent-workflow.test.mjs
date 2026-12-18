@@ -73,28 +73,33 @@ test('dispatch builds a clinic-group delivery list and can append a live pickup 
   assert.match(appendPickupMigration, /pickup_status='assigned'/);
   assert.match(pushFunction, /New clinic pickup added/);
   assert.match(dispatchPage, /Tray pool/);
-  assert.match(dispatchPage, /Prepare a dispatch batch/);
+  assert.match(dispatchPage, /Prepare batch/);
   assert.match(dispatchPage, /Create dispatch batch and pack trays/);
-  assert.match(dispatchPage, /regardless of their delivery date/);
+  assert.match(dispatchPage, /delivery dates do not limit selection/);
   assert.match(dispatchPage, /create_dispatch_batch/);
   assert.match(batchMigration, /CREATE TABLE IF NOT EXISTS public\.dispatch_batches/);
   assert.match(batchMigration, /CREATE OR REPLACE FUNCTION public\.create_dispatch_batch/);
   assert.match(batchMigration, /coalesce\(v_role,''\) NOT IN \('admin','reception','dispatcher'\)/);
   assert.match(batchMigration, /u\.role='delivery_agent'/);
   assert.doesNotMatch(batchMigration, /Every assigned case must be scheduled for the run date/);
-  assert.match(dispatchPage, /STEP 3/);
-  assert.match(dispatchPage, /Assign every case to an agent in Step 2/);
+  assert.match(dispatchPage, /data-wizard-step="3"/);
+  assert.match(dispatchPage, /Hand over/);
+  assert.match(dispatchPage, /Assign each clinic group to an agent and save the assignment in Step 2/);
   assert.match(dispatchPage, /data-wizard-step="2"/);
+  assert.match(dispatchPage, /dispatch-task-board/);
+  assert.match(dispatchPage, /aria-labelledby="dispatch-step-1-title"/);
+  assert.doesNotMatch(dispatchPage, /<details class="dispatch-wizard-step"/);
   assert.match(planner, /send the complete list to one agent/);
   assert.match(planner, /carnix:delivery-plan-saved/);
   assert.doesNotMatch(planner, /delivery-plan-date/);
   assert.match(dispatchPage, /dispatch-create-form/);
   assert.match(appCss, /\.dispatch-route-builder/);
   assert.match(appCss, /\.dispatch-midrun-pickup/);
-  assert.match(boardCss, /@media \(max-width: 620px\)/);
-  assert.match(boardCss, /dispatch-wizard-step > summary \{ display: grid/);
-  assert.match(boardCss, /dispatch-wizard-step > summary span b \{ flex: none; white-space: nowrap; \}/);
-  assert.match(boardCss, /dispatch-case-choice > input\[type="checkbox"\] \{ width: 20px; height: 20px; \}/);
+  assert.match(boardCss, /\.dispatch-task-board \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);
+  assert.match(boardCss, /\.dispatch-task-board \.dispatch-route-builder \{ grid-template-columns: minmax\(0, 1fr\)/);
+  assert.match(boardCss, /@media \(max-width: 760px\)/);
+  assert.match(boardCss, /\.dispatch-task-board \{ grid-template-columns: minmax\(0, 1fr\)/);
+  assert.match(boardCss, /\.dispatch-task-board \.dispatch-case-choice > input\[type="checkbox"\] \{ width: 20px; height: 20px; \}/);
 });
 
 test('doctor directory stores map coordinates and exposes route-ready Maps links', () => {
@@ -112,6 +117,17 @@ test('assignment sends a privacy-safe web push and the service worker opens the 
   assert.match(worker, /app\.html#\/delivery/);
   assert.match(agent, /requestPermission/);
   assert.match(middleware, /SUPABASE_PUBLISHABLE_KEY/);
+});
+
+test('dispatch workflow renders as task columns and removes shell filler labels', () => {
+  assert.doesNotMatch(html, /Case workflow|CARNIX <span aria-hidden="true">\/<\/span> LAB OPERATIONS/);
+  assert.match(html, /<span>Cases<\/span>/);
+  assert.match(html, /id="page-title"/);
+  assert.match(dispatchPage, /class="dispatch-task-board"/);
+  assert.match(dispatchPage, /Prepare batch/);
+  assert.match(dispatchPage, /Assign agent/);
+  assert.match(dispatchPage, /Hand over/);
+  assert.doesNotMatch(dispatchPage, /<details class="dispatch-wizard-step"/);
 });
 
 test('all pages have a current-page refresh and collapsible context panel', () => {

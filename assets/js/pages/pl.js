@@ -1,4 +1,5 @@
 import { supabase } from '../supabase.js?v=20261212-ui';
+import { formatMoney } from '../formatting.js';
 
 let chartInstance = null;
 let chartThemeListenerAdded = false;
@@ -87,7 +88,7 @@ function ytd(months, key) {
 }
 
 function inr(n) {
-  return '₹' + Math.round(n).toLocaleString('en-IN');
+  return formatMoney(n);
 }
 
 function statCard(label, value, sub, tone = '') {
@@ -145,7 +146,7 @@ export async function renderPL() {
         </div>
       </div>
       <div class="chart-wrap pl-chart">
-        <canvas id="pl-chart"></canvas>
+        ${activeMonths.length ? '<canvas id="pl-chart"></canvas>' : '<div class="pl-chart-empty" role="status">No data yet for this year.</div>'}
       </div>
     </div>
 
@@ -158,7 +159,8 @@ export async function renderPL() {
           </div>
         </div>
         ${activeMonths.length ? `
-          <div class="table-wrap">
+          <div class="table-wrap pl-monthly-table-wrap" role="region" aria-label="Monthly financial breakdown" tabindex="0">
+            <p class="pl-monthly-scroll-hint">Scroll horizontally to see all columns</p>
             <table class="data-table pl-table">
               <thead>
                 <tr>
@@ -250,9 +252,18 @@ export function wirePL() {
     chartThemeListenerAdded = true;
   }
   const canvas = document.getElementById('pl-chart');
-  if (!canvas || typeof Chart === 'undefined') return;
+  if (!canvas) return;
+  if (typeof Chart === 'undefined') {
+    const fallback = document.createElement('div');
+    fallback.className = 'pl-chart-empty';
+    fallback.setAttribute('role', 'status');
+    fallback.textContent = 'Chart unavailable. Refresh to try again.';
+    canvas.replaceWith(fallback);
+    return;
+  }
 
   if (chartInstance) { chartInstance.destroy(); chartInstance = null; }
+  Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
 
   const yearSel = document.getElementById('pl-year');
   yearSel?.addEventListener('change', async () => {
@@ -332,7 +343,7 @@ export function wirePL() {
               ticks: {
                 color: textColor,
                 font: { size: 10 },
-                callback: (val) => '₹' + Number(val).toLocaleString('en-IN'),
+                callback: (val) => formatMoney(val),
               },
               grid: { color: styles.getPropertyValue('--border').trim() || '#e2e6e8', drawBorder: false },
             },

@@ -1,0 +1,41 @@
+/* P0 usability and display fixes */
+.expense-month-filter {
+  display: grid;
+  min-width: 150px;
+  gap: 4px;
+  color: var(--text-muted);
+  font-size: .7rem;
+  font-weight: 650;
+}
+.expense-month-filter select { width: 100%; min-width: 0; }
+
+.pl-grid,
+.pl-section { min-width: 0; }
+.pl-monthly-table-wrap {
+  position: relative;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+}
+.pl-monthly-table-wrap .pl-table { min-width: 600px; }
+.pl-monthly-scroll-hint {
+  display: none;
+  padding: 0 12px 8px;
+  color: var(--text-muted);
+  font-size: .72rem;
+}
+.pl-chart-empty {
+  display: grid;
+  min-height: 100%;
+  place-items: center;
+  color: var(--text-muted);
+  font-size: .9rem;
+}
+@media (max-width: 860px) {
+  .pl-monthly-scroll-hint { display: block; }
+}
+@media (max-width: 560px) {
+  .filter-row-right { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .filter-row-right .expense-month-filter,
+  .filter-row-right #exp-search { width: 100%; max-width: none; min-width: 0; }
+}

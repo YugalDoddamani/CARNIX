@@ -22,5 +22,14 @@ test('saving an invoice refreshes the persistent history without forcing an imme
   assert.match(saveFlow, /renderHistory\(\)/);
   assert.match(saveFlow, /invoicePage = 1/);
   assert.doesNotMatch(saveFlow, /doc\.save\(/);
-  assert.match(app, /billing\.js\?v=20261212-invoice-downloads-1/);
+  assert.match(app, /billing\.js\?v=20261219-invoice-preview/);
+});
+
+test('invoice preview validates the date range, announces loading state, and ignores stale responses', () => {
+  assert.match(page, /if \(start > end\)/);
+  assert.match(page, /Choose a From date on or before the To date/);
+  assert.match(page, /let refreshSequence = 0/);
+  assert.match(page, /if \(sequence !== refreshSequence\) return/);
+  assert.match(page, /aria-live="polite" aria-busy="false"/);
+  assert.match(page, /setAttribute\('aria-busy', 'true'\)/);
 });

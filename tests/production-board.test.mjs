@@ -35,6 +35,8 @@ test('production board shows the work queues and moves cases into QC before read
   assert.match(bulkMigration, /GRANT EXECUTE ON FUNCTION public\.update_production_status_bulk/);
   assert.match(css, /prod-bulk-bar/);
   assert.match(css, /data-mobile-stage/);
+  assert.match(css, /prod-lane-cases \{ max-height: none; overflow: visible; \}/);
+  assert.match(css, /\.prod-action \{ min-height: 44px/);
   assert.match(appHtml, /production-board\.css/);
 });
 

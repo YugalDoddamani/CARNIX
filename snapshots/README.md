@@ -22,11 +22,11 @@ Captured screens: Login, Overview, Cases, Case entry, Production, Dispatch plann
 To regenerate them, start a static server from the repository root (for example, `python3 -m http.server 4173 --bind 0.0.0.0`), install the capture-only browser dependencies outside the repository, then run:
 
 ```sh
-npm install --prefix /tmp/lab-tour-browser puppeteer-core @sparticuz/chromium
+npm install --prefix /tmp/lab-tour-browser puppeteer-core @sparticuz/chromium chart.js@4.4.1
 node snapshots/capture-app.mjs http://127.0.0.1:4173/
 ```
 
-The script writes only into this folder. Its mocks and fixtures are intentionally for visual review and do not simulate database authorization or prove production behavior.
+The script serves the pinned Chart.js bundle locally so financial-report chart captures exercise the real renderer instead of silently blanking that dependency. It writes only into this folder. Its mocks and fixtures are intentionally for visual review and do not simulate database authorization or prove production behavior.
 
 ## Earlier application dashboard captures
 

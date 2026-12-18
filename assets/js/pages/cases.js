@@ -1,4 +1,5 @@
 import { supabase } from '../supabase.js?v=20261212-ui';
+import { formatMoney } from '../formatting.js';
 import { showConfirm } from '../modal-dialogs.js?v=20261212-modal-system-1';
 import { notify } from '../ui-feedback.js?v=20261212-1';
 import { pageWindow, renderPagination } from '../list-pagination.js?v=20261212-list-1';
@@ -67,7 +68,7 @@ function filterCases() {
     list = list.filter(c =>
       (c.doctor_name ?? '').toLowerCase().includes(q) ||
       (c.patient_identifier ?? '').toLowerCase().includes(q) ||
-      (c.case_stages ?? []).some(s => (s.case_type ?? '').toLowerCase().includes(q))
+      (c.case_stages ?? []).some(s => `${s.case_type ?? ''} ${s.label ?? ''}`.toLowerCase().includes(q))
     );
   }
   return list;
@@ -135,9 +136,15 @@ function statusOf(c) {
 }
 
 // ================= DESKTOP TABLE ROWS =================
+function renderCaseEmptyState() {
+  const filtered = Boolean(searchQuery || activeFilter !== 'all');
+  if (filtered) return `<div class="case-empty-state"><strong>No matching cases</strong><p>Try another search or clear the current filters.</p><button type="button" class="btn-ghost" data-clear-case-filters>Clear search &amp; filters</button></div>`;
+  return `<div class="case-empty-state"><strong>No cases yet</strong><p>New cases will appear here after intake.</p></div>`;
+}
+
 function renderRows(list) {
   if (!list.length) {
-    return `<tr><td colspan="6" class="empty-row">No cases to show</td></tr>`;
+    return `<tr><td colspan="6">${renderCaseEmptyState()}</td></tr>`;
   }
   return list.map(c => {
     const st = statusOf(c);
@@ -170,7 +177,7 @@ function renderRows(list) {
 // ================= MOBILE LIST =================
 function renderMobileRows(list) {
   if (!list.length) {
-    return `<div class="empty-row">No cases to show</div>`;
+    return renderCaseEmptyState();
   }
   return list.map(c => {
     const st = statusOf(c);
@@ -220,18 +227,18 @@ export async function renderCases() {
       ${statCard('Total', s.total)}
       ${statCard('In Queue', s.inQueue, 'primary')}
       ${statCard('Overdue', s.overdue, 'danger')}
-      ${statCard('Unpaid', '₹' + s.unpaid.toFixed(0), 'warning')}
+      ${statCard('Unpaid', formatMoney(s.unpaid), 'warning')}
     </div>
 
     <div class="filter-row">
       <div class="chips">
-        <button class="chip ${activeFilter === 'all' ? 'active' : ''}" data-filter="all">All</button>
-        <button class="chip ${activeFilter === 'in-queue' ? 'active' : ''}" data-filter="in-queue">In Queue</button>
-        <button class="chip ${activeFilter === 'overdue' ? 'active' : ''}" data-filter="overdue">Overdue</button>
-        <button class="chip ${activeFilter === 'delivered' ? 'active' : ''}" data-filter="delivered">Delivered</button>
-        <button class="chip ${activeFilter === 'unpaid' ? 'active' : ''}" data-filter="unpaid">Unpaid</button>
+        <button type="button" class="chip ${activeFilter === 'all' ? 'active' : ''}" data-filter="all" aria-pressed="${activeFilter === 'all'}">All</button>
+        <button type="button" class="chip ${activeFilter === 'in-queue' ? 'active' : ''}" data-filter="in-queue" aria-pressed="${activeFilter === 'in-queue'}">In Queue</button>
+        <button type="button" class="chip ${activeFilter === 'overdue' ? 'active' : ''}" data-filter="overdue" aria-pressed="${activeFilter === 'overdue'}">Overdue</button>
+        <button type="button" class="chip ${activeFilter === 'delivered' ? 'active' : ''}" data-filter="delivered" aria-pressed="${activeFilter === 'delivered'}">Delivered</button>
+        <button type="button" class="chip ${activeFilter === 'unpaid' ? 'active' : ''}" data-filter="unpaid" aria-pressed="${activeFilter === 'unpaid'}">Unpaid</button>
       </div>
-      <input type="search" id="case-search" class="search-input"
+      <input type="search" id="case-search" class="search-input" aria-label="Search cases by doctor, case type, or patient reference"
              placeholder="Search doctor, case, patient…" value="${escapeAttr(searchQuery)}" />
     </div>
 
@@ -268,8 +275,11 @@ export function wireCases() {
     chip.addEventListener('click', () => {
       activeFilter = chip.dataset.filter;
       casesPage = 1;
-      document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
-      chip.classList.add('active');
+      document.querySelectorAll('.chip[data-filter]').forEach(c => {
+        const selected = c === chip;
+        c.classList.toggle('active', selected);
+        c.setAttribute('aria-pressed', String(selected));
+      });
       paintRows();
     });
   });
@@ -289,6 +299,22 @@ export function wireCases() {
     // Row / kebab clicks — scoped to #app so it's GC'd when the page is replaced
   const appRoot = document.getElementById('app');
   appRoot.addEventListener('click', (e) => {
+    const clearFilters = e.target.closest('[data-clear-case-filters]');
+    if (clearFilters) {
+      clearTimeout(searchTimer);
+      activeFilter = 'all';
+      searchQuery = '';
+      casesPage = 1;
+      if (search) search.value = '';
+      document.querySelectorAll('.chip[data-filter]').forEach(chip => {
+        const selected = chip.dataset.filter === 'all';
+        chip.classList.toggle('active', selected);
+        chip.setAttribute('aria-pressed', String(selected));
+      });
+      paintRows();
+      search?.focus();
+      return;
+    }
     const pageButton = e.target.closest('button[data-list-page="cases"]');
     if (pageButton) { casesPage = Number(pageButton.dataset.page); paintRows(); document.querySelector('#cases-pagination [aria-current="page"]')?.focus(); return; }
     const kebab = e.target.closest('button[data-action="menu"]');
@@ -499,13 +525,13 @@ function renderDetail(c) {
                   <span class="stage-line-num">${i + 1}</span>
                   <div>
                     <b>${escapeHtml(s.case_type)}</b>
-                    <div class="cell-sub">${escapeHtml(s.label || '')} · ₹${Number(s.unit_price).toFixed(0)} × ${s.quantity}</div>
+                    <div class="cell-sub">${escapeHtml(s.label || '')} · ${formatMoney(s.unit_price)} × ${s.quantity}</div>
                   </div>
                 </div>
-                <b>₹${Number(s.amount).toFixed(0)}</b>
+                <b>${formatMoney(s.amount)}</b>
               </div>
             `).join('')}
-            <div class="stage-total"><span>Total</span><b>₹${total.toFixed(2)}</b></div>
+            <div class="stage-total"><span>Total</span><b>${formatMoney(total)}</b></div>
           </div>
         </div>
 
@@ -590,7 +616,7 @@ function renderEditForm(c) {
         data-price="${savedPrice}"
         data-type="${escapeAttr(s.case_type)}"
         selected>
-        Keep saved · ${escapeHtml(s.case_type)} · ₹${savedPrice.toFixed(2)}
+        Keep saved · ${escapeHtml(s.case_type)} · ${formatMoney(savedPrice)}
       </option>`, ...priceList.map(p => `
       <option value="${p.id}"
         data-label="${escapeAttr(p.label)}"
@@ -614,7 +640,7 @@ function renderEditForm(c) {
           </label>
           <label class="field">
             <span>Price</span>
-            <input type="text" class="stage-price" readonly value="₹${Number(s.amount).toFixed(2)}" />
+            <input type="text" class="stage-price" readonly value="${formatMoney(s.amount)}" />
           </label>
           <button type="button" class="stage-remove" title="Remove">×</button>
         </div>
@@ -656,7 +682,7 @@ function renderEditForm(c) {
             </div>
             <p class="case-edit-price-note">Saved stage prices stay unchanged unless you choose a current catalog price.</p>
             <div id="edit-stages">${stageRows}</div>
-            <div class="case-total-row"><span>Case total</span><b id="edit-total">₹0.00</b></div>
+            <div class="case-total-row"><span>Case total</span><b id="edit-total">${formatMoney(0)}</b></div>
           </div>
 
           <div class="case-modal-actions">
@@ -690,9 +716,9 @@ function wireEdit(c) {
       const opt = row.querySelector('.stage-type').selectedOptions[0];
       const price = opt && opt.value ? Number(opt.dataset.price) || 0 : 0;
       total += qty * price;
-      row.querySelector('.stage-price').value = '₹' + (qty * price).toFixed(2);
+      row.querySelector('.stage-price').value = formatMoney(qty * price);
     });
-    totalEl.textContent = '₹' + total.toFixed(2);
+    totalEl.textContent = formatMoney(total);
   }
 
   function addStageRow() {
@@ -714,7 +740,7 @@ function wireEdit(c) {
           <label class="field"><span>Qty</span>
             <input type="number" class="stage-qty" min="1" value="1" required /></label>
           <label class="field"><span>Price</span>
-            <input type="text" class="stage-price" readonly value="₹0.00" /></label>
+            <input type="text" class="stage-price" readonly value="${formatMoney(0)}" /></label>
           <button type="button" class="stage-remove" title="Remove">×</button>
         </div>
       </div>`;
@@ -801,7 +827,7 @@ async function refresh() {
       statCard('Total', s.total),
       statCard('In Queue', s.inQueue, 'primary'),
       statCard('Overdue', s.overdue, 'danger'),
-      statCard('Unpaid', '₹' + s.unpaid.toFixed(0), 'warning'),
+      statCard('Unpaid', formatMoney(s.unpaid), 'warning'),
     ].join('');
   }
   paintRows();
@@ -826,8 +852,8 @@ function stageRowHtml() {
         <label class="field"><span>Qty</span>
           <input type="number" class="stage-qty" min="1" value="1" required /></label>
         <label class="field"><span>Price</span>
-          <input type="text" class="stage-price" readonly value="₹0.00" /></label>
-        <button type="button" class="stage-remove" title="Remove" hidden>×</button>
+          <input type="text" class="stage-price" readonly value="${formatMoney(0)}" /></label>
+        <button type="button" class="stage-remove" aria-label="Remove this stage" title="Remove stage" hidden>×</button>
       </div>
     </div>
   `;
@@ -864,18 +890,27 @@ export async function renderNewCase() {
             <label class="field"><span>Estimated delivery</span>
               <input type="date" id="f-delivery" data-minimum-working-days="${minimumWorkingDays}" data-daily-capacity="${dailyDispatchCapacity ?? ''}" min="${suggestedDeliveryDate}" value="${suggestedDeliveryDate}" ${isReceptionAccount ? 'required' : ''} />
               <small id="delivery-estimate-hint">Earliest estimate: ${fmtDate(suggestedDeliveryDate)} (${minimumWorkingDays} working days, Monday to Friday).</small></label>
-            <label class="field"><span>Doctor</span>
+            <div class="field">
+              <label class="case-field-label" for="f-doctor">Doctor</label>
               <select id="f-doctor" required>
                 <option value="">Select a doctor</option>
                 ${doctorOptions()}
               </select>
-              <small>Select a saved doctor profile.</small></label>
-            ${canManageDoctors ? '<div class="field"><span>&nbsp;</span><button type="button" class="btn-ghost" id="toggle-new-doctor">+ Add new doctor</button></div>' : ''}
-            <label class="field"><span>Patient / Case ID</span>
-              <input type="text" id="f-patient" /></label>
-            <label class="field"><span>Assigned tray</span>
-              <select id="f-tray">${trayOptions()}</select><small>Optional: assign a physical tray at intake. Each tray holds up to 30 active cases.</small></label>
+              <small>Select a saved doctor profile.</small>
+              ${canManageDoctors ? '<button type="button" class="btn-ghost case-add-doctor" id="toggle-new-doctor">+ Add new doctor</button>' : ''}
+            </div>
           </div>
+          <details class="case-optional-details">
+            <summary><span>Optional details</span><small>Patient reference, tray assignment and notes</small></summary>
+            <div class="form-grid">
+              <label class="field"><span>Patient / Case ID</span>
+                <input type="text" id="f-patient" autocomplete="off" /></label>
+              <label class="field"><span>Assigned tray</span>
+                <select id="f-tray">${trayOptions()}</select><small>Optional: assign a physical tray at intake. Each tray holds up to 30 active cases.</small></label>
+              <label class="field case-notes-field"><span>Notes</span>
+                <textarea id="f-notes" rows="3"></textarea></label>
+            </div>
+          </details>
           ${canManageDoctors ? `
             <div class="doctor-create-panel" id="new-doctor-panel" hidden>
               <div><strong>Add doctor profile</strong><small>A unique doctor ID will be generated automatically.</small></div>
@@ -894,12 +929,7 @@ export async function renderNewCase() {
             <button type="button" class="btn-ghost" id="add-stage">+ Add stage</button>
           </div>
           <div id="stages-list"></div>
-          <div class="case-total-row"><span>Case total</span><b id="case-total">₹0.00</b></div>
-        </div>
-
-        <div class="form-section">
-          <div class="section-head"><h4>Notes</h4></div>
-          <textarea id="f-notes" rows="3"></textarea>
+          <div class="case-total-row"><span>Case total</span><b id="case-total">${formatMoney(0)}</b></div>
         </div>
 
         <div class="form-actions">
@@ -991,17 +1021,19 @@ export function wireNewCase() {
       const opt = row.querySelector('.stage-type').selectedOptions[0];
       const price = opt && opt.value ? Number(opt.dataset.price) || 0 : 0;
       total += qty * price;
-      row.querySelector('.stage-price').value = '₹' + (qty * price).toFixed(2);
+      row.querySelector('.stage-price').value = formatMoney(qty * price);
     });
-    totalEl.textContent = '₹' + total.toFixed(2);
+    totalEl.textContent = formatMoney(total);
   }
 
-  function addStage() {
+  function addStage(focusNewStage = false) {
     const wrap = document.createElement('div');
     wrap.innerHTML = stageRowHtml();
-    stagesList.appendChild(wrap.firstElementChild);
+    const row = wrap.firstElementChild;
+    stagesList.appendChild(row);
     updateRemoveButtons();
     recalcTotals();
+    if (focusNewStage) row.querySelector('.stage-type')?.focus();
   }
 
   stagesList.addEventListener('change', recalcTotals);
@@ -1013,7 +1045,7 @@ export function wireNewCase() {
       recalcTotals();
     }
   });
-  document.getElementById('add-stage').onclick = addStage;
+  document.getElementById('add-stage').onclick = () => addStage(true);
 
   form.querySelectorAll('input[type="date"]').forEach(inp => {
     inp.addEventListener('click', () => {

@@ -4,13 +4,14 @@
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 
 const browserDir = process.env.LAB_TOUR_BROWSER || '/tmp/lab-tour-browser';
 const require = createRequire(path.join(browserDir, 'index.js'));
 const puppeteer = require('puppeteer-core');
 process.env.AWS_EXECUTION_ENV ??= 'AWS_Lambda_nodejs22.x';
 const { default: chromium } = await import(pathToFileURL(path.join(browserDir, 'node_modules/@sparticuz/chromium/build/index.js')).href);
+const chartBundle = await readFile(path.join(browserDir, 'node_modules/chart.js/dist/chart.umd.js'), 'utf8');
 const base = process.argv[2] || 'http://127.0.0.1:4173/';
 const outDir = path.resolve('snapshots');
 await mkdir(outDir, { recursive: true });
@@ -119,7 +120,7 @@ try {
   for(const [width,height,mobile] of [[1440,1000,false],[390,844,true]]){
    const page=await browser.newPage();await page.setViewport({width,height,deviceScaleFactor:1,isMobile:mobile,hasTouch:mobile});
    page.on('console',msg=>{if(msg.type()==='error'&&!/favicon|fonts\.googleapis/.test(msg.text()))console.warn(`[${name}] ${msg.text()}`);});
-   await page.setRequestInterception(true);page.on('request',req=>{if(req.url().includes('/assets/js/supabase.js'))req.respond({status:200,contentType:'text/javascript',body:mockModule});else if(/^https:\/\//.test(req.url()))req.respond({status:200,contentType:'text/javascript',body:''});else req.continue();});
+   await page.setRequestInterception(true);page.on('request',req=>{if(req.url().includes('/assets/js/supabase.js'))req.respond({status:200,contentType:'text/javascript',body:mockModule});else if(req.url().includes('/chart.js@4.4.1/dist/chart.umd.min.js'))req.respond({status:200,contentType:'text/javascript',body:chartBundle});else if(/^https:\/\//.test(req.url()))req.respond({status:200,contentType:'text/javascript',body:''});else req.continue();});
    if(route==='demo')await page.evaluateOnNewDocument(()=>localStorage.setItem('carnix-demo-mode-enabled','true'));
    if(mobile)await page.evaluateOnNewDocument(()=>localStorage.setItem('carnix-assistant-state','collapsed'));
    const hash=route?`#/${route}`:'#/';await page.goto(`${base}app.html${hash}`,{waitUntil:'domcontentloaded'});

@@ -261,3 +261,30 @@ body.is-delivery-agent .main-col { margin-left: 218px; }
   .doctor-profile-grid { grid-template-columns: minmax(0, 1fr); }
   .doctor-directory-wide { grid-column: auto; }
 }
+
+/* Doctor directory: prioritize finding a saved clinic, reveal editing only on demand. */
+.doctor-directory-create { padding:0; }
+.doctor-directory-create > summary { display:flex; min-height:58px; align-items:center; justify-content:space-between; gap:12px; padding:13px 17px; cursor:pointer; list-style:none; }
+.doctor-directory-create > summary::-webkit-details-marker { display:none; }
+.doctor-directory-create > summary > span:first-child { display:grid; gap:3px; }
+.doctor-directory-create > summary b { color:var(--text); font-size:14px; }
+.doctor-directory-create > summary small { color:var(--text-muted); font-size:10px; }
+.doctor-directory-create > summary > span:last-child { color:var(--primary); font-size:20px; }
+.doctor-directory-create[open] > summary { margin-bottom:13px; border-bottom:1px solid var(--border); }
+.doctor-directory-create[open] > .doctor-profile-grid { padding:0 17px 17px; }
+.doctor-directory-create > summary:focus-visible,.doctor-profile-edit > summary:focus-visible { outline:2px solid var(--primary); outline-offset:-3px; }
+.doctor-directory-list > header { align-items:flex-end; flex-wrap:wrap; }
+.doctor-directory-search { display:grid; min-width:min(100%,260px); gap:4px; }
+.doctor-directory-search input { width:100%; min-height:40px; padding:8px 10px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font:inherit; font-size:12px; }
+.doctor-directory-search input:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
+.doctor-profile-card[hidden] { display:none; }
+.doctor-profile-edit { border-top:1px solid var(--border); }
+.doctor-profile-edit > summary { padding:9px 1px; color:var(--primary); font-size:11px; font-weight:650; cursor:pointer; }
+.doctor-profile-edit[open] > summary { margin-bottom:10px; }
+.doctor-directory-no-results { padding:14px 2px 2px; color:var(--text-muted); font-size:11px; }
+@media(max-width:620px) {
+  .doctor-directory-create { padding:0; }
+  .doctor-directory-create > summary { padding:12px; }
+  .doctor-directory-create[open] > .doctor-profile-grid { padding:0 12px 12px; }
+  .doctor-directory-search { width:100%; }
+}

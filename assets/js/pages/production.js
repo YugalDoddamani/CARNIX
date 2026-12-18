@@ -73,7 +73,7 @@ function renderTask(task) {
 
 function nextCaseAction(status) {
   const actions = {
-    'in-queue': ['received', 'Receive case'],
+    'in-queue': ['in-production', 'Start production'],
     received: ['in-production', 'Start production'],
     'delivery-failed': ['returned', 'Mark returned'],
     returned: ['in-production', 'Return to production'],

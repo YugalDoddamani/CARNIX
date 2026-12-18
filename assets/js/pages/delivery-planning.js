@@ -37,7 +37,7 @@ const dateLabel = value => value ? new Date(`${value}T00:00:00`).toLocaleDateStr
 async function loadPlanningData() {
   const [doctorResult, caseResult, assignedResult, agentResult, routesResult, dispatchResult, trayResult] = await Promise.all([
     supabase.from('doctors').select('id,doctor_code,name,clinic_name,address,latitude,longitude').eq('active', true).order('name').limit(1500),
-    supabase.from('cases').select('id,doctor_id,doctor_name,patient_identifier,delivery_date,status').eq('status', 'ready-for-dispatch').eq('delivery_date', planDate).order('doctor_name').limit(3000),
+    supabase.from('cases').select('id,doctor_id,doctor_name,patient_identifier,delivery_date,status').eq('status', 'ready-for-dispatch').order('doctor_name').limit(3000),
     supabase.from('delivery_stop_cases').select('case_id').limit(5000),
     supabase.rpc('list_delivery_agents'),
     supabase.rpc('get_my_delivery_stops', { p_delivery_date: planDate }),

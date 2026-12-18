@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-const [migration, privacyMigration, app, html, planner, agent, directory, worker, middleware, controlPanel, workspaceCss, dispatchPage, boardCss, appendPickupMigration, pushFunction, appCss] = await Promise.all([
+const [migration, privacyMigration, app, html, planner, agent, directory, worker, middleware, controlPanel, workspaceCss, dispatchPage, boardCss, appendPickupMigration, pushFunction, appCss, batchMigration] = await Promise.all([
   readFile(new URL('../sql/20261216190000_delivery_agent_routes_and_push.sql', import.meta.url), 'utf8'),
   readFile(new URL('../sql/20261216192000_delivery_agent_case_privacy_guard.sql', import.meta.url), 'utf8'),
   readFile(new URL('../assets/js/app.js', import.meta.url), 'utf8'),
@@ -19,6 +19,7 @@ const [migration, privacyMigration, app, html, planner, agent, directory, worker
   readFile(new URL('../sql/20261217145502_append_delivery_pickup.sql', import.meta.url), 'utf8'),
   readFile(new URL('../supabase/functions/delivery-push/index.ts', import.meta.url), 'utf8'),
   readFile(new URL('../assets/css/app.css', import.meta.url), 'utf8'),
+  readFile(new URL('../sql/20261218110000_dispatch_parent_batches_and_ready_case_dates.sql', import.meta.url), 'utf8'),
 ]);
 
 test('delivery role is restricted to assigned stops and is not granted case details', () => {
@@ -42,6 +43,7 @@ test('routes group deliveries by clinic and pickups independently; agent complet
   assert.match(planner, /data-delivery-doctor/);
   assert.match(planner, /data-add-pickup-to-draft/);
   assert.match(planner, /create_delivery_run/);
+  assert.match(planner, /from\('cases'\)\.select\('id,doctor_id,doctor_name,patient_identifier,delivery_date,status'\)\.eq\('status', 'ready-for-dispatch'\)\.order/);
   assert.match(planner, /reorder_delivery_stops/);
   assert.match(agent, /data-stop-action="complete"/);
   assert.match(agent, /Mark delivered/);
@@ -60,6 +62,7 @@ test('dispatch builds a clinic-group delivery list and can append a live pickup 
   assert.match(planner, /Add pickup to list/);
   assert.match(planner, /Send to agent &amp; notify/);
   assert.match(planner, /create_delivery_run/);
+  assert.match(planner, /from\('cases'\)\.select\('id,doctor_id,doctor_name,patient_identifier,delivery_date,status'\)\.eq\('status', 'ready-for-dispatch'\)\.order/);
   assert.match(planner, /data-send-active-pickup/);
   assert.match(planner, /append_delivery_pickup/);
   assert.match(planner, /notify_pickup/);
@@ -68,8 +71,15 @@ test('dispatch builds a clinic-group delivery list and can append a live pickup 
   assert.match(appendPickupMigration, /pickup_status='assigned'/);
   assert.match(pushFunction, /New clinic pickup added/);
   assert.match(dispatchPage, /Tray pool/);
-  assert.match(dispatchPage, /Prepare a tray for dispatch/);
-  assert.match(dispatchPage, /Create dispatch and pack tray/);
+  assert.match(dispatchPage, /Prepare a dispatch batch/);
+  assert.match(dispatchPage, /Create dispatch batch and pack trays/);
+  assert.match(dispatchPage, /regardless of their delivery date/);
+  assert.match(dispatchPage, /create_dispatch_batch/);
+  assert.match(batchMigration, /CREATE TABLE IF NOT EXISTS public\.dispatch_batches/);
+  assert.match(batchMigration, /CREATE OR REPLACE FUNCTION public\.create_dispatch_batch/);
+  assert.match(batchMigration, /coalesce\(v_role,''\) NOT IN \('admin','reception','dispatcher'\)/);
+  assert.match(batchMigration, /u\.role='delivery_agent'/);
+  assert.doesNotMatch(batchMigration, /Every assigned case must be scheduled for the run date/);
   assert.match(dispatchPage, /STEP 3/);
   assert.match(dispatchPage, /Assign every case to an agent in Step 2/);
   assert.match(dispatchPage, /data-wizard-step="2"/);

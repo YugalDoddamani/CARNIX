@@ -53,9 +53,11 @@ test('issue center keeps staff tickets private and routes team visibility to Man
   assert.match(css, /overflow-wrap: ?anywhere/);
 });
 
-test('redundant Notifications navigation is removed while Activity Log and confirmed logout remain', () => {
-  assert.doesNotMatch(html, /#\/notifications|Notifications/);
-  assert.doesNotMatch(app, /notifications|#\/notifications/i);
+test('notifications use a compact side drawer while Activity Log and confirmed logout remain', () => {
+  assert.doesNotMatch(html, /href="#\/notifications"|data-route="notifications"/);
+  assert.match(html, /id="notifications-trigger"/);
+  assert.match(html, /id="notifications-panel"/);
+  assert.doesNotMatch(app, /#\/notifications|['"]notifications['"]\s*:/i);
   assert.match(html, /href="#\/activity-log"/);
   assert.match(app, /'activity-log':/);
   assert.match(html, /class="logout-icon"/);

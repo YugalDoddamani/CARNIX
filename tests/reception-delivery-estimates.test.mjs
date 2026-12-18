@@ -36,7 +36,7 @@ test('delivery dates must meet the lead time and fall on a configured working da
 test('Reception case entry is one intake action with a received state and permission-checked estimate', () => {
   assert.match(app, /user\.role === 'reception'/);
   assert.match(app, /'dispatch':\s*\{[^}]*dispatchOnly:\s*true/s);
-  assert.doesNotMatch(app, /notifications|#\/notifications/i);
+  assert.doesNotMatch(app, /#\/notifications|['"]notifications['"]\s*:/i);
   assert.match(app, /'activity-log':\s*\{/);
   assert.match(cases, /is-reception/);
   assert.match(cases, /isReceptionAccount \? 'required' : ''/);

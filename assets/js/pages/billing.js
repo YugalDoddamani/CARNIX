@@ -625,7 +625,7 @@ async function createShareLink(inv) {
   const expiresAt = days === 0 ? null : new Date(Date.now() + days * 86400000).toISOString();
   const { data: token, error } = await supabase.rpc('create_invoice_public_link', { p_invoice_id: inv.id, p_expires_at: expiresAt });
   if (error) throw error;
-  const link = `${location.origin}/invoice.html#${token}`;
+  const link = `${location.origin}/invoice#${token}`;
   try {
     await navigator.clipboard.writeText(link);
     await showAlert('A new private link was copied. Creating a new link revoked any earlier link for this invoice.', { title: 'Invoice link ready' });
@@ -696,7 +696,7 @@ async function buildPDF({ doctor, start, end, items, total, invoiceNumber, paidA
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(20);
     doc.setTextColor(31, 58, 147);
-    doc.text('CARNIX', M, M + 6);
+    doc.text('CARNIX SMILE STUDIO', M, M + 6);
     headerBottomY = M + 12;
   }
 

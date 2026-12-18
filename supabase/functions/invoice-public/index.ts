@@ -47,7 +47,7 @@ Deno.serve(async (request) => {
   let body: { token?: unknown };
   try { body = await request.json(); } catch { return json({ error: "Invalid request" }, 400); }
   const token = typeof body.token === "string" ? body.token : "";
-  if (!/^[a-f0-9]{64}$/.test(token)) return json({ status: "invalid" }, 404);
+  if (!/^(?:[a-f0-9]{24}|[a-f0-9]{64})$/.test(token)) return json({ status: "invalid" }, 404);
   const fingerprint = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
   const tokenKey = [...new Uint8Array(fingerprint)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
   if (!allow(`token:${tokenKey}`, 12, now)) return json({ error: "This link has received too many requests. Try again shortly." }, 429, { "Retry-After": "60" });
@@ -71,6 +71,6 @@ Deno.serve(async (request) => {
   if (status === "invalid") return json({ status: "invalid" }, 404);
   if (status === "expired" || status === "revoked" || status === "void") return json({ status }, 410);
   if (!data || !["paid", "partially_paid", "unpaid"].includes(status)) return json({ status: "invalid" }, 404);
-  data.lab = { ...(data.lab || {}), lab_name: "Creation Lab" };
+  data.lab = { ...(data.lab || {}), lab_name: "CARNIX Smile Studio" };
   return json(data, 200);
 });

@@ -41,5 +41,5 @@ test('The collapsible panel is production-specific, open by default, and exposes
   assert.match(css, /workspace-collapsed-tool/);
   assert.match(css, /workspace-tool-link/);
   assert.match(app, /production-board\.js\?v=20261220-onyx-dismiss/);
-  assert.match(html, /app\.js\?v=20261220-doctor-invoice-close/);
+  assert.match(html, /app\.js\?v=20261220-smile-studio-invoice/);
 });

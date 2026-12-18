@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-const [migration, privacyMigration, app, html, planner, agent, directory, worker, middleware, controlPanel, workspaceCss, dispatchPage, boardCss, appendPickupMigration, routeCompletionMigration, deliveryAgentCss, pushFunction, appCss, batchMigration, routeTimesMigration] = await Promise.all([
+const [migration, privacyMigration, app, html, planner, agent, directory, worker, middleware, controlPanel, workspaceCss, dispatchPage, boardCss, appendPickupMigration, routeCompletionMigration, deliveryAgentCss, pushFunction, appCss, batchMigration, routeTimesMigration, bulkCompletionRepair] = await Promise.all([
   readFile(new URL('../sql/20261216190000_delivery_agent_routes_and_push.sql', import.meta.url), 'utf8'),
   readFile(new URL('../sql/20261216192000_delivery_agent_case_privacy_guard.sql', import.meta.url), 'utf8'),
   readFile(new URL('../assets/js/app.js', import.meta.url), 'utf8'),
@@ -23,6 +23,7 @@ const [migration, privacyMigration, app, html, planner, agent, directory, worker
   readFile(new URL('../assets/css/app.css', import.meta.url), 'utf8'),
   readFile(new URL('../sql/20261218110000_dispatch_parent_batches_and_ready_case_dates.sql', import.meta.url), 'utf8'),
   readFile(new URL('../sql/20261218181200_dispatch_route_timestamps.sql', import.meta.url), 'utf8'),
+  readFile(new URL('../sql/20261218190000_delivery_agent_complete_all_rpc.sql', import.meta.url), 'utf8'),
 ]);
 
 test('delivery role is restricted to assigned stops and is not granted case details', () => {
@@ -64,6 +65,11 @@ test('routes group deliveries by clinic and pickups independently; agent complet
   assert.match(routeCompletionMigration, /NEW\.status:='in-progress'/);
   assert.match(routeCompletionMigration, /NEW\.delivery_status:='in-progress'/);
   assert.match(routeCompletionMigration, /CREATE OR REPLACE FUNCTION public\.complete_delivery_run/);
+  assert.match(bulkCompletionRepair, /CREATE OR REPLACE FUNCTION public\.complete_delivery_run\(p_run_id uuid\)/);
+  assert.match(bulkCompletionRepair, /v_run\.agent_id IS DISTINCT FROM auth\.uid\(\)/);
+  assert.match(bulkCompletionRepair, /public\.can_manage_delivery\(\)/);
+  assert.match(bulkCompletionRepair, /REVOKE ALL ON FUNCTION public\.complete_delivery_run\(uuid\)/);
+  assert.match(bulkCompletionRepair, /GRANT EXECUTE ON FUNCTION public\.complete_delivery_run\(uuid\) TO authenticated/);
   assert.match(routeCompletionMigration, /v_run\.agent_id<>auth\.uid\(\)/);
   assert.match(routeCompletionMigration, /delivery_status='completed'/);
   assert.match(deliveryAgentCss, /\.delivery-agent-page \{ display: grid/);

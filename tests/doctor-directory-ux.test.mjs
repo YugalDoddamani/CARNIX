@@ -32,12 +32,16 @@ test('doctor add/edit uses a right-side case-style drawer with optional clinic a
   assert.match(page, /name="maps_url" type="url"/);
   assert.match(page, /name="latitude" type="number"/);
   assert.match(page, /name="longitude" type="number"/);
-  assert.match(page, /Clinic name, phone, city, address and map link are all optional/);
+  assert.match(page, /name="name" maxlength="160" autocomplete="name" value=\"\$\{val\('name'\)\}\" \/>/);
+  assert.doesNotMatch(page, /name="name"[^>]*required/);
+  assert.match(page, /Every field is optional/);
   assert.match(page, /<use href="\/assets\/icons\/onyx\.svg#close"\/>/);
   assert.match(styles, /\.doctor-directory-panel-backdrop \{ position:fixed/);
   assert.match(styles, /\.doctor-directory-panel \{ display:flex; width:min\(680px,100%\)/);
   assert.match(migration, /ADD COLUMN IF NOT EXISTS clinic_phone text NULL/);
   assert.match(migration, /ADD COLUMN IF NOT EXISTS city text NULL/);
   assert.match(migration, /ADD COLUMN IF NOT EXISTS maps_url text NULL/);
+  assert.match(migration, /ALTER COLUMN name DROP NOT NULL/);
+  assert.match(migration, /IF v_name IS NOT NULL THEN/);
   assert.match(migration, /save_doctor_profile\(uuid,text,text,text,double precision,double precision,text,text,text\)/);
 });

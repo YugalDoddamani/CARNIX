@@ -880,10 +880,11 @@ export async function renderNewCase() {
       </div>
     </div>
 
-    <form id="case-form" class="case-form">
+    <form id="case-form" class="case-form" novalidate>
       <div class="form-card neu-card">
         <div class="form-section">
           <div class="section-head"><h4>Case details</h4></div>
+          <p id="case-msg" class="case-form-message" aria-live="polite"></p>
           <div class="form-grid">
             <label class="field"><span>Received</span>
               <input type="date" id="f-received" value="${today()}" required /></label>
@@ -899,14 +900,14 @@ export async function renderNewCase() {
               <small>Select a saved doctor profile.</small>
               ${canManageDoctors ? '<button type="button" class="btn-ghost case-add-doctor" id="toggle-new-doctor">+ Add new doctor</button>' : ''}
             </div>
+            <label class="field"><span>Assigned tray <small class="case-optional-label">Optional</small></span>
+              <select id="f-tray">${trayOptions()}</select><small>Choose where this case will be packed, or leave unassigned.</small></label>
           </div>
           <details class="case-optional-details">
-            <summary><span>Optional details</span><small>Patient reference, tray assignment and notes</small></summary>
+            <summary><span>More details</span><small>Patient reference and notes</small></summary>
             <div class="form-grid">
               <label class="field"><span>Patient / Case ID</span>
                 <input type="text" id="f-patient" autocomplete="off" /></label>
-              <label class="field"><span>Assigned tray</span>
-                <select id="f-tray">${trayOptions()}</select><small>Optional: assign a physical tray at intake. Each tray holds up to 30 active cases.</small></label>
               <label class="field case-notes-field"><span>Notes</span>
                 <textarea id="f-notes" rows="3"></textarea></label>
             </div>
@@ -915,7 +916,7 @@ export async function renderNewCase() {
             <div class="doctor-create-panel" id="new-doctor-panel" hidden>
               <div><strong>Add doctor profile</strong><small>A unique doctor ID will be generated automatically.</small></div>
               <div class="form-grid">
-                <label class="field"><span>Doctor name</span><input id="new-doctor-name" type="text" maxlength="160" autocomplete="organization-title" required /></label>
+                <label class="field"><span>Doctor name</span><input id="new-doctor-name" type="text" maxlength="160" autocomplete="organization-title" /></label>
                 <label class="field"><span>Clinic (optional)</span><input id="new-doctor-clinic" type="text" maxlength="160" autocomplete="organization" /></label>
               </div>
               <div class="form-actions"><button type="button" class="btn-ghost" id="cancel-new-doctor">Cancel</button><button type="button" class="btn-primary" id="save-new-doctor">Save doctor</button></div>
@@ -936,7 +937,6 @@ export async function renderNewCase() {
           <a href="#/cases" class="btn-ghost">Cancel</a>
           <button type="submit" class="btn-primary" id="save-case">Save Case</button>
         </div>
-        <p id="case-msg" class="auth-msg"></p>
       </div>
     </form>
   `;
@@ -1085,6 +1085,13 @@ export function wireNewCase() {
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
+    msg.textContent = '';
+    msg.className = 'case-form-message';
+    if (!form.reportValidity()) {
+      msg.textContent = 'Complete the highlighted required fields before saving.';
+      msg.className = 'case-form-message error';
+      return;
+    }
     const stages = [...stagesList.querySelectorAll('.stage-row')].map((row, i) => {
       const opt = row.querySelector('.stage-type').selectedOptions[0];
       return {
@@ -1098,60 +1105,58 @@ export function wireNewCase() {
 
     if (!stages.length) {
       msg.textContent = 'Add at least one stage with a case type.';
-      msg.className = 'auth-msg error';
+      msg.className = 'case-form-message error';
       return;
     }
     const selectedDeliveryDate = deliveryInput.value;
     const earliestDeliveryDate = minimumDeliveryDate(receivedInput.value, minimumDays);
     if (selectedDeliveryDate && !isDeliveryDateAvailable(selectedDeliveryDate, earliestDeliveryDate)) {
       msg.textContent = `Choose a weekday on or after ${fmtDate(earliestDeliveryDate)}.`;
-      msg.className = 'auth-msg error';
+      msg.className = 'case-form-message error';
       deliveryInput.focus();
       return;
     }
 
-    saveBtn.disabled = true; saveBtn.textContent = 'Saving…';
+    saveBtn.disabled = true;
+    saveBtn.textContent = 'Saving…';
+    try {
+      const { data: { user: signedInUser }, error: userError } = await supabase.auth.getUser();
+      if (userError || !signedInUser) throw new Error(userError?.message || 'Your session expired. Sign in again.');
 
-    const { data: { user: signedInUser }, error: userError } = await supabase.auth.getUser();
-    if (userError || !signedInUser) {
-      msg.textContent = userError?.message || 'Your session expired. Sign in again.';
-      msg.className = 'auth-msg error';
-      saveBtn.disabled = false; saveBtn.textContent = 'Save Case';
-      return;
+      const { data: caseRow, error: caseErr } = await supabase.from('cases').insert({
+        ...(document.body.classList.contains('is-reception') ? { created_by: signedInUser.id } : {}),
+        received_date:      document.getElementById('f-received').value,
+        delivery_date:      document.getElementById('f-delivery').value || null,
+        doctor_id:          doctorSelect.value,
+        doctor_name:        doctorSelect.selectedOptions[0]?.dataset.name ?? '',
+        patient_identifier: document.getElementById('f-patient').value.trim() || null,
+        tray_id:            document.getElementById('f-tray').value || null,
+        notes:              document.getElementById('f-notes').value.trim() || null,
+        status:             'in-queue',
+        payment_status:     false,
+      }).select().single();
+      if (caseErr) throw new Error(caseErr.message);
+
+      const { error: stageErr } = await supabase.from('case_stages')
+        .insert(stages.map(s => ({ ...s, case_id: caseRow.id })));
+      if (stageErr) {
+        const { error: cleanupError } = await supabase.from('cases').delete().eq('id', caseRow.id);
+        throw new Error(cleanupError
+          ? `${stageErr.message} The case row could not be rolled back and may need admin cleanup.`
+          : stageErr.message);
+      }
+
+      casesPage = 1;
+      notify('Case created');
+      window.location.hash = '#/cases';
+    } catch (error) {
+      const message = error?.message || 'Could not create this case. Check the required fields and try again.';
+      msg.textContent = message;
+      msg.className = 'case-form-message error';
+      notify(message, { type: 'error' });
+      msg.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      saveBtn.disabled = false;
+      saveBtn.textContent = 'Save Case';
     }
-    const { data: caseRow, error: caseErr } = await supabase.from('cases').insert({
-      ...(document.body.classList.contains('is-reception') ? { created_by: signedInUser.id } : {}),
-      received_date:      document.getElementById('f-received').value,
-      delivery_date:      document.getElementById('f-delivery').value || null,
-      doctor_id:          doctorSelect.value,
-      doctor_name:        doctorSelect.selectedOptions[0]?.dataset.name ?? '',
-      patient_identifier: document.getElementById('f-patient').value.trim() || null,
-      tray_id:            document.getElementById('f-tray').value || null,
-      notes:              document.getElementById('f-notes').value.trim() || null,
-      status:             'in-queue',
-      payment_status:     false,
-    }).select().single();
-
-    if (caseErr) {
-      msg.textContent = caseErr.message; msg.className = 'auth-msg error';
-      notify(caseErr.message, { type: 'error' });
-      saveBtn.disabled = false; saveBtn.textContent = 'Save Case';
-      return;
-    }
-
-    const { error: stageErr } = await supabase.from('case_stages')
-      .insert(stages.map(s => ({ ...s, case_id: caseRow.id })));
-
-    if (stageErr) {
-      await supabase.from('cases').delete().eq('id', caseRow.id);
-      msg.textContent = stageErr.message; msg.className = 'auth-msg error';
-      notify(stageErr.message, { type: 'error' });
-      saveBtn.disabled = false; saveBtn.textContent = 'Save Case';
-      return;
-    }
-
-    casesPage = 1;
-    notify('Case created');
-    window.location.hash = '#/cases';
   });
 }

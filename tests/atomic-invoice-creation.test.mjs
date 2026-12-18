@@ -38,5 +38,5 @@ test('browser invoice creation is RPC-only and historical invoice deletion is no
   assert.doesNotMatch(page, /data-action="delete">Delete invoice/);
   assert.match(migration, /REVOKE INSERT, UPDATE, DELETE ON public\.invoice_items FROM anon, authenticated/);
   assert.match(migration, /GRANT UPDATE \(status, paid_at\) ON public\.invoices TO authenticated/);
-  assert.match(app, /billing\.js\?v=20261218-phase3-ledger/);
+  assert.match(app, /billing\.js\?v=20261220-invoice-menu-anchor/);
 });

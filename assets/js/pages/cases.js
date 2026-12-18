@@ -1,7 +1,7 @@
 import { supabase } from '../supabase.js?v=20261212-ui';
 import { formatMoney } from '../formatting.js';
 import { showConfirm } from '../modal-dialogs.js?v=20261212-modal-system-1';
-import { notify } from '../ui-feedback.js?v=20261212-1';
+import { notify } from '../ui-feedback.js?v=20261220-onyx-dismiss';
 import { pageWindow, renderPagination } from '../list-pagination.js?v=20261212-list-1';
 import { DEFAULT_DELIVERY_PREFERENCES, isDeliveryDateAvailable, minimumDeliveryDate } from '../delivery-scheduling.js?v=20261213-reception';
 
@@ -740,7 +740,7 @@ function renderEditForm(c) {
             <div class="case-modal-eyebrow">Edit case</div>
             <h3>${escapeHtml(c.doctor_name)}</h3>
           </div>
-          <button class="modal-close" id="edit-close">×</button>
+          <button type="button" class="modal-close" id="edit-close" aria-label="Close case editor"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/icons/onyx.svg#close"/></svg></button>
         </div>
 
         <form id="edit-form">

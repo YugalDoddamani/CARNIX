@@ -489,7 +489,7 @@ export async function renderDashboard(user) {
     <div class="dash-panel-root" id="dash-detail-root" hidden>
       <button class="dash-panel-backdrop" type="button" data-dashboard-close aria-label="Close dashboard details"></button>
       <section class="dash-panel" role="dialog" aria-modal="true" aria-labelledby="dash-detail-title" aria-describedby="dash-detail-subtitle" tabindex="-1">
-        <header class="dash-panel-header"><div><h2 id="dash-detail-title">Cases</h2><p id="dash-detail-subtitle"></p></div><button type="button" class="dash-panel-close" data-dashboard-close aria-label="Close">×</button></header>
+        <header class="dash-panel-header"><div><h2 id="dash-detail-title">Cases</h2><p id="dash-detail-subtitle"></p></div><button type="button" class="dash-panel-close" data-dashboard-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/icons/onyx.svg#close"/></svg></button></header>
         <div class="dash-panel-content" id="dash-detail-content"></div>
       </section>
     </div>

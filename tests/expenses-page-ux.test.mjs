@@ -11,7 +11,7 @@ test('expenses filters expose accessible pressed state, labels, and a functional
   assert.match(page, /<label class="expense-month-filter"><span>Month<\/span><select id="exp-month"/);
   assert.match(page, /monthInput\?\.addEventListener\('change'/);
   assert.match(page, /c\.setAttribute\('aria-pressed', String\(selected\)\)/);
-  assert.match(app, /expenses\.js\?v=20261219-expenses-ux/);
+  assert.match(app, /expenses\.js\?v=20261220-onyx-close/);
 });
 
 test('expenses distinguish empty and filtered-empty states and offer a clear-filters action', () => {

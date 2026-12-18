@@ -1,5 +1,5 @@
 import { supabase } from '../supabase.js?v=20261212-ui';
-import { notify } from '../ui-feedback.js?v=20261212-1';
+import { notify } from '../ui-feedback.js?v=20261220-onyx-dismiss';
 import { wireDelayedTooltips } from '../delayed-tooltips.js?v=20261212-delayed-tooltips';
 
 let planDate = new Date().toLocaleDateString('en-CA');

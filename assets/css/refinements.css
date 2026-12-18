@@ -127,6 +127,8 @@
 .field input,.field select,.field textarea { min-height:40px; padding:9px 11px; border:1px solid var(--border); border-radius:5px; background:var(--surface); box-shadow:none; color-scheme:light; font-size:13px; }
 :root[data-theme="dark"] .field input,:root[data-theme="dark"] .field select,:root[data-theme="dark"] .field textarea { color-scheme:dark; }
 .btn-primary,.btn-ghost,.btn-danger,.kebab-btn,.modal-close { min-height:36px; border-radius:5px; font-size:12px; }
+.modal-close { display:grid; place-items:center; }
+.modal-close svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
 .btn-primary { padding:8px 13px; box-shadow:none; color:var(--text-inverse); }
 .btn-ghost { padding:7px 11px; border:1px solid var(--border); background:var(--surface); color:var(--text-muted); }
 .btn-ghost:hover { border-color:var(--border-focus); background:var(--surface-hover); color:var(--text); }

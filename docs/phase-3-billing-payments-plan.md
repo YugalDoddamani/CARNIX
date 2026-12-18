@@ -1,6 +1,6 @@
 # CARNIX Phase 3 — Billing, payments & shareable invoices
 
-**Status:** Phase 3 kickoff/preflight only. No Phase 3 schema migration has been applied and no invoice/payment records have been changed. Work follows [`phase-wise-implementation-roadmap.md`](phase-wise-implementation-roadmap.md), including its requirement to complete and verify each phase before starting the next.
+**Status:** Phase 3.1 preflight/design is underway after Phase 2 UI/UX PR #55 merged (`924f68f02c7e54094ffa376cf1d62c9c8925324a`). No Phase 3 schema migration has been authored or applied and no invoice/payment records have been changed. The latest live-schema findings and proposed atomic-invoice contract are in [`phase-3-invoice-creation-preflight.md`](phase-3-invoice-creation-preflight.md). Work follows [`phase-wise-implementation-roadmap.md`](phase-wise-implementation-roadmap.md), including its requirement to complete and verify each phase before starting the next.
 
 ## Current application and database baseline
 

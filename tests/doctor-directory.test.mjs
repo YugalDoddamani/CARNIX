@@ -2,10 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-const [cases, migration, normalizationMigration] = await Promise.all([
+const [cases, migration, normalizationMigration, ambiguityFix] = await Promise.all([
   readFile(new URL('../assets/js/pages/cases.js', import.meta.url), 'utf8'),
   readFile(new URL('../sql/20261213030000_doctor_directory.sql', import.meta.url), 'utf8'),
   readFile(new URL('../sql/20261213031000_normalize_doctor_directory_inputs.sql', import.meta.url), 'utf8'),
+  readFile(new URL('../sql/20261218130000_fix_create_doctor_ambiguous_id.sql', import.meta.url), 'utf8'),
 ]);
 
 test('case entry selects a saved doctor profile and can create one inline', () => {
@@ -30,4 +31,11 @@ test('doctor directory backfills legacy names, assigns stable IDs, and permissio
   assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.create_doctor\(text, text\) TO authenticated/);
   assert.doesNotMatch(migration, /DROP COLUMN\s+doctor_name/i);
   assert.match(normalizationMigration, /\[\[:space:\]\]\+/);
+});
+
+test('create_doctor qualifies the users id and preserves authorized roles', () => {
+  assert.match(ambiguityFix, /FROM public\.users AS u\s+WHERE u\.id = auth\.uid\(\)/);
+  assert.match(ambiguityFix, /NOT IN \('admin', 'management', 'reception'\)/);
+  assert.match(ambiguityFix, /SELECT d\.id, d\.doctor_code, d\.name, d\.clinic_name/);
+  assert.doesNotMatch(ambiguityFix, /WHERE id = auth\.uid\(\)/);
 });

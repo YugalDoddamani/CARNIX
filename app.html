@@ -14,7 +14,7 @@
   <link rel="apple-touch-icon" href="/assets/icons/carnix-mark-apple-touch.png" />
   <title>CARNIX</title>
   <link rel="stylesheet" href="/assets/css/variables.css?v=20261219-p0-money" />
-  <link rel="stylesheet" href="/assets/css/app.css?v=20261218-tech-production-only" />
+  <link rel="stylesheet" href="/assets/css/app.css?v=20261212-dispatch-task-board" />
   <link rel="stylesheet" href="/assets/css/refinements.css?v=20261219-cases-list" />
   <link rel="stylesheet" href="/assets/css/list-pagination.css?v=20261212-1" />
   <link rel="stylesheet" href="/assets/css/data-tools.css?v=20261212-admin-transfer-1" />
@@ -28,9 +28,9 @@
   <link rel="stylesheet" href="/assets/css/activity-log.css?v=20261212-activity-log-1" />
   <link rel="stylesheet" href="/assets/css/issue-center.css?v=20261219-ticket-filters" />
   <link rel="stylesheet" href="/assets/css/phase3-billing.css?v=20261218-p3-ledger" />
-  <link rel="stylesheet" href="/assets/css/workspace.css?v=20261219-doctor-directory" />
+  <link rel="stylesheet" href="/assets/css/workspace.css?v=20261212-navigation-cleanup" />
   <link rel="stylesheet" href="/assets/css/demo-mode.css?v=20261217-demo-sandbox" />
-  <link rel="stylesheet" href="/assets/css/dispatch-planner.css?v=20261219-mobile-wizard" />
+  <link rel="stylesheet" href="/assets/css/dispatch-planner.css?v=20261212-dispatch-task-board" />
   <link rel="stylesheet" href="/assets/css/production-board.css?v=20261219-mobile-board" />
   <link rel="stylesheet" href="/assets/css/p0-workflow-fixes.css?v=20261219-phase2-layout" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
@@ -54,7 +54,6 @@
         <span>Overview</span>
       </a>
 
-      <span class="nav-group-label workflow-nav-label">Case workflow</span>
       <a href="#/cases/new" class="nav-item case-entry-only" data-route="cases/new"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/icons/onyx.svg#plus"/></svg><span>Case entry</span></a>
       <a href="#/cases" class="nav-item" data-route="cases">
         <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/icons/onyx.svg#folder"/></svg>
@@ -121,7 +120,7 @@
   <!-- ========== Main column ========== -->
   <div class="main-col">
     <header class="topbar">
-      <div class="topbar-route"><span class="topbar-kicker">CARNIX <span aria-hidden="true">/</span> LAB OPERATIONS</span><span class="topbar-divider"></span><h2 id="page-title">Dashboard</h2></div>
+      <div class="topbar-route"><h2 id="page-title">Dashboard</h2></div>
       <div class="topbar-tools"><span class="workspace-chip" id="workspace-mode-chip"><span class="live-dot"></span> Lab workspace</span><a class="workspace-demo-link" id="workspace-demo-link" href="#/demo" hidden>Demo workbench</a><button class="workspace-refresh" id="workspace-refresh" type="button" aria-label="Refresh this page's data" title="Refresh current page"><svg class="topbar-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/icons/onyx.svg#refresh"/></svg><span>Refresh</span></button><button class="workspace-assistant-toggle" id="workspace-assistant-toggle" type="button" aria-label="Toggle page assistant panel" aria-expanded="true" title="Show page assistant"><svg class="topbar-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/icons/onyx.svg#panel"/></svg><span>Page guide</span></button><button class="install-app-button" id="install-app" type="button" aria-label="Install CARNIX on this device" title="Install CARNIX"><svg class="topbar-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/icons/onyx.svg#install"/></svg><span>Install</span></button><button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch to dark theme" title="Switch theme">◐</button>
       <button class="logout-btn" id="logout-btn" title="Log out" aria-label="Log out">
         <span class="logout-label" data-user-name>…</span>
@@ -186,6 +185,6 @@
   </nav>
 
   <script type="module" src="/assets/js/pwa.js?v=20261216-delivery-push"></script>
-  <script type="module" src="/assets/js/app.js?v=20261218-tech-production-only"></script>
+  <script type="module" src="/assets/js/app.js?v=20261212-dispatch-task-columns"></script>
 </body>
 </html>

@@ -2,12 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-const [board, migration, app, html, trayGuardFix] = await Promise.all([
+const [board, migration, app, html, trayGuardFix, privacyMigration, appCss] = await Promise.all([
   readFile(new URL('../assets/js/pages/production-board.js', import.meta.url), 'utf8'),
   readFile(new URL('../sql/20261217160000_production_my_work_assignments.sql', import.meta.url), 'utf8'),
   readFile(new URL('../assets/js/app.js', import.meta.url), 'utf8'),
   readFile(new URL('../app.html', import.meta.url), 'utf8'),
   readFile(new URL('../sql/20261217180000_nest_reception_tray_guard.sql', import.meta.url), 'utf8'),
+  readFile(new URL('../sql/20261218120000_technician_production_only_access.sql', import.meta.url), 'utf8'),
+  readFile(new URL('../assets/css/app.css', import.meta.url), 'utf8'),
 ]);
 
 test('Production My Work is derived from tasks assigned to the signed-in technician', () => {
@@ -17,6 +19,10 @@ test('Production My Work is derived from tasks assigned to the signed-in technic
   assert.match(board, /data-my-task-status="in-progress"/);
   assert.match(board, /data-my-task-status="completed"/);
   assert.match(board, /data-my-task-block/);
+  assert.match(board, /supabase\.rpc\('get_my_production_work'\)/);
+  assert.match(board, /boardView = 'mine'/);
+  assert.match(board, /Receive case/);
+  assert.match(board, /currentRole\(\) === 'tech' \? '' :/);
   assert.match(board, /blocked_reason: reason\.trim\(\)/);
   assert.match(board, /\.update\(\{ status: myTaskStatus\.dataset\.myTaskStatus, blocked_reason: null \}\)/);
 });
@@ -40,6 +46,22 @@ test('Technician task updates retain state guards and case-only trigger fields a
   assert.match(migration, /to_jsonb\(OLD\)-'status'-'blocked_reason'-'started_at'-'completed_at'-'updated_at'/);
   assert.match(migration, /existing audit triggers record it/i);
   assert.match(trayGuardFix, /IF TG_TABLE_NAME='cases' THEN[\s\S]*NEW\.tray_id IS DISTINCT FROM OLD\.tray_id[\s\S]*END IF;/);
-  assert.match(app, /20261217-production-qc-templates/);
-  assert.match(html, /20261217-production-qc-templates/);
+  assert.match(app, /20261218-tech-production-only/);
+  assert.match(html, /20261218-tech-production-only/);
+});
+
+
+test('Technicians are confined to their own production work and cannot read financial or dispatch data', () => {
+  assert.match(app, /user\.role === 'tech' && key !== 'production'/);
+  assert.match(app, /document\.body\.classList\.toggle\('is-tech', user\.role === 'tech'\)/);
+  assert.match(app, /role === 'tech'[\s\S]*get_my_production_work/);
+  assert.match(appCss, /body\.is-tech \.nav-item:not\(\[data-route=\"production\"\]\)/);
+  assert.match(privacyMigration, /CREATE OR REPLACE FUNCTION public\.get_my_production_work/);
+  assert.match(privacyMigration, /WHERE pt\.assigned_to=auth\.uid\(\)/);
+  assert.match(privacyMigration, /cases_read_non_tech_non_delivery/);
+  assert.match(privacyMigration, /production_tasks_scoped_read/);
+  assert.match(privacyMigration, /assigned_to=auth\.uid\(\)/);
+  assert.match(privacyMigration, /dispatches_non_tech_read/);
+  assert.match(privacyMigration, /dispatch_items_non_tech_read/);
+  assert.doesNotMatch(privacyMigration.slice(privacyMigration.indexOf('CREATE OR REPLACE FUNCTION public.get_my_production_work'), privacyMigration.indexOf('$function$;')), /payment_status|invoice_id|dispatch_ref|dispatch_id/);
 });

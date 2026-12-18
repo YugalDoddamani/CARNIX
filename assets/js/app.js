@@ -10,7 +10,7 @@ import { renderPL, wirePL } from './pages/pl.js?v=20261212-ui';
 import { renderInventory, wireInventory } from './pages/inventory.js?v=20261216-management';
 import { renderControlPanel, wireControlPanel } from './pages/control-panel.js?v=20261217-demo-sandbox';
 import { renderDataTools, wireDataTools } from './pages/data-tools.js?v=20261212-modal-system-1';
-import { renderProductionBoard, wireProductionBoard } from './pages/production-board.js?v=20261217-production-qc-templates';
+import { renderProductionBoard, wireProductionBoard } from './pages/production-board.js?v=20261218-tech-production-only';
 import { renderDispatch, wireDispatch } from './pages/dispatch.js?v=20261218-dispatch-batches';
 import { renderTickets, wireTickets } from './pages/tickets.js?v=20261216-ticket-workspace';
 import { renderActivityLog, wireActivityLog } from './pages/activity-log.js?v=20261212-activity-log-1';
@@ -64,6 +64,7 @@ const roleLabel = ({ admin: 'Admin', management: 'Management', tech: 'Technician
 
 document.body.classList.toggle('is-admin', user.role === 'admin');
 document.body.classList.toggle('is-management', user.role === 'management');
+document.body.classList.toggle('is-tech', user.role === 'tech');
 document.body.classList.toggle('can-manage-operations', ['admin', 'management'].includes(user.role));
 document.body.classList.toggle('is-reception', user.role === 'reception');
 document.body.classList.toggle('is-dispatch-operator', ['admin', 'management', 'reception', 'dispatcher'].includes(user.role));
@@ -154,6 +155,7 @@ function currentRoute() {
 }
 
 async function refreshTicketBadges() {
+  if (user.role === 'tech') return;
   const badges = [...document.querySelectorAll('[data-ticket-count]')];
   if (!badges.length) return;
   try {
@@ -209,6 +211,10 @@ async function navigate() {
 
   if (user.role === 'delivery_agent' && key !== 'delivery') {
     window.location.hash = '#/delivery';
+    return;
+  }
+  if (user.role === 'tech' && key !== 'production') {
+    window.location.hash = '#/production';
     return;
   }
   if (route.deliveryAgentOnly && user.role !== 'delivery_agent') {
@@ -335,6 +341,14 @@ async function refreshWorkspaceContext(routeKey = currentRoute()) {
       const ready = demo.cases.filter(item => item.status === 'ready-for-dispatch').length;
       stats = [['Demo cases', demo.cases.length], ['Ready for dispatch', ready], ['In production', production]];
       actions = [['Open Demo Workbench', '#/demo'], ['Control Panel', '#/control-panel']];
+    } else if (role === 'tech') {
+      const { data, error } = await supabase.rpc('get_my_production_work');
+      if (error) throw error;
+      const tasks = data || [];
+      const open = tasks.filter(task => task.task_status !== 'completed');
+      const blocked = open.filter(task => task.task_status === 'blocked').length;
+      stats = [['Assigned tasks', open.length], ['Blocked', blocked]];
+      actions = [['Open My work', '#/production']];
     } else if (role === 'delivery_agent') {
       const { data, error } = await supabase.rpc('get_my_delivery_stops', { p_delivery_date: today });
       if (error) throw error;

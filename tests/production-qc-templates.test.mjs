@@ -32,6 +32,6 @@ test('QC checklist editing is restricted, validated, and versioned without overw
   assert.match(migration, /INSERT INTO public\.qc_checklist_templates/);
   assert.match(board, /supabase\.rpc\('save_qc_checklist_template'/);
   assert.match(board, /Saving creates a new version/);
-  assert.match(app, /20261217-production-qc-templates/);
-  assert.match(html, /20261217-production-qc-templates/);
+  assert.match(app, /20261218-tech-production-only/);
+  assert.match(html, /20261218-tech-production-only/);
 });

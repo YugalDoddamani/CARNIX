@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-const [board, migration, latestReviewMigration, technicianGuardMigration, bulkMigration, appHtml, css, workflowMigration, detail] = await Promise.all([
+const [board, migration, latestReviewMigration, technicianGuardMigration, bulkMigration, appHtml, css, workflowMigration, detail, app, qcBulkMigration] = await Promise.all([
   readFile(new URL('../assets/js/pages/production-board.js', import.meta.url), 'utf8'),
   readFile(new URL('../sql/20261216195649_admin_management_qc_override_and_production_lane.sql', import.meta.url), 'utf8'),
   readFile(new URL('../sql/20261216195721_qc_override_latest_review_guard.sql', import.meta.url), 'utf8'),
@@ -12,17 +12,19 @@ const [board, migration, latestReviewMigration, technicianGuardMigration, bulkMi
   readFile(new URL('../assets/css/production-board.css', import.meta.url), 'utf8'),
   readFile(new URL('../sql/20261219120000_production_intake_start_and_qc_issue_hold.sql', import.meta.url), 'utf8'),
   readFile(new URL('../assets/js/pages/production.js', import.meta.url), 'utf8'),
+  readFile(new URL('../assets/js/app.js', import.meta.url), 'utf8'),
+  readFile(new URL('../sql/20261220120000_qc_bulk_pass_and_issue_reviews.sql', import.meta.url), 'utf8'),
 ]);
 
 test('production board shows the work queues and moves cases into QC before ready', () => {
   assert.match(board, /title: 'To start'/);
   assert.match(board, /title: 'In production'/);
   assert.match(board, /title: 'Quality check'/);
-  assert.match(board, /Ready for dispatch/);
+  assert.match(app, /Ready for dispatch/);
   assert.match(board, /data-case-status="quality-check"/);
   assert.match(board, /Open case details/);
   assert.match(board, /renderProductionDetail/);
-  assert.match(board, /submit_qc_review/);
+  assert.match(board, /submit_qc_pass_bulk/);
   assert.doesNotMatch(board, /data-case-status="ready-for-dispatch"/);
   assert.match(board, /quality-check.*quality-check/s);
   assert.match(board, /data-bulk-select-all/);
@@ -36,8 +38,8 @@ test('production board shows the work queues and moves cases into QC before read
   assert.match(bulkMigration, /SECURITY INVOKER/);
   assert.match(bulkMigration, /GRANT EXECUTE ON FUNCTION public\.update_production_status_bulk/);
   assert.match(css, /prod-bulk-bar/);
-  assert.match(css, /prod-stage-nav/);
-  assert.match(css, /prod-workspace \{ display: grid; grid-template-columns: minmax\(0,1fr\) 246px/);
+  assert.match(css, /prod-qc-issue-card/);
+  assert.match(css, /prod-qc-bulk-bar/);
   assert.match(css, /prod-lane-cases \{ max-height: none; overflow: visible; \}/);
   assert.match(css, /\.prod-action \{ min-height: 44px/);
   assert.match(appHtml, /production-board\.css/);
@@ -61,7 +63,7 @@ test('QC override is a separate audited action limited to Admin and Management',
 test('Technicians can send finished work to QC but cannot use the administrative override', () => {
   assert.match(board, /canStartWork = \(\) => \['tech', 'admin', 'management'\]/);
   assert.match(board, /canReviewQc = \(\) => \['admin', 'management'\]/);
-  assert.match(board, /canOpenDispatch = \(\) => \['admin', 'management', 'dispatcher'\]/);
+  assert.match(app, /const canDispatch = \['admin', 'management', 'dispatcher'\]\.includes\(role\)/);
   assert.match(board, /data-case-status="quality-check"/);
   assert.match(migration, /NEW\.status=''quality-check''/);
   assert.match(migration, /coalesce\(v_role,''\) NOT IN \('admin','management'\)/);
@@ -72,9 +74,9 @@ test('Technicians can send finished work to QC but cannot use the administrative
 test('Intake cases start production directly and the fourth stage points to existing dispatch', () => {
   assert.match(board, /\['in-queue','received'\]\.includes\(item\.status\).*Start production/);
   assert.doesNotMatch(board, /Mark received/);
-  assert.match(board, /data-stage-select=/);
-  assert.match(board, /Ready for dispatch/);
-  assert.match(board, /href="#\/dispatch"/);
+  assert.match(app, /workspace-tool-link/);
+  assert.match(app, /Ready for dispatch/);
+  assert.match(app, /stage\.key === 'dispatch' \? '#\/dispatch'/);
   assert.match(board, /Tray \$\{esc\(item\.dispatch_trays\.tray_code\)\}/);
   assert.match(board, /select\('id,received_date,doctor_name,patient_identifier,delivery_date,status,arch,tooth_units,tray_id,dispatch_trays\(tray_code\)/);
   assert.match(detail, /'in-queue': \['in-production', 'Start production'\]/);
@@ -82,4 +84,19 @@ test('Intake cases start production directly and the fourth stage points to exis
   assert.match(workflowMigration, /Failed and requires-review outcomes intentionally remain in quality-check/);
   assert.match(workflowMigration, /IF p_outcome = 'passed' THEN[\s\S]*ready-for-dispatch/);
   assert.doesNotMatch(workflowMigration, /p_outcome = 'failed'[\s\S]*SET status = 'in-production'/);
+});
+
+test('QC bulk pass and issue notation are transactional, role-guarded, and individually audited', () => {
+  assert.match(board, /isQcSelectable\(item\)/);
+  assert.match(board, /selectedQcCases\(\)/);
+  assert.match(board, /data-qc-bulk-pass/);
+  assert.match(board, /data-qc-bulk-review/);
+  assert.match(board, /submit_qc_issue_reviews/);
+  assert.match(qcBulkMigration, /CREATE OR REPLACE FUNCTION public\.submit_qc_pass_bulk/);
+  assert.match(qcBulkMigration, /CREATE OR REPLACE FUNCTION public\.submit_qc_issue_reviews/);
+  assert.match(qcBulkMigration, /NOT public\.can_manage_operations\(\)/);
+  assert.match(qcBulkMigration, /Bulk QC pass/);
+  assert.match(qcBulkMigration, /Issue reported/);
+  assert.match(qcBulkMigration, /UPDATE public\.cases SET status = 'ready-for-dispatch'/);
+  assert.match(qcBulkMigration, /FOR UPDATE/);
 });

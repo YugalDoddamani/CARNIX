@@ -1,5 +1,5 @@
 import { supabase } from '../supabase.js?v=20261212-ui';
-import { renderProduction as renderProductionDetail, wireProduction as wireProductionDetail } from './production.js?v=20261212-case-arch-units';
+import { renderProduction as renderProductionDetail, wireProduction as wireProductionDetail } from './production.js?v=20261220-qc-bulk-review';
 import { showConfirm, showPrompt } from '../modal-dialogs.js?v=20261212-modal-system-1';
 import { notify } from '../ui-feedback.js?v=20261212-1';
 
@@ -10,7 +10,6 @@ const dateText = value => value ? new Date(`${value}T00:00:00`).toLocaleDateStri
 const currentRole = () => document.body.dataset.role || '';
 const canStartWork = () => ['tech', 'admin', 'management'].includes(currentRole());
 const canReviewQc = () => ['admin', 'management'].includes(currentRole());
-const canOpenDispatch = () => ['admin', 'management', 'dispatcher'].includes(currentRole());
 const canResolveDelivery = () => ['admin', 'management', 'reception', 'dispatcher'].includes(currentRole());
 const STAGES = [
   { key: 'to-start', title: 'To start', statuses: ['in-queue','received','returned'], empty: 'New cases appear here when intake is complete.' },
@@ -21,7 +20,6 @@ let cases = [];
 let latestReviews = new Map();
 let productionTasks = [];
 let technicians = [];
-let qcTemplates = [];
 let currentUserId = null;
 let boardView = 'board';
 let search = '';
@@ -55,16 +53,10 @@ async function loadCases() {
   currentUserId = userResult.data?.user?.id || null;
   productionTasks = taskResult.data || [];
   technicians = [];
-  qcTemplates = [];
   if (['admin', 'management'].includes(currentRole())) {
-    const [technicianResult, templateResult] = await Promise.all([
-      supabase.rpc('list_production_technicians'),
-      supabase.rpc('list_qc_checklist_templates'),
-    ]);
-    if (technicianResult.error) throw technicianResult.error;
-    if (templateResult.error) throw templateResult.error;
-    technicians = technicianResult.data || [];
-    qcTemplates = templateResult.data || [];
+    const { data, error } = await supabase.rpc('list_production_technicians');
+    if (error) throw error;
+    technicians = data || [];
   }
 }
 
@@ -91,7 +83,6 @@ async function loadTechnicianWork() {
   cases = [...casesById.values()];
   latestReviews = new Map();
   technicians = [];
-  qcTemplates = [];
 }
 
 function dueInfo(value) {
@@ -118,18 +109,29 @@ function caseAction(item) {
   if (item.status === 'returned' && canStartWork()) return `<button type="button" class="prod-action prod-action-primary" data-case-status="in-production" data-case-id="${esc(item.id)}">Return to production</button>`;
   if (item.status === 'delivery-failed' && canResolveDelivery()) return `<button type="button" class="prod-action prod-action-secondary" data-case-status="returned" data-case-id="${esc(item.id)}">Mark returned</button>`;
   if (item.status === 'in-production' && canStartWork()) return `<button type="button" class="prod-action prod-action-primary" data-case-status="quality-check" data-case-id="${esc(item.id)}">Send to quality check</button>`;
-  if (item.status === 'quality-check' && canReviewQc()) return `<button type="button" class="prod-action prod-action-primary" data-open-qc="${esc(item.id)}">Review quality</button>`;
   return '';
 }
 
 function isBulkSelectable(item) { return canStartWork() && ['in-queue', 'received', 'returned', 'in-production'].includes(item.status); }
+function isQcSelectable(item) { return canReviewQc() && item.status === 'quality-check'; }
 function matchingBulkCases() {
+  if (selectedStage === 'quality-check') return visibleCases().filter(isQcSelectable);
   const stage = STAGES.find(item => item.key === selectedStage);
   return visibleCases().filter(isBulkSelectable).filter(item => !stage || stage.statuses.includes(item.status));
 }
 function selectedBulkCases() { return cases.filter(item => selectedCaseIds.has(item.id) && isBulkSelectable(item)); }
+function selectedQcCases() { return cases.filter(item => selectedCaseIds.has(item.id) && isQcSelectable(item)); }
 
 function renderBulkActions() {
+  if (selectedStage === 'quality-check') {
+    if (!canReviewQc()) return '';
+    const matching = matchingBulkCases();
+    const eligible = matching.slice(0, BULK_SELECTION_LIMIT);
+    const selected = selectedQcCases();
+    const allSelected = eligible.length > 0 && eligible.every(item => selectedCaseIds.has(item.id));
+    if (!matching.length && !selected.length) return '';
+    return `<section class="prod-bulk-bar prod-qc-bulk-bar" aria-label="Bulk quality check"><div class="prod-bulk-selection"><button type="button" class="prod-bulk-select-all" data-bulk-select-all>${allSelected ? 'Clear selection' : matching.length > BULK_SELECTION_LIMIT ? `Select first ${BULK_SELECTION_LIMIT} cases (${matching.length} total)` : `Select all cases (${eligible.length})`}</button><span>${selected.length} selected</span></div><div class="prod-bulk-buttons"><button type="button" class="prod-action prod-action-primary" data-qc-bulk-pass ${selected.length ? '' : 'disabled'}>Pass${selected.length ? ` (${selected.length})` : ''}</button><button type="button" class="prod-action prod-action-secondary" data-qc-bulk-review ${selected.length ? '' : 'disabled'}>Review / reject${selected.length ? ` (${selected.length})` : ''}</button></div></section>`;
+  }
   if (!canStartWork()) return '';
   const matching = matchingBulkCases();
   const eligible = matching.slice(0, BULK_SELECTION_LIMIT);
@@ -163,7 +165,7 @@ function renderCaseCard(item) {
     return `${label}${Number(stage.quantity) > 1 ? ` ×${Number(stage.quantity)}` : ''}`;
   }).filter(Boolean);
   const isOverride = review?.outcome === 'overridden';
-  const canOverride = canReviewQc() && ['in-production','quality-check'].includes(item.status);
+  const canOverride = canReviewQc() && item.status === 'in-production';
   const qcFailed = review?.outcome === 'failed';
   const failedChecks = (review?.checklist_snapshot || []).filter(check => check.result === 'fail').map(check => check.label);
   const needsReview = review?.outcome === 'requires-review';
@@ -179,7 +181,7 @@ function renderCaseCard(item) {
     ${qcFailed ? `<p class="prod-case-alert">Held for correction${failedChecks.length ? ` · Failed checks: ${esc(failedChecks.join(', '))}` : ''}${review.reason ? ` · ${esc(review.reason)}` : ''}</p>` : ''}
     ${needsReview ? `<p class="prod-case-alert">Last QC review needs another look${review.reason ? `: ${esc(review.reason)}` : '.'}</p>` : ''}
     ${item.status === 'delivery-failed' ? '<p class="prod-case-alert">Delivery failed. Check the dispatch record before returning this case to production.</p>' : ''}
-    ${isBulkSelectable(item) ? `<label class="prod-case-select"><input type="checkbox" data-bulk-case-id="${esc(item.id)}" ${selectedCaseIds.has(item.id) ? 'checked' : ''}/><span>Select for batch update</span></label>` : ''}
+    ${isBulkSelectable(item) || isQcSelectable(item) ? `<label class="prod-case-select"><input type="checkbox" data-bulk-case-id="${esc(item.id)}" ${selectedCaseIds.has(item.id) ? 'checked' : ''}/><span>${isQcSelectable(item) ? 'Select for quality check' : 'Select for batch update'}</span></label>` : ''}
     <div class="prod-card-actions"><a class="prod-action prod-action-secondary" href="#/production?case=${encodeURIComponent(item.id)}">Open case details <span aria-hidden="true">→</span></a>${caseAction(item)}${canOverride ? `<button type="button" class="prod-action prod-action-override" data-qc-override="${esc(item.id)}">Override QC &amp; mark ready</button>` : ''}${assignmentControl(item)}</div>
   </article>`;
 }
@@ -199,14 +201,17 @@ function renderStage(stage) {
   return `<section class="prod-lane" data-stage="${stage.key}"><header class="prod-lane-heading"><div><h2>${stage.title}</h2><p>${help}</p></div><span class="prod-lane-count">${rows.length}</span></header><div class="prod-lane-cases">${rows.map(renderCaseCard).join('') || `<div class="prod-lane-empty"><b>Nothing waiting here</b><span>${stage.empty}</span></div>`}</div></section>`;
 }
 
-function renderStageNavigation() {
-  const navStages = STAGES;
-  const counts = {
-    'to-start': cases.filter(item => ['in-queue','received','returned'].includes(item.status)).length,
-    'in-production': cases.filter(item => item.status === 'in-production').length,
-    'quality-check': cases.filter(item => item.status === 'quality-check').length,
-  };
-  return `<nav class="prod-stage-nav" aria-label="Production stages"><span class="prod-stage-nav-label">WORK STAGES</span>${navStages.map((stage,index) => `<button type="button" class="prod-stage-link ${selectedStage === stage.key ? 'is-active' : ''}" data-stage-select="${stage.key}" aria-pressed="${selectedStage === stage.key}"><span class="prod-stage-link-copy"><span class="prod-stage-index">0${index + 1}</span><span>${stage.title}</span></span><span class="prod-stage-link-end"><b>${counts[stage.key]}</b><span aria-hidden="true">›</span></span></button>`).join('')}${canOpenDispatch() ? `<a class="prod-stage-link prod-stage-dispatch" href="#/dispatch"><span class="prod-stage-link-copy"><span class="prod-stage-index">04</span><span>Ready for dispatch</span></span><span class="prod-stage-link-end"><b>${cases.filter(item => item.status === 'ready-for-dispatch').length}</b><span aria-hidden="true">↗</span></span></a>` : `<div class="prod-stage-link prod-stage-dispatch"><span class="prod-stage-link-copy"><span class="prod-stage-index">04</span><span>Ready for dispatch</span></span><span class="prod-stage-link-end"><b>${cases.filter(item => item.status === 'ready-for-dispatch').length}</b><span aria-hidden="true">↗</span></span></div>`}<p class="prod-stage-nav-note">Dispatch stays on its own board. QC-passed cases appear there automatically.</p></nav>`;
+function qcReviewIds() {
+  const raw = new URLSearchParams(window.location.hash.split('?')[1] || '').get('qc-review') || '';
+  return [...new Set(raw.split(',').map(value => value.trim()).filter(Boolean))];
+}
+function isQcIssueReviewRoute() { return new URLSearchParams(window.location.hash.split('?')[1] || '').has('qc-review'); }
+function renderQcIssueReviewPage() {
+  const ids = qcReviewIds();
+  const rows = ids.map(id => cases.find(item => item.id === id && item.status === 'quality-check')).filter(Boolean);
+  if (!canReviewQc()) return '<section class="prod-board-page"><p class="prod-qc-issue-error">Quality review access is limited to authorized reviewers.</p><a class="prod-action prod-action-secondary" href="#/production?stage=quality-check">Back to Quality check</a></section>';
+  if (!rows.length || rows.length !== ids.length) return `<section class="prod-board-page"><a class="prod-qc-back" href="#/production?stage=quality-check">← Back to Quality check</a><h1>Cases no longer available for review</h1><p class="prod-qc-help">Refresh the Quality check queue and select the cases that still need a review.</p></section>`;
+  return `<section class="prod-board-page prod-qc-issue-page"><div class="prod-board-header"><div><span class="page-kicker">QUALITY CHECK / REVIEW</span><h1>Record an issue</h1><p>Write one issue note for this group. It is saved separately in every case’s QC history so each case remains traceable.</p></div></div><form id="prod-qc-issues-form"><label class="prod-qc-field prod-qc-shared-note"><span>What is wrong? <small>(saved to every selected case)</small></span><textarea name="issue_summary" rows="3" maxlength="1000" placeholder="Describe the issue and what needs correction" required></textarea></label><div class="prod-qc-issue-list">${rows.map(item => `<article class="prod-qc-issue-card"><input type="hidden" name="case_id" value="${esc(item.id)}"/><header><div><span class="prod-case-status">${esc(item.dispatch_trays?.tray_code ? `Tray ${item.dispatch_trays.tray_code}` : 'Quality check')}</span><h2>${esc(item.doctor_name || 'Clinic not recorded')}</h2><p>${esc(item.patient_identifier || `Case ${item.id.slice(0,8)}`)}${archSummary(item) ? ` · ${esc(archSummary(item))}` : ''}</p><small>${esc((item.case_stages || []).map(stage => stage.case_type || stage.label).filter(Boolean).join(' · ') || 'No work type listed')}</small></div></header><label class="prod-qc-field"><span>Case-specific detail <small>(optional)</small></span><textarea data-qc-reason="${esc(item.id)}" rows="2" maxlength="300" placeholder="Add a detail unique to this case"></textarea></label></article>`).join('')}</div><p class="prod-qc-error" id="prod-qc-issues-error" role="alert" hidden></p><footer><a class="prod-action prod-action-secondary" data-qc-review-cancel href="#/production?stage=quality-check">Cancel</a><button type="submit" class="prod-action prod-action-primary">Reject ${rows.length} case${rows.length === 1 ? '' : 's'} and save notes</button></footer></form></section>`;
 }
 
 function renderAttention() {
@@ -220,53 +225,16 @@ function renderHistory() {
   return `<details class="prod-history"><summary>Dispatched and completed cases <span>${history.length}</span></summary><div class="prod-history-list">${history.map(item => `<div><span><b>${esc(item.patient_identifier || item.doctor_name || 'Case')}</b><small>${esc(item.doctor_name || 'Clinic not recorded')} · ${esc(dateText(item.delivery_date))}</small></span><span class="prod-case-status">${esc(statusText(item.status))}</span></div>`).join('') || '<p class="prod-lane-empty">No dispatched or completed cases match this search.</p>'}</div></details>`;
 }
 
-function renderQcModal() {
-  return `<div class="prod-modal-backdrop" id="prod-qc-modal" hidden><section class="prod-qc-modal" role="dialog" aria-modal="true" aria-labelledby="prod-qc-title"><header><div><span class="page-kicker">QUALITY CHECK</span><h2 id="prod-qc-title">Review case quality</h2><p id="prod-qc-case"></p></div><button type="button" data-qc-close aria-label="Close quality review">×</button></header>
-    <form id="prod-qc-form"><input type="hidden" name="case_id"/><p class="prod-qc-help">Record the checks you actually performed. A passing review moves the case to Ready for dispatch.</p>
-      <div id="prod-qc-items"><div class="prod-qc-item"><label><span>Check performed</span><input name="label" maxlength="160" placeholder="Enter a check" required/></label><label><span>Result</span><select name="result"><option value="pass">Pass</option><option value="fail">Fail</option><option value="not-applicable">Not applicable</option></select></label><button type="button" data-qc-remove aria-label="Remove check">×</button></div></div>
-      <button type="button" class="prod-qc-add" data-qc-add>+ Add another check</button>
-      <label class="prod-qc-field"><span>Overall result</span><select name="outcome"><option value="passed">Passed</option><option value="failed">Failed</option><option value="requires-review">Needs another review</option></select></label>
-      <label class="prod-qc-field"><span>Reason <small>(required if failed or another review is needed)</small></span><textarea name="reason" rows="3" maxlength="1000" placeholder="What needs attention?"></textarea></label>
-      <p class="prod-qc-error" id="prod-qc-error" role="alert" hidden></p>
-      <footer><button type="button" class="prod-action prod-action-secondary" data-qc-close>Cancel</button><button type="submit" class="prod-action prod-action-primary">Save QC review</button></footer>
-    </form>
-  </section></div>`;
-}
-
-function renderQcTemplateModal() {
-  if (!['admin', 'management'].includes(currentRole())) return '';
-  const caseTypes = [...new Set(cases.flatMap(item => (item.case_stages || []).map(stage => stage.case_type).filter(Boolean)))].sort((a,b) => a.localeCompare(b));
-  return `<div class="prod-modal-backdrop" id="prod-template-modal" hidden><section class="prod-qc-modal" role="dialog" aria-modal="true" aria-labelledby="prod-template-title"><header><div><span class="page-kicker">QC SETUP</span><h2 id="prod-template-title">Checklist templates</h2><p>Define the checks your lab performs for each case type. Saving creates a new version; prior versions remain in review history.</p></div><button type="button" data-template-close aria-label="Close checklist setup">×</button></header><div class="prod-template-list">${qcTemplates.map(template => `<button type="button" class="prod-template-row" data-template-edit="${esc(template.id)}"><span><b>${esc(template.case_type)}</b><small>Version ${Number(template.version)} · ${(template.checklist || []).length} checks</small></span><span>Edit →</span></button>`).join('') || '<p class="prod-template-empty">No templates yet. Add a case type and the checks your team performs.</p>'}</div><form id="prod-template-form"><label class="prod-qc-field"><span>Case type</span><input name="case_type" maxlength="100" list="prod-case-types" placeholder="e.g. Crown" required/></label><datalist id="prod-case-types">${caseTypes.map(type => `<option value="${esc(type)}"></option>`).join('')}</datalist><label class="prod-qc-field"><span>Checks <small>(one per line; up to 30)</small></span><textarea name="checks" rows="7" maxlength="5000" placeholder="Enter only the checks used by your lab, one per line" required></textarea></label><p class="prod-qc-error" id="prod-template-error" role="alert" hidden></p><footer><button type="button" class="prod-action prod-action-secondary" data-template-close>Cancel</button><button type="submit" class="prod-action prod-action-primary">Save new version</button></footer></form></section></div>`;
-}
-
-function appendQcItem(list, { label = '', result = 'pass', templateCaseType = '', templateVersion = '', placeholder = 'Enter a check' } = {}) {
-  const row = document.createElement('div');
-  row.className = 'prod-qc-item';
-  row.innerHTML = '<label><span>Check performed</span><input name="label" maxlength="160" placeholder="Enter a check" required/></label><label><span>Result</span><select name="result"><option value="pass">Pass</option><option value="fail">Fail</option><option value="not-applicable">Not applicable</option></select></label><button type="button" data-qc-remove aria-label="Remove check">×</button>';
-  const input = row.querySelector('input[name="label"]');
-  input.value = label;
-  input.placeholder = placeholder;
-  if (templateCaseType) {
-    input.readOnly = true;
-    input.title = `From ${templateCaseType} checklist, version ${templateVersion}`;
-    row.dataset.templateCaseType = templateCaseType;
-    row.dataset.templateVersion = String(templateVersion);
-    row.querySelector('[data-qc-remove]').hidden = true;
-  }
-  row.querySelector('select[name="result"]').value = result;
-  list.append(row);
-  return row;
-}
-
 function renderBoard() {
+  if (isQcIssueReviewRoute()) return renderQcIssueReviewPage();
   return `<section class="prod-board-page">
-    <header class="prod-board-header"><div><span class="page-kicker">WORKFLOW / PRODUCTION</span><h1>${currentRole() === 'tech' ? 'My production work' : 'Production board'}</h1><p>${currentRole() === 'tech' ? 'Start assigned tasks and update only your own production work.' : 'Move through waiting work, active production, and quality check. Intake already confirms receipt.'}</p></div><div class="prod-header-actions">${['admin','management'].includes(currentRole()) ? `<div class="prod-view-switch"><button type="button" data-board-view="board" aria-pressed="${boardView === 'board'}">Production board</button><button type="button" data-board-view="mine" aria-pressed="${boardView === 'mine'}">My work</button></div>` : ''}${boardView === 'board' && ['admin','management'].includes(currentRole()) ? '<button type="button" class="prod-header-link" data-template-open>QC checklists</button>' : ''}</div></header>
+    <header class="prod-board-header"><div><span class="page-kicker">WORKFLOW / PRODUCTION</span><h1>${currentRole() === 'tech' ? 'My production work' : 'Production board'}</h1><p>${currentRole() === 'tech' ? 'Start assigned tasks and update only your own production work.' : 'Move through waiting work, active production, and quality check. Intake already confirms receipt.'}</p></div><div class="prod-header-actions">${['admin','management'].includes(currentRole()) ? `<div class="prod-view-switch"><button type="button" data-board-view="board" aria-pressed="${boardView === 'board'}">Production board</button><button type="button" data-board-view="mine" aria-pressed="${boardView === 'mine'}">My work</button></div>` : ''}</div></header>
     ${boardView === 'mine' ? renderMyWork() : `<div class="prod-board-controls"><label><span class="sr-only">Search production cases</span><input id="prod-search" type="search" value="${esc(search)}" placeholder="Search tray, clinic, case reference, tooth, or work type"/></label></div>
     ${renderBulkActions()}
     ${renderAttention()}
-    <div class="prod-workspace"><main class="prod-stage-content" id="prod-stage-content">${renderStage(STAGES.find(stage => stage.key === selectedStage) || STAGES[0])}</main>${renderStageNavigation()}</div>
+    <main class="prod-stage-content" id="prod-stage-content">${renderStage(STAGES.find(stage => stage.key === selectedStage) || STAGES[0])}</main>
     ${renderHistory()}
-    ${renderQcModal()}${renderQcTemplateModal()}`}
+`}
   </section>`;
 }
 
@@ -277,6 +245,10 @@ function isCaseDetailRoute() {
 
 export async function renderProductionBoard() {
   if (isCaseDetailRoute()) return renderProductionDetail();
+  const routeParams = new URLSearchParams(window.location.hash.split('?')[1] || '');
+  const requestedStage = routeParams.get('stage') || (routeParams.has('qc-review') ? 'quality-check' : 'to-start');
+  if (STAGES.some(stage => stage.key === requestedStage) && selectedStage !== requestedStage) selectedCaseIds.clear();
+  if (STAGES.some(stage => stage.key === requestedStage)) selectedStage = requestedStage;
   if (currentRole() === 'tech') {
     boardView = 'mine';
     await loadTechnicianWork();
@@ -295,45 +267,13 @@ function paintBoard() {
   host.replaceWith(template.content.firstElementChild);
 }
 
-function openQcReview(caseId) {
-  const item = cases.find(row => row.id === caseId);
-  if (!item) return;
-  const modal = document.getElementById('prod-qc-modal');
-  const form = document.getElementById('prod-qc-form');
-  if (!modal || !form) return;
-  form.reset();
-  form.elements.case_id.value = caseId;
-  const list = form.querySelector('#prod-qc-items');
-  list.replaceChildren();
-  const caseTypes = [...new Set((item.case_stages || []).map(stage => stage.case_type).filter(Boolean))];
-  let templateItems = 0;
-  for (const caseType of caseTypes) {
-    const template = qcTemplates.find(row => row.case_type.toLowerCase() === caseType.toLowerCase());
-    if (!template) continue;
-    for (const label of template.checklist || []) {
-      appendQcItem(list, { label, templateCaseType: template.case_type, templateVersion: template.version });
-      templateItems += 1;
-    }
-  }
-  const missingTypes = caseTypes.filter(type => !qcTemplates.some(row => row.case_type.toLowerCase() === type.toLowerCase()));
-  if (missingTypes.length) missingTypes.forEach(type => appendQcItem(list, { placeholder: `Add a check for ${type}` }));
-  else if (!templateItems) appendQcItem(list);
-  const reason = form.elements.reason;
-  reason.required = false;
-  const caseText = document.getElementById('prod-qc-case');
-  if (caseText) caseText.textContent = `${item.doctor_name || 'Clinic'} · ${item.patient_identifier || `Case ${item.id.slice(0,8)}`}`;
-  const error = document.getElementById('prod-qc-error');
-  if (error) error.hidden = true;
-  modal.hidden = false;
-  form.querySelector('input[name="label"]')?.focus();
-}
-
 async function updateStatus(button) {
   button.disabled = true;
   const { error } = await supabase.from('cases').update({ status: button.dataset.caseStatus }).eq('id', button.dataset.caseId);
   if (error) { button.disabled = false; notify(error.message || 'Could not update this case.', { type: 'error' }); return; }
   notify(({ received: 'Case received', 'in-production': 'Production started', 'quality-check': 'Case sent to quality check' })[button.dataset.caseStatus] || 'Case updated');
   await renderProductionBoard().then(html => { const root = document.getElementById('app'); if (root && document.body.dataset.route === 'production') root.innerHTML = html; });
+  window.dispatchEvent(new Event('carnix:data-changed'));
 }
 
 async function updateBulkStatus(button) {
@@ -349,6 +289,38 @@ async function updateBulkStatus(button) {
   await loadCases();
   const root = document.getElementById('app');
   if (root && document.body.dataset.route === 'production') root.innerHTML = renderBoard();
+  window.dispatchEvent(new Event('carnix:data-changed'));
+}
+
+async function passSelectedQc(button) {
+  const rows = selectedQcCases();
+  const ids = rows.map(item => item.id);
+  if (!ids.length) return;
+  button.disabled = true;
+  const { data, error } = await supabase.rpc('submit_qc_pass_bulk', { p_case_ids: ids });
+  if (error) { button.disabled = false; notify(error.message || 'Could not pass the selected cases.', { type: 'error' }); return; }
+  selectedCaseIds.clear();
+  notify(`${Number(data) || ids.length} case${ids.length === 1 ? '' : 's'} passed QC and moved to dispatch.`);
+  await loadCases();
+  const root = document.getElementById('app');
+  if (root && document.body.dataset.route === 'production') root.innerHTML = renderBoard();
+  window.dispatchEvent(new Event('carnix:data-changed'));
+}
+
+async function submitQcIssueNotes(form) {
+  const ids = [...form.querySelectorAll('input[name="case_id"]')].map(input => input.value);
+  const summary = form.elements.issue_summary.value.trim();
+  if (!ids.length || !summary) throw new Error('Describe the issue before rejecting these cases.');
+  const reasons = Object.fromEntries(ids.map(id => {
+    const additional = form.querySelector(`[data-qc-reason="${CSS.escape(id)}"]`)?.value.trim() || '';
+    return [id, additional ? `${summary} — ${additional}` : summary];
+  }));
+  if (Object.values(reasons).some(reason => reason.length > 1000)) throw new Error('Keep each issue note under 1000 characters.');
+  const { error } = await supabase.rpc('submit_qc_issue_reviews', { p_case_ids: ids, p_reasons: reasons });
+  if (error) throw error;
+  selectedCaseIds.clear();
+  notify(`${ids.length} case${ids.length === 1 ? '' : 's'} rejected. Notes saved to each case and held in Quality check.`);
+  window.location.hash = '#/production?stage=quality-check';
 }
 
 async function overrideQc(button) {
@@ -361,28 +333,6 @@ async function overrideQc(button) {
   const { error } = await supabase.rpc('override_qc_review', { p_case_id: item.id, p_reason: reason.trim() });
   if (error) { button.disabled = false; notify(error.message || 'Could not record the QC override.', { type: 'error' }); return; }
   notify('QC override recorded. Case is ready for dispatch.');
-  const html = await renderProductionBoard();
-  const root = document.getElementById('app');
-  if (root && document.body.dataset.route === 'production') root.innerHTML = html;
-}
-
-async function submitQc(form) {
-  const data = new FormData(form);
-  const labels = [...form.querySelectorAll('.prod-qc-item input[name="label"]')];
-  const results = [...form.querySelectorAll('.prod-qc-item select[name="result"]')];
-  const checklist = labels.map((input,index) => {
-    const row = input.closest('.prod-qc-item');
-    return { label: input.value.trim(), result: results[index]?.value,
-      ...(row?.dataset.templateCaseType ? { template_case_type: row.dataset.templateCaseType, template_version: Number(row.dataset.templateVersion) } : {}) };
-  }).filter(item => item.label);
-  if (!checklist.length) throw new Error('Add at least one completed check.');
-  const outcome = String(data.get('outcome'));
-  const reason = String(data.get('reason') || '').trim() || null;
-  if (outcome !== 'passed' && !reason) throw new Error('Add a reason when QC fails or needs another review.');
-  const { error } = await supabase.rpc('submit_qc_review', { p_case_id: data.get('case_id'), p_outcome: outcome, p_checklist_snapshot: checklist, p_reason: reason });
-  if (error) throw error;
-  document.getElementById('prod-qc-modal').hidden = true;
-  notify(outcome === 'passed' ? 'QC passed. Case is ready for dispatch.' : outcome === 'failed' ? 'Issue recorded. Case is held in Quality check until corrected and reviewed again.' : 'QC review saved. Case remains held for another review.');
   const html = await renderProductionBoard();
   const root = document.getElementById('app');
   if (root && document.body.dataset.route === 'production') root.innerHTML = html;
@@ -405,7 +355,7 @@ export function wireProductionBoard() {
   root.addEventListener('change', event => {
     const selectCase = event.target.closest('[data-bulk-case-id]');
     if (selectCase) {
-      if (selectCase.checked && !selectedCaseIds.has(selectCase.dataset.bulkCaseId) && selectedBulkCases().length >= BULK_SELECTION_LIMIT) {
+      if (selectCase.checked && !selectedCaseIds.has(selectCase.dataset.bulkCaseId) && selectedCaseIds.size >= BULK_SELECTION_LIMIT) {
         selectCase.checked = false;
         notify(`Select up to ${BULK_SELECTION_LIMIT} cases at a time.`, { type: 'error' });
         return;
@@ -418,6 +368,7 @@ export function wireProductionBoard() {
 
   });
   root.addEventListener('click', async event => {
+    if (event.target.closest('[data-qc-review-cancel]')) selectedCaseIds.clear();
     const stageSelect = event.target.closest('[data-stage-select]');
     if (stageSelect) { selectedStage = stageSelect.dataset.stageSelect; selectedCaseIds.clear(); paintBoard(); return; }
     const selectAll = event.target.closest('[data-bulk-select-all]');
@@ -429,37 +380,16 @@ export function wireProductionBoard() {
       return;
     }
     if (event.target.closest('[data-bulk-clear]')) { selectedCaseIds.clear(); paintBoard(); return; }
-    const bulkStatus = event.target.closest('[data-bulk-status]');
-    if (bulkStatus) { await updateBulkStatus(bulkStatus); return; }
-    const templateOpen = event.target.closest('[data-template-open]');
-    if (templateOpen) { const modal = document.getElementById('prod-template-modal'); if (modal) modal.hidden = false; return; }
-    const templateClose = event.target.closest('[data-template-close]');
-    if (templateClose) { const modal = document.getElementById('prod-template-modal'); if (modal) modal.hidden = true; return; }
-    if (event.target.id === 'prod-template-modal') { event.target.hidden = true; return; }
-    const templateEdit = event.target.closest('[data-template-edit]');
-    if (templateEdit) {
-      const template = qcTemplates.find(row => row.id === templateEdit.dataset.templateEdit);
-      const form = document.getElementById('prod-template-form');
-      if (template && form) {
-        form.elements.case_type.value = template.case_type;
-        form.elements.checks.value = (template.checklist || []).join('\n');
-        form.elements.case_type.focus();
-      }
+    const qcPass = event.target.closest('[data-qc-bulk-pass]');
+    if (qcPass) { await passSelectedQc(qcPass); return; }
+    const qcReview = event.target.closest('[data-qc-bulk-review]');
+    if (qcReview) {
+      const ids = selectedQcCases().map(item => item.id);
+      if (ids.length) window.location.hash = `#/production?stage=quality-check&qc-review=${encodeURIComponent(ids.join(','))}`;
       return;
     }
-    const close = event.target.closest('[data-qc-close]');
-    if (close) { const modal = document.getElementById('prod-qc-modal'); if (modal) modal.hidden = true; return; }
-    if (event.target.id === 'prod-qc-modal') { event.target.hidden = true; return; }
-    const add = event.target.closest('[data-qc-add]');
-    if (add) {
-      const list = document.getElementById('prod-qc-items');
-      const row = appendQcItem(list);
-      row.querySelector('input')?.focus(); return;
-    }
-    const remove = event.target.closest('[data-qc-remove]');
-    if (remove) { if (document.querySelectorAll('.prod-qc-item').length > 1) remove.closest('.prod-qc-item')?.remove(); return; }
-    const open = event.target.closest('[data-open-qc]');
-    if (open) { openQcReview(open.dataset.openQc); return; }
+    const bulkStatus = event.target.closest('[data-bulk-status]');
+    if (bulkStatus) { await updateBulkStatus(bulkStatus); return; }
     const override = event.target.closest('[data-qc-override]');
     if (override) { await overrideQc(override); return; }
     const view = event.target.closest('[data-board-view]');
@@ -497,48 +427,22 @@ export function wireProductionBoard() {
     const status = event.target.closest('[data-case-status]');
     if (status) { await updateStatus(status); return; }
   });
-  root.addEventListener('change', event => {
-    if (event.target.name !== 'outcome' || !event.target.closest('#prod-qc-form')) return;
-    const reason = document.querySelector('#prod-qc-form [name="reason"]');
-    if (reason) reason.required = event.target.value !== 'passed';
-  });
+
   root.addEventListener('submit', async event => {
-    if (event.target.id === 'prod-template-form') {
+    if (event.target.id === 'prod-qc-issues-form') {
       event.preventDefault();
       const form = event.target;
       const button = form.querySelector('[type="submit"]');
-      const errorNode = document.getElementById('prod-template-error');
-      const caseType = form.elements.case_type.value.trim();
-      const checks = form.elements.checks.value.split('\n').map(value => value.trim()).filter(Boolean);
-      if (!caseType || !checks.length || checks.length > 30 || checks.some(value => value.length > 160)) {
-        if (errorNode) { errorNode.textContent = 'Enter a case type and between 1 and 30 checks, each 160 characters or fewer.'; errorNode.hidden = false; }
-        return;
-      }
+      const errorNode = document.getElementById('prod-qc-issues-error');
       button.disabled = true;
       if (errorNode) errorNode.hidden = true;
-      const { data, error } = await supabase.rpc('save_qc_checklist_template', { p_case_type: caseType, p_checklist: checks });
-      if (error) {
-        if (errorNode) { errorNode.textContent = error.message || 'Could not save the checklist template.'; errorNode.hidden = false; }
+      try { await submitQcIssueNotes(form); }
+      catch (error) {
+        if (errorNode) { errorNode.textContent = error.message || 'Could not save the QC issue notes.'; errorNode.hidden = false; }
         button.disabled = false;
-        return;
       }
-      notify(`Checklist template saved as version ${data}.`);
-      await loadCases();
-      const root = document.getElementById('app');
-      if (root && document.body.dataset.route === 'production') root.innerHTML = renderBoard();
       return;
     }
-    if (event.target.id !== 'prod-qc-form') return;
-    event.preventDefault();
-    const form = event.target;
-    const button = form.querySelector('[type="submit"]');
-    const errorNode = document.getElementById('prod-qc-error');
-    button.disabled = true;
-    if (errorNode) errorNode.hidden = true;
-    try { await submitQc(form); }
-    catch (error) {
-      if (errorNode) { errorNode.textContent = error.message || 'Could not save this QC review.'; errorNode.hidden = false; }
-      button.disabled = false;
-    }
+
   });
 }

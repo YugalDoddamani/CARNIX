@@ -1917,6 +1917,14 @@ body.app-body,
     font-size: 1.1rem;
   }
 
+  /* Case reference: keep the clinic's patient/case ID visible on phones. */
+  .mcase-reference {
+    font-size: .76rem;
+    color: var(--text-muted);
+    overflow-wrap: anywhere;
+    margin: -1px 0 4px;
+  }
+
   /* Line 2: case type */
   .mcase-type {
     font-size: .82rem;

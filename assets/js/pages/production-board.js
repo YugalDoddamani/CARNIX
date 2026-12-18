@@ -1,10 +1,11 @@
 import { supabase } from '../supabase.js?v=20261212-ui';
-import { renderProduction as renderProductionDetail, wireProduction as wireProductionDetail } from './production.js?v=20261216-case-detail';
+import { renderProduction as renderProductionDetail, wireProduction as wireProductionDetail } from './production.js?v=20261212-case-arch-units';
 import { showConfirm, showPrompt } from '../modal-dialogs.js?v=20261212-modal-system-1';
 import { notify } from '../ui-feedback.js?v=20261212-1';
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 const statusText = value => String(value || '').replaceAll('-', ' ').replace(/\b\w/g, char => char.toUpperCase());
+const archSummary = item => [({ upper: 'Upper / maxillary', lower: 'Lower / mandibular', both: 'Both arches', 'not-applicable': 'Not applicable' })[item.arch] || '', (item.tooth_units || []).join(', ')].filter(Boolean).join(' · ');
 const dateText = value => value ? new Date(`${value}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'No date';
 const currentRole = () => document.body.dataset.role || '';
 const canStartWork = () => ['tech', 'admin', 'management'].includes(currentRole());
@@ -34,7 +35,7 @@ async function loadCases() {
   const rows = [];
   for (let page = 0; ; page += 1) {
     const { data, error } = await supabase.from('cases')
-      .select('id,received_date,doctor_name,patient_identifier,delivery_date,status,updated_at,case_stages(id,case_type,label,quantity)')
+      .select('id,received_date,doctor_name,patient_identifier,delivery_date,status,arch,tooth_units,updated_at,case_stages(id,case_type,label,quantity)')
       .order('delivery_date', { ascending: true, nullsFirst: false }).order('id', { ascending: true })
       .range(page * 1000, (page + 1) * 1000 - 1);
     if (error) throw error;
@@ -86,7 +87,7 @@ async function loadTechnicianWork() {
   for (const row of workResult.data || []) {
     if (!casesById.has(row.case_id)) casesById.set(row.case_id, {
       id: row.case_id, doctor_name: row.doctor_name, patient_identifier: row.patient_identifier,
-      delivery_date: row.delivery_date, case_stages: row.case_stages || [],
+      delivery_date: row.delivery_date, arch: row.arch, tooth_units: row.tooth_units || [], case_stages: row.case_stages || [],
     });
   }
   cases = [...casesById.values()];
@@ -110,7 +111,8 @@ function matchesSearch(item) {
   if (!search.trim()) return true;
   const query = search.trim().toLowerCase();
   const work = (item.case_stages || []).map(stage => `${stage.case_type || ''} ${stage.label || ''}`).join(' ');
-  return [item.doctor_name, item.patient_identifier, item.status, work].some(value => String(value || '').toLowerCase().includes(query));
+  const archUnits = [item.arch, ...(item.tooth_units || [])].join(' ');
+  return [item.doctor_name, item.patient_identifier, item.status, work, archUnits].some(value => String(value || '').toLowerCase().includes(query));
 }
 
 function caseAction(item) {
@@ -171,6 +173,7 @@ function renderCaseCard(item) {
     <header><span class="prod-case-status">${esc(statusText(item.status))}</span><span class="prod-due ${due.className}">${esc(due.label)}</span></header>
     <h4>${esc(item.doctor_name || 'Clinic not recorded')}</h4>
     <p class="prod-case-reference">${esc(item.patient_identifier || `Case ${String(item.id).slice(0,8)}`)}</p>
+    ${archSummary(item) ? `<p class="prod-case-arch-units">${esc(archSummary(item))}</p>` : ''}
     ${stageText.length ? `<div class="prod-work-types">${stageText.slice(0,3).map(label => `<span>${esc(label)}</span>`).join('')}${stageText.length > 3 ? `<span>+${stageText.length - 3} more</span>` : ''}</div>` : '<p class="prod-case-reference">No work type listed</p>'}
     <div class="prod-case-foot"><span>Received ${esc(dateText(item.received_date))}</span>${review ? `<span class="prod-qc-state ${isOverride ? 'is-override' : review.outcome === 'passed' ? 'is-passed' : review.outcome === 'failed' ? 'is-failed' : 'is-review'}">QC ${esc(statusText(review.outcome))}</span>` : ''}</div>
     ${isOverride && review.reason ? `<p class="prod-override-reason">Override reason: ${esc(review.reason)}</p>` : ''}

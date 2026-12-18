@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-const [board, migration, app, html, trayGuardFix, privacyMigration, appCss] = await Promise.all([
+const [board, migration, app, html, trayGuardFix, privacyMigration, appCss, archMigration] = await Promise.all([
   readFile(new URL('../assets/js/pages/production-board.js', import.meta.url), 'utf8'),
   readFile(new URL('../sql/20261217160000_production_my_work_assignments.sql', import.meta.url), 'utf8'),
   readFile(new URL('../assets/js/app.js', import.meta.url), 'utf8'),
@@ -10,6 +10,7 @@ const [board, migration, app, html, trayGuardFix, privacyMigration, appCss] = aw
   readFile(new URL('../sql/20261217180000_nest_reception_tray_guard.sql', import.meta.url), 'utf8'),
   readFile(new URL('../sql/20261218120000_technician_production_only_access.sql', import.meta.url), 'utf8'),
   readFile(new URL('../assets/css/app.css', import.meta.url), 'utf8'),
+  readFile(new URL('../sql/20261218134000_case_arch_tooth_units.sql', import.meta.url), 'utf8'),
 ]);
 
 test('Production My Work is derived from tasks assigned to the signed-in technician', () => {
@@ -20,6 +21,8 @@ test('Production My Work is derived from tasks assigned to the signed-in technic
   assert.match(board, /data-my-task-status="completed"/);
   assert.match(board, /data-my-task-block/);
   assert.match(board, /supabase\.rpc\('get_my_production_work'\)/);
+  assert.match(archMigration, /RETURNS TABLE\([\s\S]*arch text, tooth_units text\[\]/);
+  assert.match(board, /arch: row\.arch, tooth_units: row\.tooth_units/);
   assert.match(board, /boardView = 'mine'/);
   assert.match(board, /Receive case/);
   assert.match(board, /currentRole\(\) === 'tech' \? '' :/);
@@ -46,7 +49,7 @@ test('Technician task updates retain state guards and case-only trigger fields a
   assert.match(migration, /to_jsonb\(OLD\)-'status'-'blocked_reason'-'started_at'-'completed_at'-'updated_at'/);
   assert.match(migration, /existing audit triggers record it/i);
   assert.match(trayGuardFix, /IF TG_TABLE_NAME='cases' THEN[\s\S]*NEW\.tray_id IS DISTINCT FROM OLD\.tray_id[\s\S]*END IF;/);
-  assert.match(app, /20261218-tech-production-only/);
+  assert.match(app, /20261212-case-arch-units/);
   assert.match(html, /app\.js\?v=20261212-route-completion/);
 });
 

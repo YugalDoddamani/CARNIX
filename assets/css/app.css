@@ -3536,3 +3536,11 @@ body:not(.can-manage-operations) #app button[data-action="menu"] { display: none
 .dispatch-batch-trays{display:grid;gap:8px}
 .dispatch-batch-trays .dispatch-run-card{margin:0;background:var(--surface)}
 @media(max-width:700px){.dispatch-case-choice{grid-template-columns:auto minmax(0,1fr);align-items:start}.dispatch-case-choice>time{grid-column:2}.dispatch-case-choice select,.dispatch-case-unavailable{grid-column:2;width:100%}}
+
+/* Technicians work only from My Work; hide every other workspace destination. */
+body.is-tech .nav-group-label,
+body.is-tech .nav-item:not([data-route="production"]),
+body.is-tech .bottom-nav-item:not([data-route="production"]),
+body.is-tech #mobile-more-toggle,
+body.is-tech .mobile-more-menu{display:none!important}
+@media(max-width:767px){body.is-tech .bottom-nav{grid-template-columns:1fr}}

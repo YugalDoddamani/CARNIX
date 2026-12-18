@@ -303,6 +303,8 @@ Only add live courier tracking after identifying the courier(s) actually used an
 
 ## 2.4 Dispatch screens
 
+**Delivery-agent workflow:** New assignments begin in progress automatically; agents can mark each delivery/pickup complete individually or confirm one atomic complete-all action for the route. A separate Start action is intentionally removed.
+
 - [ ] Dispatch queue: cases ready to leave.
 - [ ] Create dispatch: select cases and delivery destination.
 - [ ] Dispatch detail: included cases and handover details.

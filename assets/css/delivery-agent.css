@@ -1,0 +1,105 @@
+/* Delivery agent route: calm, legible task cards that match the production workspace. */
+.delivery-agent-page { display: grid; gap: 14px; width: min(100%, 1040px); margin: 0 auto; color: var(--text); }
+.delivery-agent-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; margin: 2px 0 2px; }
+.delivery-agent-heading h1 { margin: 4px 0; color: var(--text); font-size: clamp(25px, 3vw, 32px); letter-spacing: -.035em; }
+.delivery-agent-heading p { max-width: 52ch; margin: 0; color: var(--text-muted); font-size: 12px; line-height: 1.5; }
+.delivery-agent-date-actions { display: flex; align-items: flex-end; gap: 8px; flex: none; }
+.delivery-date-picker { display: grid; gap: 5px; color: var(--text-muted); font-size: 10px; font-weight: 700; }
+.delivery-date-picker input { min-height: 40px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: 11px; }
+.delivery-refresh-button,.delivery-push-control { display: inline-flex; min-height: 40px; align-items: center; justify-content: center; gap: 7px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: 10px; font-weight: 700; cursor: pointer; }
+.delivery-refresh-button:hover,.delivery-push-control:hover { border-color: var(--primary); color: var(--primary); }
+.delivery-refresh-button:disabled,.delivery-push-control:disabled,.delivery-task-complete:disabled { opacity: .55; cursor: wait; }
+.delivery-agent-summary { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 9px; margin: 0; }
+.delivery-agent-stat { display: grid; gap: 5px; min-width: 0; min-height: 70px; padding: 11px 13px; border: 1px solid var(--border); border-radius: 11px; background: var(--surface); }
+.delivery-agent-stat > span { color: var(--text-muted); font-size: 9px; font-weight: 750; letter-spacing: .07em; }
+.delivery-agent-stat > strong { overflow-wrap: anywhere; color: var(--text); font-size: 20px; line-height: 1.1; }
+.delivery-agent-stat:first-child > strong { font-size: 14px; }
+.delivery-agent-stat > strong small { color: var(--text-muted); font-size: 12px; font-weight: 550; }
+.delivery-agent-progress { grid-column: 1 / -1; display: grid; gap: 8px; padding: 11px 13px; border: 1px solid var(--border); border-radius: 11px; background: var(--surface); }
+.delivery-agent-progress > div:first-child { display: flex; justify-content: space-between; gap: 10px; color: var(--text-muted); font-size: 10px; }
+.delivery-agent-progress b { color: var(--text); }
+.delivery-progress-track { height: 7px; overflow: hidden; border-radius: 999px; background: var(--surface-hover); }
+.delivery-progress-track > span { display: block; height: 100%; border-radius: inherit; background: var(--primary); transition: width .2s ease; }
+.delivery-agent-notifications { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-soft); }
+.delivery-agent-notifications > span { display: grid; gap: 3px; min-width: 0; }
+.delivery-agent-notifications b { color: var(--text); font-size: 10px; }
+.delivery-agent-notifications small,.delivery-push-note { color: var(--text-muted); font-size: 9px; line-height: 1.4; }
+.delivery-run-status { flex: none; padding: 5px 8px; border-radius: 999px; background: var(--primary-soft); color: var(--primary); font-size: 9px; font-weight: 750; }
+.delivery-run-status.is-complete { background: var(--success-soft); color: var(--success); }
+.delivery-agent-run { display: grid; gap: 10px; margin: 0; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-soft); }
+.delivery-agent-run-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.delivery-agent-run-heading > div { display: grid; gap: 3px; min-width: 0; }
+.delivery-run-eyebrow { color: var(--primary); font-size: 9px; font-weight: 750; letter-spacing: .06em; text-transform: uppercase; }
+.delivery-agent-run-heading h2 { color: var(--text); font-size: 15px; letter-spacing: -.02em; }
+.delivery-agent-run-heading p { color: var(--text-muted); font-size: 10px; }
+.delivery-run-bulk { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 11px; border: 1px solid color-mix(in srgb,var(--primary) 18%,var(--border)); border-radius: 9px; background: var(--primary-soft); }
+.delivery-run-bulk > div { display: grid; gap: 3px; min-width: 0; }
+.delivery-run-bulk b { color: var(--text); font-size: 10px; }
+.delivery-run-bulk small { color: var(--text-muted); font-size: 9px; }
+.delivery-task-complete { display: inline-flex; min-height: 38px; flex: none; align-items: center; justify-content: center; padding: 8px 11px; border: 1px solid var(--primary); border-radius: 8px; background: var(--primary); color: #fff; font: inherit; font-size: 10px; font-weight: 750; cursor: pointer; }
+.delivery-task-complete:hover { border-color: var(--primary-dark); background: var(--primary-dark); }
+.delivery-task-complete-all { min-width: 148px; }
+.delivery-run-finished { padding: 9px 11px; border-radius: 8px; background: var(--success-soft); color: var(--success); font-size: 10px; font-weight: 700; }
+.delivery-agent-stop-list { display: grid; gap: 8px; }
+.delivery-agent-stop { display: grid; grid-template-columns: 30px minmax(0,1fr); gap: 10px; min-width: 0; padding: 11px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); box-shadow: 0 2px 8px rgb(22 39 61 / 3%); }
+.delivery-agent-stop-number { display: grid; width: 28px; height: 28px; place-items: center; border-radius: 50%; background: var(--primary-soft); color: var(--primary); font-size: 9px; font-weight: 800; }
+.delivery-agent-stop-content { min-width: 0; }
+.delivery-agent-stop-content > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.delivery-stop-clinic { color: var(--text-muted); font-size: 9px; font-weight: 700; }
+.delivery-agent-stop-content h2 { margin: 3px 0 0; color: var(--text); font-size: 13px; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.delivery-map-link { display: inline-flex; min-height: 34px; flex: none; align-items: center; gap: 5px; padding: 6px 9px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--primary); font-size: 9px; font-weight: 750; }
+.delivery-map-link:hover { border-color: var(--primary); }
+.delivery-agent-address { margin: 5px 0 8px; color: var(--text-muted); font-size: 9px; line-height: 1.45; overflow-wrap: anywhere; }
+.delivery-agent-address.delivery-no-address { color: var(--warning); }
+.delivery-agent-tasks { display: grid; gap: 6px; }
+.delivery-agent-task { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 10px; min-width: 0; padding: 8px 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-soft); }
+.delivery-agent-task.is-complete { border-color: color-mix(in srgb,var(--success) 25%,var(--border)); background: var(--success-soft); }
+.delivery-task-label { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.delivery-task-check { display: grid; width: 20px; height: 20px; flex: none; place-items: center; border: 1px solid var(--border-focus); border-radius: 6px; background: var(--surface); color: var(--success); font-size: 12px; font-weight: 800; }
+.delivery-agent-task.is-complete .delivery-task-check { border-color: var(--success); }
+.delivery-task-label > span:last-child { display: grid; gap: 2px; min-width: 0; }
+.delivery-task-label b { color: var(--text); font-size: 10px; line-height: 1.35; overflow-wrap: anywhere; }
+.delivery-task-label small { color: var(--text-muted); font-size: 8px; }
+.delivery-task-done { color: var(--success); font-size: 9px; font-weight: 750; }
+.delivery-agent-empty { display: grid; justify-items: center; padding: 40px 18px; border: 1px dashed var(--border); border-radius: 12px; background: var(--surface); text-align: center; }
+.delivery-agent-empty > div { display: grid; width: 40px; height: 40px; margin-bottom: 10px; place-items: center; border-radius: 50%; background: var(--success-soft); color: var(--success); font-size: 18px; }
+.delivery-agent-empty h2 { margin-bottom: 5px; color: var(--text); font-size: 15px; }
+.delivery-agent-empty p,.delivery-agent-privacy { color: var(--text-muted); font-size: 10px; line-height: 1.5; }
+.delivery-agent-empty p { max-width: 48ch; }
+.delivery-agent-privacy { margin-top: -4px; text-align: center; }
+.delivery-task-complete:focus-visible,.delivery-refresh-button:focus-visible,.delivery-push-control:focus-visible,.delivery-map-link:focus-visible { outline: 3px solid color-mix(in srgb,var(--primary) 60%,white); outline-offset: 2px; }
+@media (max-width: 720px) {
+  .delivery-agent-page { gap: 11px; }
+  .delivery-agent-heading { align-items: flex-start; flex-direction: column; gap: 10px; }
+  .delivery-agent-heading p { max-width: 44ch; }
+  .delivery-agent-date-actions { width: 100%; }
+  .delivery-date-picker { flex: 1; }
+  .delivery-date-picker input { width: 100%; }
+  .delivery-refresh-button { min-width: 90px; }
+  .delivery-agent-summary { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px; }
+  .delivery-agent-stat { min-height: 62px; padding: 9px 10px; }
+  .delivery-agent-stat:first-child { grid-column: 1 / -1; }
+  .delivery-agent-stat:first-child > strong { font-size: 13px; }
+  .delivery-agent-progress { padding: 9px 10px; }
+  .delivery-agent-notifications { align-items: flex-start; }
+  .delivery-push-control { min-height: 36px; padding: 7px 8px; }
+  .delivery-agent-run { gap: 8px; padding: 9px; }
+  .delivery-agent-run-heading h2 { font-size: 14px; }
+  .delivery-agent-stop { grid-template-columns: 26px minmax(0,1fr); gap: 8px; padding: 9px; }
+  .delivery-agent-stop-number { width: 25px; height: 25px; }
+  .delivery-agent-task { gap: 7px; padding: 8px; }
+  .delivery-task-complete { min-height: 42px; padding: 8px 9px; font-size: 9px; }
+  .delivery-task-complete-all { min-width: 136px; }
+}
+@media (max-width: 420px) {
+  .delivery-agent-heading h1 { font-size: 25px; }
+  .delivery-agent-notifications { align-items: flex-start; flex-direction: column; }
+  .delivery-push-control { width: 100%; }
+  .delivery-run-bulk { align-items: stretch; flex-direction: column; }
+  .delivery-task-complete-all { width: 100%; }
+  .delivery-agent-stop-content > header { align-items: flex-start; }
+  .delivery-map-link { min-height: 32px; padding: 5px 7px; }
+  .delivery-agent-task { grid-template-columns: minmax(0,1fr); }
+  .delivery-task-complete { width: 100%; }
+  .delivery-task-done { padding-left: 28px; }
+}

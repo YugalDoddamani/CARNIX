@@ -40,6 +40,6 @@ test('The collapsible panel is production-specific, open by default, and exposes
   assert.match(css, /workspace-context-collapsed \.workspace-assistant \{ display: block/);
   assert.match(css, /workspace-collapsed-tool/);
   assert.match(css, /workspace-tool-link/);
-  assert.match(app, /production-board\.js\?v=20261220-qc-bulk-review/);
+  assert.match(app, /production-board\.js\?v=20261212-qc-case-inspector/);
   assert.match(html, /app\.js\?v=20261220-production-tools/);
 });

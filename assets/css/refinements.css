@@ -146,6 +146,10 @@
 .case-modal-backdrop#case-detail { place-items:stretch end; padding:0; background:rgb(16 26 32 / 34%); backdrop-filter:blur(2px); }
 .case-modal-backdrop#case-detail .case-modal { width:min(720px,100%); max-width:720px; height:100dvh; max-height:100dvh; overflow:auto; padding:29px 31px 28px; border:0; border-left:1px solid var(--border); border-radius:0; box-shadow:-18px 0 48px rgb(10 20 28 / 11%); }
 .case-modal-backdrop#case-detail .case-modal-header { padding-bottom:17px; border-bottom:1px solid var(--border); }
+.case-modal-backdrop#case-detail #detail-close { display:grid; flex:none; width:38px; min-width:38px; height:38px; min-height:38px; place-items:center; padding:0; border:1px solid var(--border); border-radius:11px; background:var(--surface); color:var(--text-muted); cursor:pointer; transition:background .15s ease,color .15s ease,border-color .15s ease,transform .15s ease; }
+.case-modal-backdrop#case-detail #detail-close:hover { border-color:var(--primary); background:var(--primary-soft); color:var(--primary); transform:rotate(90deg); }
+.case-modal-backdrop#case-detail #detail-close:focus-visible { outline:2px solid var(--primary); outline-offset:3px; }
+.case-modal-backdrop#case-detail #detail-close svg { width:18px; height:18px; }
 .case-modal-eyebrow { color:var(--text-muted); font-size:10px; letter-spacing:.08em; }
 .case-modal-header h3 { font-size:21px; letter-spacing:-.03em; }
 .detail-section { padding-top:18px; border-top:1px solid var(--border); }

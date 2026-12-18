@@ -24,12 +24,12 @@
   box-shadow: 0 24px 76px rgb(6 18 33 / 24%);
 }
 :root[data-theme="dark"] .install-dialog {
-  --install-surface: #1d2225;
-  --install-soft: #181d20;
-  --install-text: #e8eceb;
-  --install-muted: #9aa5a8;
-  --install-border: #30383b;
-  --install-primary: #8ca9f3;
+  --install-surface: #041A53;
+  --install-soft: #07163f;
+  --install-text: #FFFFFF;
+  --install-muted: #B8C6E8;
+  --install-border: rgb(255 255 255 / 14%);
+  --install-primary: #0059FF;
 }
 .install-dialog::backdrop {
   background: rgb(13 25 38 / 52%);

@@ -56,7 +56,7 @@ test('production board routes cases through QC before dispatch readiness', () =>
   assert.match(production, /data-qc-override/);
   assert.match(dispatch, /id="dispatch-create-form"/);
   assert.match(dispatch, /30 numbered case positions/);
-  assert.match(dispatch, /Create dispatch batch and pack trays/);
+  assert.match(dispatch, /Create case list &amp; continue/);
   assert.match(dispatch, /data-wizard-step="3"/);
   assert.match(dispatch, /dispatch-task-board/);
   assert.match(dispatch, /register_dispatch_tray/);

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-const [migration, privacyMigration, app, html, planner, agent, directory, worker, middleware, controlPanel, workspaceCss, dispatchPage, boardCss, appendPickupMigration, pushFunction, appCss, batchMigration] = await Promise.all([
+const [migration, privacyMigration, app, html, planner, agent, directory, worker, middleware, controlPanel, workspaceCss, dispatchPage, boardCss, appendPickupMigration, routeCompletionMigration, deliveryAgentCss, pushFunction, appCss, batchMigration] = await Promise.all([
   readFile(new URL('../sql/20261216190000_delivery_agent_routes_and_push.sql', import.meta.url), 'utf8'),
   readFile(new URL('../sql/20261216192000_delivery_agent_case_privacy_guard.sql', import.meta.url), 'utf8'),
   readFile(new URL('../assets/js/app.js', import.meta.url), 'utf8'),
@@ -17,6 +17,8 @@ const [migration, privacyMigration, app, html, planner, agent, directory, worker
   readFile(new URL('../assets/js/pages/dispatch.js', import.meta.url), 'utf8'),
   readFile(new URL('../assets/css/dispatch-planner.css', import.meta.url), 'utf8'),
   readFile(new URL('../sql/20261217145502_append_delivery_pickup.sql', import.meta.url), 'utf8'),
+  readFile(new URL('../sql/20261212170000_delivery_agent_auto_start_and_bulk_completion.sql', import.meta.url), 'utf8'),
+  readFile(new URL('../assets/css/delivery-agent.css', import.meta.url), 'utf8'),
   readFile(new URL('../supabase/functions/delivery-push/index.ts', import.meta.url), 'utf8'),
   readFile(new URL('../assets/css/app.css', import.meta.url), 'utf8'),
   readFile(new URL('../sql/20261218110000_dispatch_parent_batches_and_ready_case_dates.sql', import.meta.url), 'utf8'),
@@ -48,8 +50,22 @@ test('routes group deliveries by clinic and pickups independently; agent complet
   assert.match(agent, /data-stop-action="complete"/);
   assert.match(agent, /Mark delivered/);
   assert.match(agent, /Mark picked up/);
-  assert.match(agent, /aria-label="\$\{type === 'delivery' \? 'Mark delivery complete'/);
-  assert.match(agent, /aria-label="\$\{type === 'delivery' \? 'Mark delivery complete' : 'Mark pickup complete'\} for \$\{esc\(stop\.clinic_name \|\| stop\.doctor_name\)\}"/);
+  assert.match(agent, /aria-label="\$\{actionLabel\} for \$\{esc\(stop\.clinic_name \|\| stop\.doctor_name\)\}"/);
+  assert.doesNotMatch(agent, /data-stop-action="start"|>Start</);
+  assert.match(agent, /data-complete-run/);
+  assert.match(agent, /rpc\('complete_delivery_run'/);
+  assert.match(agent, /Complete every remaining delivery and pickup on this route/);
+  assert.match(app, /pages\/delivery-agent\.js\?v=20261212-route-completion/);
+  assert.match(html, /delivery-agent\.css\?v=20261212-route-completion/);
+  assert.match(routeCompletionMigration, /delivery_runs_start_on_assignment/);
+  assert.match(routeCompletionMigration, /NEW\.status:='in-progress'/);
+  assert.match(routeCompletionMigration, /NEW\.delivery_status:='in-progress'/);
+  assert.match(routeCompletionMigration, /CREATE OR REPLACE FUNCTION public\.complete_delivery_run/);
+  assert.match(routeCompletionMigration, /v_run\.agent_id<>auth\.uid\(\)/);
+  assert.match(routeCompletionMigration, /delivery_status='completed'/);
+  assert.match(deliveryAgentCss, /\.delivery-agent-page \{ display: grid/);
+  assert.match(deliveryAgentCss, /\.delivery-task-complete-all/);
+  assert.match(deliveryAgentCss, /@media \(max-width: 420px\)/);
   assert.match(migration, /delivery_stop_cases/);
   assert.match(migration, /delivery_status='completed'/);
 });

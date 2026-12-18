@@ -27,21 +27,40 @@ const mapUrl = stop => {
 
 function renderTask(stop, type, status, count) {
   if (!status) return '';
-  const label = type === 'delivery' ? `Delivery · ${count} case${count === 1 ? '' : 's'}` : 'Clinic pickup';
+  const isDelivery = type === 'delivery';
+  const label = isDelivery ? `Deliver ${count} case${count === 1 ? '' : 's'}` : 'Collect clinic pickup';
   const finished = status === 'completed';
+  const actionLabel = isDelivery ? 'Mark delivered' : 'Mark picked up';
   return `<div class="delivery-agent-task ${finished ? 'is-complete' : ''}">
-    <span class="delivery-task-label"><span class="delivery-task-check" aria-hidden="true">${finished ? '✓' : ''}</span><span><b>${label}</b><small>${finished ? 'Completed' : status === 'in-progress' ? 'In progress' : 'Assigned'}</small></span></span>
-    ${finished ? '<span class="delivery-task-done">Done</span>' : `<div class="delivery-task-actions">${status !== 'in-progress' ? `<button class="btn-ghost" type="button" data-stop-action="start" data-stop-id="${esc(stop.stop_id)}" data-task-type="${type}" aria-label="Start ${type === 'delivery' ? 'delivery' : 'pickup'} for ${esc(stop.clinic_name || stop.doctor_name)}">Start</button>` : ''}<button class="btn-primary" type="button" data-stop-action="complete" data-stop-id="${esc(stop.stop_id)}" data-task-type="${type}" aria-label="${type === 'delivery' ? 'Mark delivery complete' : 'Mark pickup complete'} for ${esc(stop.clinic_name || stop.doctor_name)}">${type === 'delivery' ? 'Mark delivered' : 'Mark picked up'}</button></div>`}
+    <span class="delivery-task-label"><span class="delivery-task-check" aria-hidden="true">${finished ? '✓' : ''}</span><span><b>${label}</b><small>${finished ? (isDelivery ? 'Delivered' : 'Picked up') : 'Ready to complete'}</small></span></span>
+    ${finished ? '<span class="delivery-task-done">Complete</span>' : `<button class="delivery-task-complete" type="button" data-stop-action="complete" data-stop-id="${esc(stop.stop_id)}" data-task-type="${type}" aria-label="${actionLabel} for ${esc(stop.clinic_name || stop.doctor_name)}">${actionLabel}</button>`}
   </div>`;
 }
 
 function renderStop(stop) {
   const url = mapUrl(stop);
-  return `<article class="delivery-agent-stop"><div class="delivery-agent-stop-number">${String(stop.stop_order).padStart(2, '0')}</div>
-    <div class="delivery-agent-stop-content"><header><div><span class="delivery-stop-clinic">${esc(stop.clinic_name || 'Clinic')}</span><h2>${esc(stop.doctor_name)}</h2></div>${url ? `<a class="delivery-map-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer" aria-label="Open ${esc(stop.clinic_name || stop.doctor_name)} in Maps">Open in Maps ↗</a>` : ''}</header>
+  return `<article class="delivery-agent-stop"><div class="delivery-agent-stop-number" aria-label="Stop ${stop.stop_order}">${String(stop.stop_order).padStart(2, '0')}</div>
+    <div class="delivery-agent-stop-content"><header><div><span class="delivery-stop-clinic">${esc(stop.clinic_name || 'Clinic')}</span><h2>${esc(stop.doctor_name)}</h2></div>${url ? `<a class="delivery-map-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer" aria-label="Open ${esc(stop.clinic_name || stop.doctor_name)} in Maps">Directions <span aria-hidden="true">↗</span></a>` : ''}</header>
       ${stop.clinic_address ? `<p class="delivery-agent-address">${esc(stop.clinic_address)}</p>` : '<p class="delivery-agent-address delivery-no-address">Clinic location has not been added yet.</p>'}
       <div class="delivery-agent-tasks">${renderTask(stop, 'delivery', stop.delivery_status, Number(stop.delivery_case_count))}${renderTask(stop, 'pickup', stop.pickup_status, 0)}</div>
     </div></article>`;
+}
+
+function runProgress(run) {
+  const tasks = run.stops.flatMap(stop => [stop.delivery_status, stop.pickup_status].filter(Boolean));
+  return { total: tasks.length, completed: tasks.filter(status => status === 'completed').length, pending: tasks.filter(status => status !== 'completed').length };
+}
+
+function renderRun(runId, run) {
+  const progress = runProgress(run);
+  const pickupPending = run.stops.some(stop => stop.pickup_status && stop.pickup_status !== 'completed');
+  const bulkLabel = pickupPending ? 'Complete all tasks' : 'Mark all delivered';
+  const runStatus = run.status === 'completed' ? 'Completed' : 'In progress';
+  return `<section class="delivery-agent-run" data-run-id="${esc(runId)}">
+    <header class="delivery-agent-run-heading"><div><span class="delivery-run-eyebrow">${esc(run.date ? new Date(`${run.date}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' }) : 'Delivery route')}</span><h2>${runStatus}</h2><p>${run.stops.length} clinic stop${run.stops.length === 1 ? '' : 's'} · ${progress.completed} of ${progress.total} tasks complete</p></div><span class="delivery-run-status ${run.status === 'completed' ? 'is-complete' : 'is-active'}">${runStatus}</span></header>
+    ${progress.pending ? `<div class="delivery-run-bulk"><div><b>${progress.pending} task${progress.pending === 1 ? '' : 's'} remaining</b><small>Finish the whole route in one action.</small></div><button class="delivery-task-complete delivery-task-complete-all" type="button" data-complete-run="${esc(runId)}">${bulkLabel}</button></div>` : '<p class="delivery-run-finished">All tasks on this route are complete.</p>'}
+    <div class="delivery-agent-stop-list">${run.stops.sort((a,b) => a.stop_order-b.stop_order).map(renderStop).join('')}</div>
+  </section>`;
 }
 
 export async function renderDeliveryAgent() {
@@ -54,22 +73,35 @@ export async function renderDeliveryAgent() {
     if (!runs.has(stop.run_id)) runs.set(stop.run_id, { date: stop.delivery_date, status: stop.run_status, stops: [] });
     runs.get(stop.run_id).stops.push(stop);
   }
-  const completed = stops.reduce((total, stop) => total + Number(stop.delivery_status === 'completed') + Number(stop.pickup_status === 'completed'), 0);
-  const totalTasks = stops.reduce((total, stop) => total + Number(Boolean(stop.delivery_status)) + Number(Boolean(stop.pickup_status)), 0);
+  const overall = [...runs.values()].reduce((total, run) => {
+    const progress = runProgress(run);
+    total.completed += progress.completed;
+    total.tasks += progress.total;
+    total.stops += run.stops.length;
+    return total;
+  }, { completed: 0, tasks: 0, stops: 0 });
+  const progressPercent = overall.tasks ? Math.round(overall.completed / overall.tasks * 100) : 0;
   const pushSupported = 'Notification' in window && 'serviceWorker' in navigator && 'PushManager' in window;
   const pushPermission = pushSupported ? Notification.permission : 'unsupported';
   const pushButton = !pushSupported
-    ? '<p class="delivery-push-note">Push notifications are not available in this browser.</p>'
+    ? '<span class="delivery-push-note">Notifications are not available in this browser.</span>'
     : pushPermission === 'granted'
-      ? '<button class="btn-ghost delivery-push-button" type="button" data-push-toggle="disable">Turn off notifications on this device</button>'
+      ? '<button class="delivery-push-control" type="button" data-push-toggle="disable">Notifications on · Manage</button>'
       : pushPermission === 'denied'
-        ? '<p class="delivery-push-note">Notifications are blocked in this browser. Allow them in device settings to receive route alerts.</p>'
-        : '<button class="btn-primary delivery-push-button" type="button" data-push-toggle="enable">Enable push notifications</button>';
+        ? '<span class="delivery-push-note">Notifications are blocked in browser settings.</span>'
+        : '<button class="delivery-push-control" type="button" data-push-toggle="enable">Enable notifications</button>';
+  const selectedDateLabel = new Date(`${selectedDate}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
   return `<section class="delivery-agent-page">
-    <header class="delivery-agent-heading"><div><span class="page-kicker">YOUR ROUTE</span><h1>Deliveries &amp; pickups</h1><p>Just your assigned clinic stops for the selected day.</p></div><div class="delivery-agent-date-actions"><label class="delivery-date-picker"><span>Route date</span><input id="agent-delivery-date" type="date" value="${esc(selectedDate)}" /></label><button class="btn-ghost" type="button" data-refresh-delivery-route>Refresh route</button></div></header>
-    <section class="delivery-agent-summary"><div><strong>${stops.length}</strong><span>clinic stop${stops.length === 1 ? '' : 's'}</span></div><div><strong>${completed}/${totalTasks}</strong><span>tasks completed</span></div><div class="delivery-agent-push">${pushButton}</div></section>
-    ${stops.length ? [...runs.entries()].map(([runId, run]) => `<section class="delivery-agent-run" data-run-id="${esc(runId)}"><header><div><h2>${run.status === 'completed' ? 'Route completed' : run.status === 'in-progress' ? 'Route in progress' : 'Assigned route'}</h2><span>${run.stops.length} stop${run.stops.length === 1 ? '' : 's'}</span></div><span class="delivery-run-status">${esc(run.status.replace('-', ' '))}</span></header><div class="delivery-agent-stop-list">${run.stops.sort((a,b) => a.stop_order-b.stop_order).map(renderStop).join('')}</div></section>`).join('') : `<div class="delivery-agent-empty"><div aria-hidden="true">✓</div><h2>No route assigned</h2><p>No route is assigned for ${esc(selectedDate)}. Check the route date or refresh. Your route appears here after Dispatch saves an assignment to your account.</p></div>`}
-    <p class="delivery-agent-privacy">This route shows clinic details and package counts only.</p>
+    <header class="delivery-agent-heading"><div><span class="page-kicker">DELIVERY ROUTE</span><h1>Your deliveries</h1><p>Clinic stops assigned to you. Mark each delivery or pickup when it is done.</p></div><div class="delivery-agent-date-actions"><label class="delivery-date-picker"><span>Route date</span><input id="agent-delivery-date" type="date" value="${esc(selectedDate)}" /></label><button class="delivery-refresh-button" type="button" data-refresh-delivery-route aria-label="Refresh route">Refresh</button></div></header>
+    <section class="delivery-agent-summary" aria-label="Route progress">
+      <div class="delivery-agent-stat"><span>ROUTE DATE</span><strong>${esc(selectedDateLabel)}</strong></div>
+      <div class="delivery-agent-stat"><span>CLINIC STOPS</span><strong>${overall.stops}</strong></div>
+      <div class="delivery-agent-stat"><span>TASKS DONE</span><strong>${overall.completed}<small> / ${overall.tasks}</small></strong></div>
+      <div class="delivery-agent-progress"><div><span>Overall progress</span><b>${progressPercent}%</b></div><div class="delivery-progress-track" role="progressbar" aria-label="Route completion" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${progressPercent}"><span style="width:${progressPercent}%"></span></div></div>
+    </section>
+    <div class="delivery-agent-notifications"><span><b>Route updates</b><small>Get a notification when your route changes.</small></span>${pushButton}</div>
+    ${stops.length ? [...runs.entries()].map(([runId, run]) => renderRun(runId, run)).join('') : `<div class="delivery-agent-empty"><div aria-hidden="true">✓</div><h2>No route assigned</h2><p>No route is assigned for ${esc(selectedDateLabel)}. Choose another date or refresh. New assignments will appear here automatically.</p></div>`}
+    <p class="delivery-agent-privacy">Only clinic details and package counts are shown on your route.</p>
   </section>`;
 }
 
@@ -138,21 +170,35 @@ export function wireDeliveryAgent() {
       }
       return;
     }
-    const action = event.target.closest('[data-stop-action]');
+    const completeRun = event.target.closest('[data-complete-run]');
+    if (completeRun) {
+      if (!window.confirm('Complete every remaining delivery and pickup on this route?')) return;
+      completeRun.disabled = true;
+      const { error } = await supabase.rpc('complete_delivery_run', { p_run_id: completeRun.dataset.completeRun });
+      if (error) {
+        completeRun.disabled = false;
+        notify(error.message || 'Could not complete all tasks on this route.', { type: 'error' });
+        return;
+      }
+      notify('All route tasks completed');
+      root.innerHTML = await renderDeliveryAgent();
+      window.dispatchEvent(new Event('carnix:data-changed'));
+      return;
+    }
+    const action = event.target.closest('[data-stop-action="complete"]');
     if (!action) return;
     action.disabled = true;
-    const status = action.dataset.stopAction === 'start' ? 'in-progress' : 'completed';
     const { error } = await supabase.rpc('update_delivery_stop_task', {
       p_stop_id: action.dataset.stopId,
       p_task_type: action.dataset.taskType,
-      p_status: status,
+      p_status: 'completed',
     });
     if (error) {
       action.disabled = false;
       notify(error.message || 'Could not update this stop.', { type: 'error' });
       return;
     }
-    notify(status === 'completed' ? (action.dataset.taskType === 'delivery' ? 'Delivery stop completed' : 'Pickup stop completed') : 'Stop marked in progress');
+    notify(action.dataset.taskType === 'delivery' ? 'Delivery marked delivered' : 'Pickup marked complete');
     root.innerHTML = await renderDeliveryAgent();
     window.dispatchEvent(new Event('carnix:data-changed'));
   });

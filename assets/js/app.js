@@ -15,7 +15,7 @@ import { renderDispatch, wireDispatch } from './pages/dispatch.js?v=20261212-tas
 import { renderTickets, wireTickets } from './pages/tickets.js?v=20261219-ticket-filters';
 import { renderActivityLog, wireActivityLog } from './pages/activity-log.js?v=20261212-activity-log-1';
 import { renderDoctorDirectory, wireDoctorDirectory } from './pages/doctor-directory.js?v=20261219-directory-ux';
-import { renderDeliveryAgent, wireDeliveryAgent } from './pages/delivery-agent.js?v=20261219-task-actions';
+import { renderDeliveryAgent, wireDeliveryAgent } from './pages/delivery-agent.js?v=20261212-route-completion';
 
 // The interface theme is a local preference; business data remains server-backed.
 let savedTheme = 'light';

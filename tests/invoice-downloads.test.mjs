@@ -22,7 +22,8 @@ test('saving an invoice refreshes the persistent history without forcing an imme
   assert.match(saveFlow, /renderHistory\(\)/);
   assert.match(saveFlow, /invoicePage = 1/);
   assert.doesNotMatch(saveFlow, /doc\.save\(/);
-  assert.match(app, /billing\.js\?v=20261219-invoice-preview/);
+  assert.match(saveFlow, /rpc\('create_invoice_atomic'/);
+  assert.match(app, /billing\.js\?v=20261218-phase3-ledger/);
 });
 
 test('invoice preview validates the date range, announces loading state, and ignores stale responses', () => {

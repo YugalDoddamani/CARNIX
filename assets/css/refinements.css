@@ -271,9 +271,9 @@ body:not(.is-admin) .nav-group-label.admin-only { display:none!important; }
 }
 
 
-/* Use the supplied white dental mark across both app themes. */
+/* Use the Bold Blue dental mark on light surfaces and the original white mark in dark mode. */
 .sidebar-brand img {
-  filter: brightness(0) saturate(100%) drop-shadow(0 4px 5px rgb(32 40 50 / 9%));
+  filter: brightness(0) saturate(100%) invert(22%) sepia(25%) saturate(1240%) hue-rotate(168deg) brightness(88%) contrast(92%) drop-shadow(0 4px 5px rgb(32 40 50 / 9%));
 }
 :root[data-theme="dark"] .sidebar-brand img {
   filter: drop-shadow(0 4px 5px rgb(0 0 0 / 14%));

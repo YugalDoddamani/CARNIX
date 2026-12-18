@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 const migration = await readFile(new URL('../sql/20261218125730_phase3_payments_and_public_invoice_links.sql', import.meta.url), 'utf8');
+const shortLinkMigration = await readFile(new URL('../sql/20261220140000_short_invoice_link_tokens_and_brand.sql', import.meta.url), 'utf8');
 const billing = await readFile(new URL('../assets/js/pages/billing.js', import.meta.url), 'utf8');
 const publicPage = await readFile(new URL('../invoice.html', import.meta.url), 'utf8');
 const publicClient = await readFile(new URL('../assets/js/public-invoice.js', import.meta.url), 'utf8');
@@ -46,12 +47,26 @@ test('public invoice tokens are random, hash-only at rest, revocable, optionally
   assert.doesNotMatch(publicPayload, /'case_id'|'invoice_id'|'patient/i);
   assert.match(publicPage, /noindex,nofollow,noarchive/);
   assert.match(publicPage, /meta name="referrer" content="no-referrer"/);
+  assert.match(publicPage, /BILL%20LOGO\.webp/);
+  assert.match(publicPage, /CARNIX Smile Studio/);
   assert.match(publicClient, /JSON\.stringify\(\{ token \}\)/); // token is sent only in a POST body, never a path/query string
   assert.match(publicClient, /method: 'POST'/);
   assert.match(publicClient, /cache: 'no-store'/);
   assert.match(edge, /allow\(`ip:/);
   assert.match(edge, /allow\(`token:/);
   assert.doesNotMatch(edge, /console\.(log|info|warn)\(.*token/i);
+});
+
+test('new invoice links use compact random codes while legacy links continue resolving', () => {
+  assert.match(shortLinkMigration, /gen_random_bytes\(12\)/);
+  assert.match(shortLinkMigration, /\^\(\[a-f0-9\]\{24\}\|\[a-f0-9\]\{64\}\)\$/);
+  assert.match(shortLinkMigration, /CREATE OR REPLACE FUNCTION public\.check_public_invoice_link_rate/);
+  assert.match(shortLinkMigration, /CREATE OR REPLACE FUNCTION public\.resolve_public_invoice/);
+  assert.match(shortLinkMigration, /'lab_name', 'CARNIX Smile Studio'/);
+  assert.match(edge, /\[a-f0-9\]\{24\}.*\[a-f0-9\]\{64\}/);
+  assert.match(edge, /lab_name: "CARNIX Smile Studio"/);
+  assert.match(billing, /location\.origin\}\/invoice#\$\{token\}/);
+  assert.match(publicClient, /\[a-f0-9\]\{24\}.*\[a-f0-9\]\{64\}/);
 });
 
 test('billing uses ledger summaries and secure share actions without direct payment-status edits', () => {
@@ -65,10 +80,17 @@ test('billing uses ledger summaries and secure share actions without direct paym
   assert.match(css, /@media\(max-width:620px\)/);
 });
 
-test('public invoice page is responsive, renders a scoped invoice and provides PDF download', () => {
+test('public invoice page is responsive, branded for Smile Studio, and provides collapsible payment options', () => {
   assert.match(publicPage, /assets\/css\/public-invoice\.css/);
-  assert.match(publicClient, /Download PDF/);
+  assert.match(publicPage, /public-brand-logo/);
+  assert.match(publicClient, /CARNIX Smile Studio/);
+  assert.doesNotMatch(`${publicPage}${publicClient}${edge}`, /Creation Lab/);
+  assert.match(publicClient, /<details class="payment-box"><summary>Show payment options<\/summary>/);
+  assert.match(publicClient, /UPI ID/);
+  assert.match(publicClient, /Download invoice PDF/);
   assert.match(publicClient, /invoice\.items/);
   assert.match(publicClient, /invoice\.outstanding_amount/);
   assert.match(publicCss, /@media\(max-width:620px\)/);
+  assert.match(publicCss, /--brand:#1e466b/);
+  assert.match(publicCss, /\.public-card::before/);
 });

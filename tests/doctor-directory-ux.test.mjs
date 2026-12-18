@@ -1,12 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 const [page, styles, migration] = await Promise.all([
   readFile(new URL('../assets/js/pages/doctor-directory.js', import.meta.url), 'utf8'),
   readFile(new URL('../assets/css/workspace.css', import.meta.url), 'utf8'),
   readFile(new URL('../sql/20261220130000_doctor_directory_contact_fields.sql', import.meta.url), 'utf8'),
 ]);
+
+test('doctor directory module parses before the application router imports it', () => {
+  execFileSync(process.execPath, ['--check', fileURLToPath(new URL('../assets/js/pages/doctor-directory.js', import.meta.url))]);
+});
 
 test('doctor directory supports searching by doctor and the new clinic contact fields', () => {
   assert.match(page, /id="doctor-directory-search" type="search"/);

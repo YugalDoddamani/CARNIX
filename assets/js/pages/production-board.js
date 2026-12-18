@@ -78,7 +78,7 @@ async function loadTechnicianWork() {
   currentUserId = userResult.data?.user?.id || null;
   productionTasks = (workResult.data || []).map(row => ({
     id: row.task_id, case_id: row.case_id, title: row.title, instructions: row.instructions,
-    position: row.position, status: row.task_status, assigned_to: row.assigned_to,
+    position: row.task_position, status: row.task_status, assigned_to: row.assigned_to,
     blocked_reason: row.blocked_reason, started_at: row.started_at,
     completed_at: row.completed_at, created_at: row.created_at,
   }));

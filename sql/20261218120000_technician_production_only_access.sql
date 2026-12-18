@@ -15,7 +15,7 @@ GRANT EXECUTE ON FUNCTION public.is_production_technician() TO authenticated;
 -- dispatch metadata, and only for tasks currently assigned to auth.uid().
 CREATE OR REPLACE FUNCTION public.get_my_production_work()
 RETURNS TABLE(
-  task_id uuid, case_id uuid, title text, instructions text, position integer,
+  task_id uuid, case_id uuid, title text, instructions text, task_position integer,
   task_status text, assigned_to uuid, blocked_reason text, started_at timestamptz,
   completed_at timestamptz, created_at timestamptz, doctor_name text,
   patient_identifier text, delivery_date date, case_stages jsonb

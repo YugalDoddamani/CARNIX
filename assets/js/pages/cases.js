@@ -187,6 +187,7 @@ function renderMobileRows(list) {
           <b class="mcase-doctor">${escapeHtml(c.doctor_name)}</b>
           <button class="kebab-btn" data-action="menu" data-id="${c.id}" aria-label="Actions">⋯</button>
         </div>
+        ${c.patient_identifier ? `<div class="mcase-reference">${escapeHtml(c.patient_identifier)}</div>` : ''}
         <div class="mcase-type">${escapeHtml(primaryType)}${stageNote}</div>
         <div class="mcase-dates">
           <span>${received}</span>

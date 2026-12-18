@@ -80,7 +80,7 @@ Database triggers require a QC-passed `ready-for-dispatch` case before adding it
 5. **Create dispatch:** select multiple eligible cases for one run; confirm destination, method, courier/handover person, and handover time.
 6. **Dispatch detail/history:** record dispatch, delivery confirmation, failure, return, or correction while retaining prior events; provide a printable manifest if useful.
 
-The screens must remain usable on a phone with intermittent connectivity, but must not imply that offline changes are saved. Avoid a fake map, fabricated ETA, or false “live tracking” indicator.
+The screens must remain usable on a phone with intermittent connectivity, but must not imply that offline changes are saved. Avoid a fake map, fabricated ETA, or false “live tracking” indicator. The Cases mobile list now shows a saved patient/case reference under the clinic name when present, matching the existing desktop identification cue; values are HTML-escaped and long references wrap instead of displacing the row actions. This is a presentation-only improvement with no schema or workflow changes.
 
 ## Remaining migration and rollout requirements
 

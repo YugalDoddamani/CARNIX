@@ -1,7 +1,7 @@
 import { supabase } from '../supabase.js?v=20261212-ui';
 import { renderProduction as renderProductionDetail, wireProduction as wireProductionDetail } from './production.js?v=20261220-qc-bulk-review';
 import { showConfirm, showPrompt } from '../modal-dialogs.js?v=20261212-modal-system-1';
-import { notify } from '../ui-feedback.js?v=20261212-1';
+import { notify } from '../ui-feedback.js?v=20261220-onyx-dismiss';
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 const statusText = value => String(value || '').replaceAll('-', ' ').replace(/\b\w/g, char => char.toUpperCase());

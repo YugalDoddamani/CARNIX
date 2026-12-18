@@ -1,6 +1,6 @@
 import { supabase } from '../supabase.js?v=20261212-ui';
 import { pageWindow, renderPagination } from '../list-pagination.js?v=20261212-list-1';
-import { notify } from '../ui-feedback.js?v=20261212-3';
+import { notify } from '../ui-feedback.js?v=20261220-onyx-dismiss';
 
 const PAGE_SIZE = 30;
 const FETCH_LIMIT = 500;

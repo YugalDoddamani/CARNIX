@@ -14,6 +14,6 @@ test('issue ticket inbox supports accessible search and status filtering without
   assert.match(page, /addEventListener\('change',[\s\S]*?ticketStatusFilter = event\.target\.value/);
   assert.match(page, /Clear search and filters/);
   assert.match(styles, /\.issue-ticket-filters/);
-  assert.match(html, /issue-center\.css\?v=20261219-ticket-filters/);
-  assert.match(app, /tickets\.js\?v=20261219-ticket-filters/);
+  assert.match(html, /issue-center\.css\?v=20261220-onyx-close/);
+  assert.match(app, /tickets\.js\?v=20261220-onyx-close/);
 });

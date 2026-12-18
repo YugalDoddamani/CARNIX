@@ -1,7 +1,7 @@
 import { supabase } from '../supabase.js?v=20261212-ui';
 import { formatMoney } from '../formatting.js';
 import { showPrompt } from '../modal-dialogs.js?v=20261212-modal-system-1';
-import { notify } from '../ui-feedback.js?v=20261212-1';
+import { notify } from '../ui-feedback.js?v=20261220-onyx-dismiss';
 import { pageWindow, renderPagination } from '../list-pagination.js?v=20261212-list-1';
 
 let state = { cases: [], tasks: [], reviews: [], dispatches: [], items: [], events: [], userId: null };

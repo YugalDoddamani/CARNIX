@@ -1,5 +1,5 @@
 import { supabase } from '../supabase.js?v=20261212-ui';
-import { notify } from '../ui-feedback.js?v=20261212-1';
+import { notify } from '../ui-feedback.js?v=20261220-onyx-dismiss';
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 const dateTime = value => value ? new Date(value).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
@@ -70,7 +70,7 @@ function renderTicketModal(ticket, canManage) {
   const resolution = ticket.resolution_note ? `<div class="issue-resolution"><b>Resolution</b><p>${escape(ticket.resolution_note)}</p></div>` : '';
   return `<div class="issue-modal-backdrop" data-close-ticket-modal>
     <section class="issue-ticket-modal" role="dialog" aria-modal="true" aria-labelledby="issue-modal-title" aria-describedby="issue-modal-description">
-      <header class="issue-modal-header"><div><div class="issue-ticket-meta"><strong>${escape(ticket.ticket_code)}</strong><span class="issue-status issue-status-${escape(ticket.status)}">${escape(statuses[ticket.status] || ticket.status)}</span><span>${escape(categories[ticket.category] || ticket.category)}</span><span class="issue-priority issue-priority-${escape(ticket.priority)}">${escape(ticket.priority)}</span></div><h2 id="issue-modal-title">${escape(ticket.title)}</h2><small>Raised by ${escape(canManage ? `${ticket.creator_name} · ${ticket.creator_role}` : 'you')} · ${escape(dateTime(ticket.created_at))}${link ? ` · ${escape(link)}` : ''}</small></div><button class="issue-modal-close" type="button" data-close-ticket-modal aria-label="Close ticket details">×</button></header>
+      <header class="issue-modal-header"><div><div class="issue-ticket-meta"><strong>${escape(ticket.ticket_code)}</strong><span class="issue-status issue-status-${escape(ticket.status)}">${escape(statuses[ticket.status] || ticket.status)}</span><span>${escape(categories[ticket.category] || ticket.category)}</span><span class="issue-priority issue-priority-${escape(ticket.priority)}">${escape(ticket.priority)}</span></div><h2 id="issue-modal-title">${escape(ticket.title)}</h2><small>Raised by ${escape(canManage ? `${ticket.creator_name} · ${ticket.creator_role}` : 'you')} · ${escape(dateTime(ticket.created_at))}${link ? ` · ${escape(link)}` : ''}</small></div><button class="issue-modal-close" type="button" data-close-ticket-modal aria-label="Close ticket details"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/icons/onyx.svg#close"/></svg></button></header>
       <p class="issue-ticket-description" id="issue-modal-description">${escape(ticket.description)}</p>
       ${resolution}
       <section class="issue-replies"><h3>Updates ${ticketComments.length ? `· ${ticketComments.length}` : ''}</h3><ol>${ticketComments.map(renderComment).join('') || '<li class="issue-no-replies">No updates yet.</li>'}</ol>

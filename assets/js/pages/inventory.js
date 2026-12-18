@@ -1,6 +1,6 @@
 import { supabase } from '../supabase.js?v=20261212-ui';
 import { showConfirm } from '../modal-dialogs.js?v=20261212-modal-system-1';
-import { notify } from '../ui-feedback.js?v=20261212-1';
+import { notify } from '../ui-feedback.js?v=20261220-onyx-dismiss';
 import { pageWindow, renderPagination } from '../list-pagination.js?v=20261212-list-1';
 
 let allItems = [];
@@ -318,7 +318,7 @@ function renderForm(item = null) {
             <div class="case-modal-eyebrow">${isEdit ? 'Edit item' : 'New item'}</div>
             <h3>${isEdit ? escapeHtml(it.name) : 'Add Inventory Item'}</h3>
           </div>
-          <button class="modal-close" id="inv-close">×</button>
+          <button type="button" class="modal-close" id="inv-close" aria-label="Close inventory item form"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/icons/onyx.svg#close"/></svg></button>
         </div>
 
         <form id="inv-form">

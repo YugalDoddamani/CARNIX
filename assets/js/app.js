@@ -1,21 +1,21 @@
 import { supabase } from './supabase.js?v=20261212-ui';
 import { isDemoModeEnabled, renderDemoWorkbench, wireDemoWorkbench, getDemoState } from './demo-mode.js?v=20261217-demo-sandbox';
 import { renderRouteSkeleton } from './skeletons.js?v=20261216-layout-skeletons';
-import { renderPriceList, wirePriceList } from './pages/price-list.js?v=20261212-modal-system-1';
-import { renderCases, wireCases, renderNewCase, wireNewCase } from './pages/cases.js?v=20261212-case-inspector-onyx-close';
-import { renderDashboard, wireDashboard } from './pages/dashboard.js?v=20261219-overview';
-import { renderBilling, wireBilling } from './pages/billing.js?v=20261218-phase3-ledger';
-import { renderExpenses, wireExpenses } from './pages/expenses.js?v=20261219-expenses-ux';
+import { renderPriceList, wirePriceList } from './pages/price-list.js?v=20261220-onyx-close';
+import { renderCases, wireCases, renderNewCase, wireNewCase } from './pages/cases.js?v=20261220-case-close-icon';
+import { renderDashboard, wireDashboard } from './pages/dashboard.js?v=20261220-onyx-close';
+import { renderBilling, wireBilling } from './pages/billing.js?v=20261220-invoice-menu-anchor';
+import { renderExpenses, wireExpenses } from './pages/expenses.js?v=20261220-onyx-close';
 import { renderPL, wirePL } from './pages/pl.js?v=20261219-finance-report-ux';
-import { renderInventory, wireInventory } from './pages/inventory.js?v=20261216-management';
+import { renderInventory, wireInventory } from './pages/inventory.js?v=20261220-onyx-close';
 import { renderControlPanel, wireControlPanel } from './pages/control-panel.js?v=20261219-control-tabs';
-import { renderDataTools, wireDataTools } from './pages/data-tools.js?v=20261212-modal-system-1';
-import { renderProductionBoard, wireProductionBoard } from './pages/production-board.js?v=20261212-qc-case-inspector';
-import { renderDispatch, wireDispatch } from './pages/dispatch.js?v=20261212-dispatch-simplified-timing';
-import { renderTickets, wireTickets } from './pages/tickets.js?v=20261219-ticket-filters';
-import { renderActivityLog, wireActivityLog } from './pages/activity-log.js?v=20261212-activity-log-1';
-import { renderDoctorDirectory, wireDoctorDirectory } from './pages/doctor-directory.js?v=20261219-directory-ux';
-import { renderDeliveryAgent, wireDeliveryAgent } from './pages/delivery-agent.js?v=20261212-route-completion';
+import { renderDataTools, wireDataTools } from './pages/data-tools.js?v=20261220-onyx-dismiss';
+import { renderProductionBoard, wireProductionBoard } from './pages/production-board.js?v=20261220-onyx-dismiss';
+import { renderDispatch, wireDispatch } from './pages/dispatch.js?v=20261220-onyx-dismiss';
+import { renderTickets, wireTickets } from './pages/tickets.js?v=20261220-onyx-close';
+import { renderActivityLog, wireActivityLog } from './pages/activity-log.js?v=20261220-onyx-dismiss';
+import { renderDoctorDirectory, wireDoctorDirectory } from './pages/doctor-directory.js?v=20261220-doctor-panel';
+import { renderDeliveryAgent, wireDeliveryAgent } from './pages/delivery-agent.js?v=20261220-onyx-dismiss';
 
 // The interface theme is a local preference; business data remains server-backed.
 let savedTheme = 'light';

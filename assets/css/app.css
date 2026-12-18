@@ -1778,6 +1778,9 @@ a.btn-ghost {
 }
 .kebab-action:hover { background: var(--surface-soft); }
 .kebab-action.danger { color: var(--danger); }
+.invoice-kebab-menu-root .kebab-backdrop { background: transparent; backdrop-filter: none; animation: none; }
+.invoice-kebab-menu-root .kebab-sheet { position: fixed; inset: auto; min-width: 0; max-height: calc(100dvh - 24px); overflow-y: auto; padding: 6px; border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 14px 38px rgb(0 0 0 / 36%); animation: none; }
+.invoice-kebab-menu-root .kebab-action { padding: 11px 12px; border-radius: 7px; font-size: 12px; }
 
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 @keyframes sheetUp {

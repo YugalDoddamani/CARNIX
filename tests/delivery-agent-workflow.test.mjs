@@ -56,7 +56,7 @@ test('routes group deliveries by clinic and pickups independently; agent complet
   assert.match(agent, /data-complete-run/);
   assert.match(agent, /rpc\('complete_delivery_run'/);
   assert.match(agent, /Complete every remaining delivery and pickup on this route/);
-  assert.match(app, /pages\/delivery-agent\.js\?v=20261212-route-completion/);
+  assert.match(app, /pages\/delivery-agent\.js\?v=20261220-onyx-dismiss/);
   assert.match(html, /delivery-agent\.css\?v=20261212-route-completion/);
   assert.match(routeCompletionMigration, /delivery_runs_start_on_assignment/);
   assert.match(routeCompletionMigration, /NEW\.status:='in-progress'/);

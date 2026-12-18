@@ -19,7 +19,7 @@ function ensureHelpDialog() {
   helpDialog.innerHTML = `
     <div class="install-dialog-head">
       <div class="install-app-mark" aria-hidden="true"><img src="/assets/logo.webp" alt="" /></div>
-      <button class="install-dialog-close" type="button" aria-label="Close install instructions">×</button>
+      <button class="install-dialog-close" type="button" aria-label="Close install instructions"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/icons/onyx.svg#close"/></svg></button>
     </div>
     <span class="install-kicker">CARNIX · LAB WORKSPACE</span>
     <h2 id="install-dialog-title">Keep your lab close.</h2>

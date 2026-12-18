@@ -26,7 +26,7 @@ export function notify(message, { type = 'success', duration = 3600 } = {}) {
   dismiss.className = 'carnix-toast-dismiss';
   dismiss.type = 'button';
   dismiss.setAttribute('aria-label', 'Dismiss notification');
-  dismiss.textContent = '×';
+  dismiss.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/icons/onyx.svg#close"/></svg>';
   dismiss.addEventListener('click', () => toast.remove(), { once: true });
   toast.append(text, dismiss);
   host.append(toast);

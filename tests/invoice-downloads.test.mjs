@@ -23,7 +23,19 @@ test('saving an invoice refreshes the persistent history without forcing an imme
   assert.match(saveFlow, /invoicePage = 1/);
   assert.doesNotMatch(saveFlow, /doc\.save\(/);
   assert.match(saveFlow, /rpc\('create_invoice_atomic'/);
-  assert.match(app, /billing\.js\?v=20261218-phase3-ledger/);
+  assert.match(app, /billing\.js\?v=20261220-invoice-menu-anchor/);
+});
+
+test('invoice action menu is positioned beside the row kebab rather than a fixed page corner', async () => {
+  const styles = await readFile(new URL('../assets/css/app.css', import.meta.url), 'utf8');
+  assert.match(page, /openInvoiceMenu\(inv, actionButton\)/);
+  assert.match(page, /function openInvoiceMenu\(inv, anchorEl\)/);
+  assert.match(page, /anchor\.right - sheetWidth/);
+  assert.match(page, /anchor\.bottom \+ gap/);
+  assert.match(page, /anchor\.top - sheetHeight - gap/);
+  assert.match(page, /invoice-kebab-menu-root/);
+  assert.match(styles, /\.invoice-kebab-menu-root \.kebab-sheet \{ position: fixed/);
+  assert.doesNotMatch(styles, /\.invoice-kebab-menu-root \.kebab-sheet \{[^}]*top: 80px/);
 });
 
 test('invoice preview validates the date range, announces loading state, and ignores stale responses', () => {

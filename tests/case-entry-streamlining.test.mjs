@@ -63,6 +63,6 @@ test('adding a case stage moves keyboard focus to its case type', () => {
 });
 
 test('case-entry changes are cache-busted in the application route loader and stylesheet', () => {
-  assert.match(app, /pages\/cases\.js\?v=20261212-case-inspector-onyx-close/);
-  assert.match(html, /refinements\.css\?v=20261212-case-inspector-close/);
+  assert.match(app, /pages\/cases\.js\?v=20261220-case-close-icon/);
+  assert.match(html, /refinements\.css\?v=20261220-onyx-close/);
 });

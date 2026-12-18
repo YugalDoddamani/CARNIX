@@ -61,9 +61,9 @@
   border-radius: 5px;
   background: var(--install-surface);
   color: var(--install-muted);
-  font-size: 20px;
   cursor: pointer;
 }
+.install-dialog-close svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
 .install-kicker {
   color: var(--install-muted);
   font-size: 9px;

@@ -423,7 +423,7 @@ export function wireBilling() {
     const inv = allInvoices.find(i => i.id === actionButton.dataset.id);
     if (!inv) return;
     if (actionButton.dataset.action === 'menu') {
-      openInvoiceMenu(inv);
+      openInvoiceMenu(inv, actionButton);
       return;
     }
     if (actionButton.dataset.action === 'download') {
@@ -471,12 +471,12 @@ async function downloadInvoicePdf(inv) {
   doc.save(`${inv.invoice_number ?? 'invoice'}.pdf`);
 }
 
-function openInvoiceMenu(inv) {
+function openInvoiceMenu(inv, anchorEl) {
   document.getElementById('inv-menu')?.remove();
   const summary = paymentSummaries.get(inv.id) ?? { display_status: inv.status === 'paid' ? 'legacy_paid' : 'unpaid', outstanding_amount: Number(inv.total), payment_count: 0 };
   const menu = document.createElement('div');
   menu.id = 'inv-menu';
-  menu.className = 'kebab-menu-root';
+  menu.className = 'kebab-menu-root invoice-kebab-menu-root';
   menu.innerHTML = `
     <div class="kebab-backdrop"></div>
     <div class="kebab-sheet" role="menu" aria-label="Invoice actions">
@@ -487,6 +487,21 @@ function openInvoiceMenu(inv) {
       ${inv.status !== 'void' && summary.payment_count === 0 && summary.display_status !== 'legacy_paid' ? '<button class="kebab-action danger" data-action="void">Void invoice</button>' : ''}
     </div>`;
   document.body.appendChild(menu);
+  const sheet = menu.querySelector('.kebab-sheet');
+  const anchor = anchorEl?.getBoundingClientRect();
+  const gap = 8;
+  const margin = 12;
+  const sheetWidth = Math.min(280, window.innerWidth - margin * 2);
+  sheet.style.width = `${sheetWidth}px`;
+  const sheetHeight = sheet.getBoundingClientRect().height;
+  let left = anchor ? anchor.right - sheetWidth : window.innerWidth - sheetWidth - margin;
+  left = Math.max(margin, Math.min(left, window.innerWidth - sheetWidth - margin));
+  let top = anchor ? anchor.bottom + gap : margin;
+  if (top + sheetHeight > window.innerHeight - margin) {
+    top = anchor ? Math.max(margin, anchor.top - sheetHeight - gap) : margin;
+  }
+  sheet.style.left = `${left}px`;
+  sheet.style.top = `${top}px`;
   const close = () => menu.remove();
   menu.querySelector('.kebab-backdrop').addEventListener('click', close);
   menu.querySelectorAll('[data-action]').forEach(button => button.addEventListener('click', async () => {

@@ -1,7 +1,7 @@
 import { supabase } from '../supabase.js?v=20261212-ui';
 import { formatMoney } from '../formatting.js';
 import { showConfirm } from '../modal-dialogs.js?v=20261212-modal-system-1';
-import { notify } from '../ui-feedback.js?v=20261212-1';
+import { notify } from '../ui-feedback.js?v=20261220-onyx-dismiss';
 
 let allItems = [];
 
@@ -159,7 +159,7 @@ function renderForm(item = null) {
             <div class="case-modal-eyebrow">${isEdit ? 'Edit price item' : 'New price item'}</div>
             <h3>${isEdit ? escapeHtml(it.case_type) : 'Add Price Item'}</h3>
           </div>
-          <button class="modal-close" id="price-close">×</button>
+          <button type="button" class="modal-close" id="price-close" aria-label="Close price item form"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/icons/onyx.svg#close"/></svg></button>
         </div>
 
         <form id="price-form">

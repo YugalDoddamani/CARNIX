@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-const [migration, privacyMigration, app, html, planner, agent, directory, worker, middleware, controlPanel, workspaceCss, dispatchPage, boardCss, appendPickupMigration, routeCompletionMigration, deliveryAgentCss, pushFunction, appCss, batchMigration, routeTimesMigration, bulkCompletionRepair] = await Promise.all([
+const [migration, privacyMigration, app, html, planner, agent, directory, worker, middleware, controlPanel, workspaceCss, dispatchPage, boardCss, appendPickupMigration, routeCompletionMigration, deliveryAgentCss, pushFunction, appCss, batchMigration, routeTimesMigration, bulkCompletionRepair, trayReassignmentMigration] = await Promise.all([
   readFile(new URL('../sql/20261216190000_delivery_agent_routes_and_push.sql', import.meta.url), 'utf8'),
   readFile(new URL('../sql/20261216192000_delivery_agent_case_privacy_guard.sql', import.meta.url), 'utf8'),
   readFile(new URL('../assets/js/app.js', import.meta.url), 'utf8'),
@@ -24,6 +24,7 @@ const [migration, privacyMigration, app, html, planner, agent, directory, worker
   readFile(new URL('../sql/20261218110000_dispatch_parent_batches_and_ready_case_dates.sql', import.meta.url), 'utf8'),
   readFile(new URL('../sql/20261218181200_dispatch_route_timestamps.sql', import.meta.url), 'utf8'),
   readFile(new URL('../sql/20261218190000_delivery_agent_complete_all_rpc.sql', import.meta.url), 'utf8'),
+  readFile(new URL('../sql/20261220150000_dispatch_reassign_case_trays.sql', import.meta.url), 'utf8'),
 ]);
 
 test('delivery role is restricted to assigned stops and is not granted case details', () => {
@@ -94,6 +95,11 @@ test('dispatch builds a clinic-group delivery list and can append a live pickup 
   assert.match(planner, /create_delivery_run/);
   assert.match(planner, /from\('cases'\)\.select\('id,doctor_id,doctor_name,patient_identifier,delivery_date,status'\)\.eq\('status', 'ready-for-dispatch'\)\.order/);
   assert.match(planner, /data-send-active-pickup/);
+  assert.match(planner, /function renderSavedRoutesSummary/);
+  assert.match(planner, /Completed routes/);
+  assert.match(planner, /data-saved-route=/);
+  assert.match(planner, /const canEditOrder = \['assigned','in-progress'\]/);
+  assert.match(planner, /renderDeliveryPlanner\(\{ savedOnly \}\)/);
   assert.match(planner, /append_delivery_pickup/);
   assert.match(planner, /notify_pickup/);
   assert.match(appendPickupMigration, /public\.can_manage_delivery\(\)/);
@@ -103,6 +109,12 @@ test('dispatch builds a clinic-group delivery list and can append a live pickup 
   assert.match(dispatchPage, /Tray pool/);
   assert.match(dispatchPage, /Select cases/);
   assert.match(dispatchPage, /Create case list &amp; continue/);
+  assert.match(dispatchPage, /const options = usableTrays/);
+  assert.match(dispatchPage, /options\.find\(tray => tray\.id === item\.tray_id\) \|\| options\[0\]/);
+  assert.match(dispatchPage, /data-open-tray-pool/);
+  assert.match(trayReassignmentMigration, /UPDATE public\.cases SET tray_id=v_tray_id/);
+  assert.match(trayReassignmentMigration, /Case already belongs to an active dispatch/);
+  assert.match(trayReassignmentMigration, /GRANT EXECUTE ON FUNCTION public\.create_tray_dispatch/);
   assert.match(dispatchPage, /dispatch-select-all/);
   assert.match(dispatchPage, /data-tooltip="Select every available QC-passed case/);
   assert.doesNotMatch(dispatchPage, /name="destination"|name="method"|name="courier_name"/);
@@ -124,9 +136,12 @@ test('dispatch builds a clinic-group delivery list and can append a live pickup 
   assert.doesNotMatch(batchMigration, /Every assigned case must be scheduled for the run date/);
   assert.match(dispatchPage, /data-wizard-step="3"/);
   assert.match(dispatchPage, /Hand over/);
-  assert.match(dispatchPage, /Finish the agent route above; handover unlocks when every case has an assignment/);
+  assert.match(dispatchPage, /Available after the agent route is saved/);
   assert.match(dispatchPage, /data-wizard-step="2"/);
   assert.match(dispatchPage, /dispatch-task-board/);
+  assert.match(dispatchPage, /savedOnly: allPreparedCasesAssigned/);
+  assert.match(dispatchPage, /canRegister && allPreparedCasesAssigned/);
+  assert.match(dispatchPage, /canRegister && hasPreparedBatch/);
   assert.match(dispatchPage, /aria-labelledby="dispatch-step-1-title"/);
   assert.doesNotMatch(dispatchPage, /<details class="dispatch-wizard-step"/);
   assert.match(planner, /ordered list when it is ready/);
@@ -141,6 +156,9 @@ test('dispatch builds a clinic-group delivery list and can append a live pickup 
   assert.match(boardCss, /@media \(max-width: 760px\)/);
   assert.match(boardCss, /\.dispatch-task-board \{ grid-template-columns: minmax\(0, 1fr\)/);
   assert.match(boardCss, /\.dispatch-task-board \.dispatch-case-choice > input\[type="checkbox"\] \{ width: 20px; height: 20px; \}/);
+  assert.match(boardCss, /\.dispatch-upcoming-card/);
+  assert.match(boardCss, /\.dispatch-completed-routes/);
+  assert.match(boardCss, /\.dispatch-saved-route > summary/);
 });
 
 test('doctor directory stores map coordinates and exposes route-ready Maps links', () => {

@@ -129,15 +129,36 @@ function routeGroups() {
   return [...grouped.values()];
 }
 
-function renderSavedRoutes(agentId) {
-  return routeGroups().filter(route => route.agent_id === agentId).map(route => {
-    const canAddPickup = ['assigned','in-progress'].includes(route.status);
-    const stops = route.stops.sort((a,b) => a.stop_order-b.stop_order).map((stop,index) => `<li><span class="dispatch-stop-order">${String(index+1).padStart(2,'0')}</span><span class="dispatch-stop-details"><b>${esc(stop.clinic_name || stop.doctor_name)}</b><small>${esc(stop.doctor_name)}${stop.delivery_status ? ` · ${Number(stop.delivery_case_count)} delivery case${Number(stop.delivery_case_count) === 1 ? '' : 's'}` : ''}${stop.pickup_status ? ' · Pickup' : ''}</small></span><span class="dispatch-order-buttons"><button type="button" data-reorder="up" data-run-id="${esc(route.run_id)}" data-stop-id="${esc(stop.stop_id)}" aria-label="Move ${esc(stop.doctor_name)} up" data-tooltip="Move this stop earlier in the route." ${index === 0 ? 'disabled' : ''}>↑</button><button type="button" data-reorder="down" data-run-id="${esc(route.run_id)}" data-stop-id="${esc(stop.stop_id)}" aria-label="Move ${esc(stop.doctor_name)} down" data-tooltip="Move this stop later in the route." ${index === route.stops.length-1 ? 'disabled' : ''}>↓</button></span></li>`).join('');
-    const pickupAction = canAddPickup ? `<div class="dispatch-midrun-pickup"><label class="field"><span>Add a pickup to this ${route.status === 'in-progress' ? 'active round' : 'saved route'}</span><select data-active-pickup-select="${esc(route.run_id)}"><option value="">Choose clinic</option>${doctors.map(doctor => `<option value="${esc(doctor.id)}">${esc(doctor.clinic_name || doctor.name)}${doctor.clinic_name ? ` · ${esc(doctor.name)}` : ''}</option>`).join('')}</select></label><button type="button" class="btn-primary" data-send-active-pickup="${esc(route.run_id)}" data-tooltip="Add this clinic as a pickup stop and notify the agent already on this route.">Send pickup notification</button></div>` : '';
-    const times = routeTimes.get(route.run_id) || {};
-    const timeFields = `<div class="dispatch-run-times"><label class="field"><span>Agent left at</span><input type="datetime-local" data-run-departed="${esc(route.run_id)}" value="${esc(dateTimeInput(times.departed_at))}" data-tooltip="Record the time the agent left for this route."/></label><label class="field"><span>Agent arrived at</span><input type="datetime-local" data-run-arrived="${esc(route.run_id)}" value="${esc(dateTimeInput(times.arrived_at))}" data-tooltip="Record the arrival time for this route."/></label><button type="button" class="btn-ghost" data-save-run-times="${esc(route.run_id)}" data-tooltip="Save the departure and return timestamps for this agent route.">Save times</button></div>`;
-    return `<section class="dispatch-saved-route"><header><span class="dispatch-saved-status">${esc(route.status.replace('-', ' '))}</span><span>${route.stops.length} stop${route.stops.length === 1 ? '' : 's'}</span></header><ol class="dispatch-route-stops">${stops}</ol>${timeFields}${pickupAction}</section>`;
-  }).join('') || '<p class="dispatch-empty-note">No saved route for this agent and date yet.</p>';
+function renderSavedRoute(route) {
+  const routeStatus = String(route.status || 'assigned');
+  const canEditOrder = ['assigned','in-progress'].includes(routeStatus);
+  const canAddPickup = canEditOrder;
+  const agentName = agents.find(agent => agent.id === route.agent_id)?.name || 'Delivery agent';
+  const caseCount = route.stops.reduce((count, stop) => count + (stop.delivery_status ? Number(stop.delivery_case_count) || 0 : 0), 0);
+  const stops = route.stops.sort((a,b) => a.stop_order-b.stop_order).map((stop,index) => {
+    const reorder = canEditOrder ? `<span class="dispatch-order-buttons"><button type="button" data-reorder="up" data-run-id="${esc(route.run_id)}" data-stop-id="${esc(stop.stop_id)}" aria-label="Move ${esc(stop.doctor_name)} up" data-tooltip="Move this stop earlier in the route." ${index === 0 ? 'disabled' : ''}>↑</button><button type="button" data-reorder="down" data-run-id="${esc(route.run_id)}" data-stop-id="${esc(stop.stop_id)}" aria-label="Move ${esc(stop.doctor_name)} down" data-tooltip="Move this stop later in the route." ${index === route.stops.length-1 ? 'disabled' : ''}>↓</button></span>` : '';
+    return `<li><span class="dispatch-stop-order">${String(index+1).padStart(2,'0')}</span><span class="dispatch-stop-details"><b>${esc(stop.clinic_name || stop.doctor_name)}</b><small>${esc(stop.doctor_name)}${stop.delivery_status ? ` · ${Number(stop.delivery_case_count)} delivery case${Number(stop.delivery_case_count) === 1 ? '' : 's'}` : ''}${stop.pickup_status ? ' · Pickup' : ''}</small></span>${reorder}</li>`;
+  }).join('');
+  const pickupAction = canAddPickup ? `<div class="dispatch-midrun-pickup"><label class="field"><span>Add a pickup to this ${routeStatus === 'in-progress' ? 'active round' : 'saved route'}</span><select data-active-pickup-select="${esc(route.run_id)}"><option value="">Choose clinic</option>${doctors.map(doctor => `<option value="${esc(doctor.id)}">${esc(doctor.clinic_name || doctor.name)}${doctor.clinic_name ? ` · ${esc(doctor.name)}` : ''}</option>`).join('')}</select></label><button type="button" class="btn-primary" data-send-active-pickup="${esc(route.run_id)}" data-tooltip="Add this clinic as a pickup stop and notify the agent already on this route.">Add pickup</button></div>` : '';
+  const times = routeTimes.get(route.run_id) || {};
+  const timeFields = `<div class="dispatch-run-times"><label class="field"><span>Agent left at</span><input type="datetime-local" data-run-departed="${esc(route.run_id)}" value="${esc(dateTimeInput(times.departed_at))}" data-tooltip="Record the time the agent left for this route."/></label><label class="field"><span>Agent arrived at</span><input type="datetime-local" data-run-arrived="${esc(route.run_id)}" value="${esc(dateTimeInput(times.arrived_at))}" data-tooltip="Record the arrival time for this route."/></label><button type="button" class="btn-ghost" data-save-run-times="${esc(route.run_id)}" data-tooltip="Save the departure and return timestamps for this agent route.">Save times</button></div>`;
+  return `<details class="dispatch-saved-route" data-saved-route="${esc(route.run_id)}"><summary><span><b>${esc(agentName)}</b><small>${esc(routeStatus.replace('-', ' '))} · ${route.stops.length} stop${route.stops.length === 1 ? '' : 's'}${caseCount ? ` · ${caseCount} case${caseCount === 1 ? '' : 's'}` : ''}</small></span><span class="dispatch-route-view-label">View route</span></summary><div class="dispatch-saved-route-content"><ol class="dispatch-route-stops">${stops}</ol>${timeFields}${pickupAction}</div></details>`;
+}
+
+function renderSavedRoutes(agentId = null) {
+  const routes = routeGroups().filter(route => !agentId || route.agent_id === agentId);
+  return routes.map(renderSavedRoute).join('') || '<p class="dispatch-empty-note">No saved route for this agent and date yet.</p>';
+}
+
+function renderSavedRoutesSummary() {
+  const routes = routeGroups();
+  const activeRoutes = routes.filter(route => ['assigned','in-progress'].includes(route.status));
+  const completedRoutes = routes.filter(route => !['assigned','in-progress'].includes(route.status));
+  const stops = routes.reduce((count, route) => count + route.stops.length, 0);
+  return `<section class="dispatch-route-review"><div class="dispatch-route-summary"><span aria-hidden="true">✓</span><div><b>Saved delivery routes</b><small>${routes.length} route${routes.length === 1 ? '' : 's'} · ${stops} stop${stops === 1 ? '' : 's'}</small></div></div>
+    ${activeRoutes.length ? `<div class="dispatch-route-review-active">${activeRoutes.map(renderSavedRoute).join('')}</div>` : ''}
+    ${completedRoutes.length ? `<details class="dispatch-completed-routes"><summary>Completed routes <span>${completedRoutes.length}</span></summary><div>${completedRoutes.map(renderSavedRoute).join('')}</div></details>` : ''}
+  </section>`;
 }
 
 function renderDraftStops(agentId) {
@@ -148,9 +169,10 @@ function renderDraftStops(agentId) {
   }).join('') || '<li class="dispatch-empty-note">Drag a clinic here, or select one and add it from the list.</li>';
 }
 
-export async function renderDeliveryPlanner() {
+export async function renderDeliveryPlanner({ savedOnly = false } = {}) {
   await loadPlanningData();
   if (!agents.some(agent => agent.id === selectedAgentId)) selectedAgentId = agents[0]?.id || '';
+  if (savedOnly) return renderSavedRoutesSummary();
   const selectedAgent = agents.find(agent => agent.id === selectedAgentId);
   const draftStops = selectedAgentId ? (draftByAgent.get(selectedAgentId) || []) : [];
   const selectedCount = [...selectedSources].filter(key => sourceGroups.some(group => group.key === key)).length;
@@ -270,8 +292,15 @@ async function sendPickupToActiveRoute(runId, doctorId, button) {
 }
 
 async function refreshPlanner() {
-  const planner = document.querySelector('.delivery-planner');
-  if (planner) planner.outerHTML = await renderDeliveryPlanner();
+  const planner = document.querySelector('.delivery-planner, .dispatch-route-review');
+  if (!planner) return;
+  const savedOnly = planner.classList.contains('dispatch-route-review');
+  const expandedRunId = planner.querySelector('[data-saved-route][open]')?.dataset.savedRoute;
+  planner.outerHTML = await renderDeliveryPlanner({ savedOnly });
+  if (expandedRunId) {
+    const refreshed = document.querySelector(`[data-saved-route="${CSS.escape(expandedRunId)}"]`);
+    if (refreshed) refreshed.open = true;
+  }
 }
 
 export function wireDeliveryPlanner() {

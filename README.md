@@ -31,16 +31,16 @@ Five fixes from the audit are implemented in this branch. Full detail is in [`FI
 - **Dead ends removed.** "Return to production" for a case held in Quality check, "Could not deliver" (with a reason) for delivery agents, and a real "Forgot your password?" flow (`/reset-password.html`).
 - **The technician's My Work card shows the arch and tooth numbers** (the data was already in `get_my_production_work()`; the card simply never printed it).
 
-**Two migrations must be applied to Supabase before the database-side parts take effect:**
+**Status: applied to the CARNIX Supabase project on 2026-12-27, together with the pending `sql/20261220160000_lab_stock_issues_and_delivery_day_trays.sql` from PR #74.** Verified afterwards: the archive columns and four RPCs exist, `delivery_stops` accepts `failed` with `delivery_note`, `dispatch_trays.day_of_month` is populated for all 31 trays, and `inventory_lab_issues` exists.
 
 | File | What it adds |
 |---|---|
 | `sql/20261227090000_case_write_rpcs_and_archive.sql` | atomic case create/update, `archived_at`, archive/restore |
 | `sql/20261227091000_delivery_failure_and_stop_outcomes.sql` | `delivery_stops.delivery_status = 'failed'`, `delivery_note`, `fail_delivery_stop()`, failed-aware `complete_delivery_run()` |
 
-Both are forward-only `BEGIN; … COMMIT;` files. Until they are applied, the app still works: the pages detect the missing functions and either fall back to the previous write path (case create/edit) or explain that the database update is needed (archive, failed delivery). The `archived_at`-dependent filters switch themselves off via `assets/js/db-capabilities.js`.
+Both are forward-only `BEGIN; … COMMIT;` files. On a database without them the app degrades deliberately: the pages detect the missing functions and either fall back to the previous write path (case create/edit) or explain that the database update is needed (archive, failed delivery). The `archived_at`-dependent filters switch themselves off via `assets/js/db-capabilities.js`.
 
-Also required for the password reset email: add `<your-site>/reset-password.html` to **Supabase → Authentication → URL configuration → Redirect URLs**.
+Password reset is wired up: `site_url` is `https://carnix.pages.dev`, the redirect allow-list is `https://carnix.pages.dev/**,http://localhost:3000/**`, and public sign-up is now disabled (every new sign-up previously received the `tech` role via `handle_new_user`, and there is no admin UI to remove one). Add any other deployment origin to that allow-list before using reset links from it.
 
 ## Product areas
 

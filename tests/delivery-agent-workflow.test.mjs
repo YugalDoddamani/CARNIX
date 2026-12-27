@@ -109,7 +109,7 @@ test('dispatch builds a clinic-group delivery list and can append a live pickup 
   assert.match(dispatchPage, /Tray pool/);
   assert.match(dispatchPage, /Select cases/);
   assert.match(dispatchPage, /Create case list &amp; continue/);
-  assert.match(dispatchPage, /const options = usableTrays/);
+  assert.match(dispatchPage, /const deliveryDay = item\.delivery_date[\s\S]*const options = deliveryDay \? usableTrays\.filter/);
   assert.match(dispatchPage, /options\.find\(tray => tray\.id === item\.tray_id\) \|\| options\[0\]/);
   assert.match(dispatchPage, /data-open-tray-pool/);
   assert.match(trayReassignmentMigration, /UPDATE public\.cases SET tray_id=v_tray_id/);

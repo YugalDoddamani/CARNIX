@@ -3542,8 +3542,8 @@ body:not(.can-manage-operations) #app button[data-action="menu"] { display: none
 
 /* Technicians work only from My Work; hide every other workspace destination. */
 body.is-tech .nav-group-label,
-body.is-tech .nav-item:not([data-route="production"]),
-body.is-tech .bottom-nav-item:not([data-route="production"]),
+body.is-tech .nav-item:not([data-route="production"]):not([data-route="inventory"]),
+body.is-tech .bottom-nav-item:not([data-route="production"]):not([data-route="inventory"]),
 body.is-tech #mobile-more-toggle,
 body.is-tech .mobile-more-menu{display:none!important}
-@media(max-width:767px){body.is-tech .bottom-nav{grid-template-columns:1fr}}
+@media(max-width:767px){body.is-tech .bottom-nav{grid-template-columns:repeat(2,minmax(0,1fr))}}

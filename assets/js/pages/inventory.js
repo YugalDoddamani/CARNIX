@@ -4,6 +4,8 @@ import { notify } from '../ui-feedback.js?v=20261220-onyx-dismiss';
 import { pageWindow, renderPagination } from '../list-pagination.js?v=20261212-list-1';
 
 let allItems = [];
+let issuedByItem = new Map();
+let recentIssues = [];
 let inventoryPage = 1;
 let activeFilter = 'all'; // all | low | out
 let searchQuery = '';
@@ -30,6 +32,15 @@ async function loadData() {
     .order('name', { ascending: true });
   if (error) throw error;
   allItems = data ?? [];
+  const [{ data: issues, error: issuesError }, { data: recent, error: recentError }] = await Promise.all([
+    supabase.from('inventory_lab_issues').select('inventory_id,quantity'),
+    supabase.from('inventory_lab_issues').select('inventory_id,quantity,issued_by_name,created_at').order('created_at', { ascending: false }).limit(12),
+  ]);
+  if (issuesError) throw issuesError;
+  if (recentError) throw recentError;
+  issuedByItem = new Map();
+  for (const issue of issues ?? []) issuedByItem.set(issue.inventory_id, (issuedByItem.get(issue.inventory_id) || 0) + Number(issue.quantity || 0));
+  recentIssues = recent ?? [];
 }
 
 // ---------- Status ----------
@@ -77,7 +88,7 @@ function statCard(label, value, tone = '') {
 function renderRows(list) {
   const canManage = ['admin', 'management'].includes(document.body.dataset.role);
   if (!list.length) {
-    return `<tr><td colspan="6" class="empty-row">No items to show</td></tr>`;
+    return `<tr><td colspan="7" class="empty-row">No items to show</td></tr>`;
   }
   return list.map(it => {
     const st = stockStatus(it);
@@ -91,7 +102,7 @@ function renderRows(list) {
       <td data-label="Category">
         ${it.category ? `<span class="badge badge-neutral">${escapeHtml(it.category)}</span>` : '—'}
       </td>
-      <td data-label="Stock">
+      <td data-label="Available">
         <div class="stock-cell">
           ${canManage ? `<button class="stock-btn" data-action="dec" data-id="${it.id}" aria-label="Decrease">−</button>` : ''}
           <b class="stock-value ${st.key !== 'ok' ? 'stock-' + st.key : ''}">${qty}</b>
@@ -99,11 +110,13 @@ function renderRows(list) {
           ${canManage ? `<button class="stock-btn" data-action="inc" data-id="${it.id}" aria-label="Increase">+</button>` : ''}
         </div>
       </td>
+      <td data-label="Issued to lab">${Number(issuedByItem.get(it.id) || 0)} ${escapeHtml(it.unit || '')}</td>
       <td data-label="Min">${min} ${escapeHtml(it.unit || '')}</td>
       <td data-label="Status">
         <span class="badge badge-${st.cls}">${st.label}</span>
       </td>
       <td data-label="" class="row-actions">
+        <button class="btn-ghost" data-action="issue" data-id="${it.id}" aria-label="Issue ${escapeAttr(it.name)} to lab" ${qty <= 0 ? 'disabled' : ''}>Issue to lab</button>
         ${canManage ? `<button class="kebab-btn" data-action="menu" data-id="${it.id}" aria-label="Actions">⋯</button>` : ''}
       </td>
     </tr>`;
@@ -124,10 +137,12 @@ function renderMobileRows(list) {
         </div>
         <div class="mcase-type">${escapeHtml(it.category || '—')}${it.vendor ? ' · ' + escapeHtml(it.vendor) : ''}</div>
         <div class="inv-mobile-stock">
-          <button class="stock-btn" data-action="dec" data-id="${it.id}" aria-label="Decrease">−</button>
+          ${canManage ? `<button class="stock-btn" data-action="dec" data-id="${it.id}" aria-label="Decrease">−</button>` : ''}
           <span class="inv-qty">${qty} <span class="stock-unit">${escapeHtml(it.unit || '')}</span></span>
-          <button class="stock-btn" data-action="inc" data-id="${it.id}" aria-label="Increase">+</button>
+          ${canManage ? `<button class="stock-btn" data-action="inc" data-id="${it.id}" aria-label="Increase">+</button>` : ''}
         </div>
+        <div class="stock-unit">Issued to lab: ${Number(issuedByItem.get(it.id) || 0)} ${escapeHtml(it.unit || '')}</div>
+        <button class="btn-ghost" data-action="issue" data-id="${it.id}" ${qty <= 0 ? 'disabled' : ''}>Issue to lab</button>
       </div>
     `;
   }).join('');
@@ -144,7 +159,7 @@ export async function renderInventory() {
 
   return `
     <div class="ops-page-heading">
-      <div><span class="page-kicker">RESOURCES / MATERIALS</span><h1>Inventory</h1><p>On-hand quantities and replenishment thresholds.</p></div>
+      <div><span class="page-kicker">RESOURCES / MATERIALS</span><h1>Inventory</h1><p>Available store stock and quantity issued to the lab. Issues record who and when; consumption is not tracked.</p></div>
       ${canManage ? '<button class="btn-primary" id="new-item-btn"><span aria-hidden="true">＋</span> Add item</button>' : '<a class="btn-ghost" href="#/tickets">Raise an issue</a>'}
     </div>
 
@@ -154,6 +169,8 @@ export async function renderInventory() {
       ${statCard('Out of stock', s.out, s.out ? 'danger' : '')}
       ${statCard('Categories', new Set(allItems.map(i => i.category).filter(Boolean)).size)}
     </div>
+
+    <details class="neu-card" style="padding:12px 16px;margin:14px 0"><summary>Recent lab issues <span class="stock-unit">(name, quantity and time recorded automatically)</span></summary>${recentIssues.length ? `<div style="overflow:auto;margin-top:10px"><table class="data-table"><thead><tr><th>Item</th><th>Quantity</th><th>Issued by</th><th>Time</th></tr></thead><tbody>${recentIssues.map(issue=>{const item=allItems.find(row=>row.id===issue.inventory_id);return `<tr><td>${escapeHtml(item?.name || 'Inventory item')}</td><td>${Number(issue.quantity)} ${escapeHtml(item?.unit || '')}</td><td>${escapeHtml(issue.issued_by_name)}</td><td>${escapeHtml(new Date(issue.created_at).toLocaleString())}</td></tr>`}).join('')}</tbody></table></div>` : '<p class="empty-row">No lab issues recorded yet.</p>'}</details>
 
     <div class="filter-row">
       <div class="chips">
@@ -171,7 +188,8 @@ export async function renderInventory() {
           <tr>
             <th>Item</th>
             <th>Category</th>
-            <th>Stock</th>
+            <th>Available</th>
+            <th>Issued to lab</th>
             <th>Min</th>
             <th>Status</th>
             <th></th>
@@ -219,6 +237,8 @@ export function wireInventory() {
   appRoot.addEventListener('click', async (e) => {
     const pageButton = e.target.closest('button[data-list-page="inventory"]');
     if (pageButton) { inventoryPage = Number(pageButton.dataset.page); paint(); document.querySelector('#inventory-pagination [aria-current="page"]')?.focus(); return; }
+    const issueBtn = e.target.closest('button[data-action="issue"]');
+    if (issueBtn) { e.stopPropagation(); const item=allItems.find(x=>x.id===issueBtn.dataset.id); if(item) openIssue(item); return; }
     const stockBtn = e.target.closest('button[data-action="inc"], button[data-action="dec"]');
     if (stockBtn) {
       e.stopPropagation();
@@ -238,7 +258,7 @@ export function wireInventory() {
     const row = e.target.closest('tr[data-id], .inv-row[data-id]');
     if (row) {
       const item = allItems.find(x => x.id === row.dataset.id);
-      if (item) openForm(item);
+      if (item && ['admin', 'management'].includes(document.body.dataset.role)) openForm(item);
     }
   });
 }
@@ -271,6 +291,27 @@ async function adjustStock(id, delta) {
   }
   notify(`${item.name} stock updated`);
   await refreshAll();
+}
+
+// ---------- Issue stock to the lab ----------
+function openIssue(item) {
+  const root=document.getElementById('modal-root');
+  root.innerHTML=`<div class="case-modal-backdrop" id="issue-modal"><div class="case-modal" role="dialog" aria-modal="true" aria-label="Issue stock to lab">
+    <div class="case-modal-header"><div><div class="case-modal-eyebrow">Stock issue</div><h3>Issue ${escapeHtml(item.name)} to lab</h3></div><button type="button" class="modal-close" id="issue-close" aria-label="Close">×</button></div>
+    <form id="issue-form"><div class="form-section"><p><b>${Number(item.quantity)||0} ${escapeHtml(item.unit||'')}</b> available in store</p>
+      <label class="field"><span>Quantity to issue</span><input type="number" id="issue-quantity" min="0.01" max="${Number(item.quantity)||0}" step="0.01" required></label>
+      <label class="field"><span>Note (optional)</span><input type="text" id="issue-note" maxlength="500" placeholder="Work area or brief reference"></label>
+      <p class="stock-unit">Your account and issue time are recorded automatically. This records transfer to the lab, not consumption.</p></div>
+      <div class="case-modal-actions"><button type="button" class="btn-ghost" id="issue-cancel">Cancel</button><button type="submit" class="btn-primary" id="issue-submit">Issue stock</button></div><p class="auth-msg" id="issue-msg"></p>
+    </form></div></div>`;
+  const close=()=>root.innerHTML=''; root.querySelector('#issue-close').onclick=close; root.querySelector('#issue-cancel').onclick=close;
+  root.querySelector('#issue-modal').addEventListener('click',e=>{if(e.target.id==='issue-modal')close();});
+  root.querySelector('#issue-form').addEventListener('submit',async e=>{
+    e.preventDefault(); const btn=root.querySelector('#issue-submit'); btn.disabled=true; btn.textContent='Recording…';
+    const {error}=await supabase.rpc('issue_inventory_to_lab',{p_inventory_id:item.id,p_quantity:Number(root.querySelector('#issue-quantity').value),p_note:root.querySelector('#issue-note').value.trim()||null});
+    if(error){root.querySelector('#issue-msg').textContent=error.message;root.querySelector('#issue-msg').className='auth-msg error';btn.disabled=false;btn.textContent='Issue stock';return;}
+    close(); notify(`${item.name} issued to lab`); await refreshAll();
+  });
 }
 
 // ---------- Actions menu ----------

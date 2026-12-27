@@ -192,6 +192,25 @@ body.login-body::before {
 .login-msg.error { color: #ff6b87; }
 .login-msg.ok    { color: #6effc0; }
 
+.login-link {
+  display: block;
+  margin: 10px auto 0;
+  padding: 4px 6px;
+  border: 0;
+  background: none;
+  color: var(--login-text-dim, #c9d3e4);
+  font: inherit;
+  font-size: 0.78rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.login-link:hover { color: #fff; }
+.login-link:focus-visible { outline: 2px solid #fff; outline-offset: 2px; border-radius: 4px; }
+
+.reset-title { margin: 4px 0 6px; color: #fff; font-size: 1.12rem; text-align: center; }
+.reset-note { margin: 0 0 6px; color: var(--login-text-dim, #c9d3e4); font-size: 0.8rem; text-align: center; line-height: 1.45; }
+
 /* ============ Mobile ============ */
 @media (max-width: 480px) {
   .login-shell { padding: 24px 16px; }

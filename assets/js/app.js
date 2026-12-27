@@ -3,20 +3,20 @@ import { initializeNotifications } from './notifications.js?v=20261218-global-dr
 import { isDemoModeEnabled, renderDemoWorkbench, wireDemoWorkbench, getDemoState } from './demo-mode.js?v=20261217-demo-sandbox';
 import { renderRouteSkeleton } from './skeletons.js?v=20261216-layout-skeletons';
 import { renderPriceList, wirePriceList } from './pages/price-list.js?v=20261220-onyx-close';
-import { renderCases, wireCases, renderNewCase, wireNewCase } from './pages/cases.js?v=20261220-day-tray-sort';
-import { renderDashboard, wireDashboard } from './pages/dashboard.js?v=20261220-onyx-close';
-import { renderBilling, wireBilling } from './pages/billing.js?v=20261220-smile-studio-short-link';
+import { renderCases, wireCases, renderNewCase, wireNewCase } from './pages/cases.js?v=20261227-fixes';
+import { renderDashboard, wireDashboard } from './pages/dashboard.js?v=20261227-fixes';
+import { renderBilling, wireBilling } from './pages/billing.js?v=20261227-fixes';
 import { renderExpenses, wireExpenses } from './pages/expenses.js?v=20261220-onyx-close';
-import { renderPL, wirePL } from './pages/pl.js?v=20261219-finance-report-ux';
+import { renderPL, wirePL } from './pages/pl.js?v=20261227-fixes';
 import { renderInventory, wireInventory } from './pages/inventory.js?v=20261220-lab-stock-issues';
 import { renderControlPanel, wireControlPanel } from './pages/control-panel.js?v=20261219-control-tabs';
 import { renderDataTools, wireDataTools } from './pages/data-tools.js?v=20261220-onyx-dismiss';
-import { renderProductionBoard, wireProductionBoard } from './pages/production-board.js?v=20261220-onyx-dismiss';
+import { renderProductionBoard, wireProductionBoard } from './pages/production-board.js?v=20261227-fixes';
 import { renderDispatch, wireDispatch } from './pages/dispatch.js?v=20261220-day-tray-sort';
 import { renderTickets, wireTickets } from './pages/tickets.js?v=20261220-onyx-close';
 import { renderActivityLog, wireActivityLog } from './pages/activity-log.js?v=20261220-onyx-dismiss';
 import { renderDoctorDirectory, wireDoctorDirectory } from './pages/doctor-directory.js?v=20261220-doctor-fields-optional';
-import { renderDeliveryAgent, wireDeliveryAgent } from './pages/delivery-agent.js?v=20261220-onyx-dismiss';
+import { renderDeliveryAgent, wireDeliveryAgent } from './pages/delivery-agent.js?v=20261227-fixes';
 
 // The interface theme is a local preference; business data remains server-backed.
 let savedTheme = 'light';

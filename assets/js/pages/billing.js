@@ -1,5 +1,6 @@
 import { supabase } from '../supabase.js?v=20261212-ui';
-import { formatMoney } from '../formatting.js';
+import { formatMoney, formatMoneyExact } from '../formatting.js';
+import { supportsCaseArchive } from '../db-capabilities.js?v=20261227-money';
 import { showAlert, showConfirm, showPrompt } from '../modal-dialogs.js?v=20261212-modal-system-1';
 import { loadImage, loadSettings } from '../pdf-helpers.js?v=20261212-ui';
 import { pageWindow, renderPagination } from '../list-pagination.js?v=20261212-list-1';
@@ -37,11 +38,16 @@ function fmtLong(d) {
 }
 
 // ---------- Data loads ----------
+// Billing must offer every active clinic from the doctor directory. Reading the
+// names off recent cases hid any doctor whose cases predate the 500-row window.
 async function loadDoctors() {
   const { data, error } = await supabase
-    .from('cases').select('doctor_name').limit(2000);
+    .from('doctors')
+    .select('name')
+    .eq('active', true)
+    .order('name');
   if (error) return [];
-  return [...new Set((data ?? []).map(c => c.doctor_name).filter(Boolean))].sort();
+  return [...new Set((data ?? []).map(d => d.name).filter(Boolean))].sort();
 }
 
 async function loadInvoices() {
@@ -79,6 +85,7 @@ async function fetchMatches(doctor, start, end, uninvoicedOnly) {
     .order('received_date', { ascending: true });
 
   if (uninvoicedOnly) q = q.is('invoice_id', null);
+  if (await supportsCaseArchive()) q = q.is('archived_at', null);
 
   const { data, error } = await q;
   if (error) throw error;
@@ -210,10 +217,10 @@ function renderHistory() {
               <span class="badge badge-${badge}">${statusLabel}</span>
             </div>
             <div class="bill-history-sub">${escapeHtml(inv.doctor_name)} · ${fmtShort(inv.start_date)} – ${fmtShort(inv.end_date)}</div>
-            <div class="bill-history-sub">Outstanding ${formatMoney(summary.outstanding_amount)}</div>
+            <div class="bill-history-sub">Outstanding ${formatMoneyExact(summary.outstanding_amount)}</div>
           </div>
           <div class="bill-history-right">
-            <b>${formatMoney(inv.total)}</b>
+            <b>${formatMoneyExact(inv.total)}</b>
             <div class="bill-history-actions">
               <button class="btn-ghost bill-download-button" type="button" data-action="download" data-id="${escapeAttr(inv.id)}">Download PDF</button>
               <button class="kebab-btn" type="button" data-action="menu" data-id="${escapeAttr(inv.id)}" aria-label="More actions for invoice ${escapeAttr(inv.invoice_number ?? '')}">⋯</button>
@@ -576,6 +583,8 @@ async function openRecordPaymentDialog(inv) {
       });
       if (error) throw error;
       await refreshInvoiceHistory();
+      // Financial Reports caches the ledger briefly; tell it the money changed.
+      window.dispatchEvent(new Event('carnix:data-changed'));
     },
   });
   if (saved) await showAlert('The payment was recorded in the immutable invoice ledger.', { title: 'Payment saved' });

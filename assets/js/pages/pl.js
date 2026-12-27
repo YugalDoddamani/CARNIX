@@ -1,5 +1,6 @@
 import { supabase } from '../supabase.js?v=20261212-ui';
 import { formatMoney } from '../formatting.js';
+import { loadInvoiceLedger, summariseLedger, roundMoney } from '../finance.js?v=20261227-money';
 
 let chartInstance = null;
 let chartThemeListenerAdded = false;
@@ -13,48 +14,39 @@ function escapeHtml(s) {
   }[c]));
 }
 
-const caseTotal = c =>
-  (c.case_stages ?? []).reduce((s, st) => s + Number(st.amount || 0), 0);
-
 // ---------- Load ----------
+// Money comes from the invoice/payment ledger, never from the case flag.
 async function loadYear(year) {
   const start = `${year}-01-01`;
   const end   = `${year}-12-31`;
 
-  const { data: cases, error: cErr } = await supabase
-    .from('cases')
-    .select('received_date, payment_status, case_stages(amount)')
-    .eq('payment_status', true)
-    .gte('received_date', start)
-    .lte('received_date', end);
-  if (cErr) throw cErr;
+  const [ledger, expenseResult] = await Promise.all([
+    loadInvoiceLedger(),
+    supabase
+      .from('expenses')
+      .select('date, amount, category, is_asset, status')
+      .gte('date', start)
+      .lte('date', end),
+  ]);
+  if (expenseResult.error) throw expenseResult.error;
 
-  const { data: expenses, error: eErr } = await supabase
-    .from('expenses')
-    .select('date, amount, category, is_asset, status')
-    .gte('date', start)
-    .lte('date', end);
-  if (eErr) throw eErr;
-
-  return { cases: cases ?? [], expenses: expenses ?? [] };
+  return {
+    summary: summariseLedger(ledger, year),
+    expenses: expenseResult.data ?? [],
+  };
 }
 
 // ---------- Compute ----------
-function buildMonthly(cases, expenses) {
-  const months = Array.from({ length: 12 }, (_, i) => ({
-    idx: i,
-    label: MONTHS[i],
-    income: 0,
+function buildMonthly(summary, expenses) {
+  const months = summary.months.map((month, index) => ({
+    idx: index,
+    label: MONTHS[index],
+    billed: month.billed,
+    collected: month.collected,
     expenses: 0,
     net: 0,
     margin: 0,
   }));
-
-  for (const c of cases) {
-    if (!c.received_date) continue;
-    const m = Number(c.received_date.slice(5, 7)) - 1;
-    if (m >= 0 && m < 12) months[m].income += caseTotal(c);
-  }
 
   for (const e of expenses) {
     if (e.status && e.status !== 'Paid') continue;
@@ -64,8 +56,9 @@ function buildMonthly(cases, expenses) {
   }
 
   for (const m of months) {
-    m.net = m.income - m.expenses;
-    m.margin = m.income > 0 ? (m.net / m.income) * 100 : 0;
+    m.expenses = roundMoney(m.expenses);
+    m.net = roundMoney(m.collected - m.expenses);
+    m.margin = m.collected > 0 ? (m.net / m.collected) * 100 : 0;
   }
 
   return months;
@@ -84,7 +77,7 @@ function categoryBreakdown(expenses) {
 }
 
 function ytd(months, key) {
-  return months.reduce((s, m) => s + m[key], 0);
+  return roundMoney(months.reduce((s, m) => s + m[key], 0));
 }
 
 function inr(n) {
@@ -103,23 +96,24 @@ function statCard(label, value, sub, tone = '') {
 
 // ---------- Render ----------
 export async function renderPL() {
-  const { cases, expenses } = await loadYear(currentYear);
-  const months = buildMonthly(cases, expenses);
+  const { summary, expenses } = await loadYear(currentYear);
+  const months = buildMonthly(summary, expenses);
   const cats = categoryBreakdown(expenses);
 
-  const income = ytd(months, 'income');
+  const billed = ytd(months, 'billed');
+  const collected = ytd(months, 'collected');
   const expenseTotal = ytd(months, 'expenses');
-  const net = income - expenseTotal;
-  const margin = income > 0 ? (net / income) * 100 : 0;
+  const net = roundMoney(collected - expenseTotal);
+  const margin = collected > 0 ? (net / collected) * 100 : 0;
 
   const bestMonth = months.reduce((best, m) => m.net > best.net ? m : best, months[0]);
-  const activeMonths = months.filter(m => m.income > 0 || m.expenses > 0);
+  const activeMonths = months.filter(m => m.billed > 0 || m.collected > 0 || m.expenses > 0);
 
   return `
     <div class="pl-header">
       <div>
         <h1>Profit &amp; Loss</h1>
-        <p>FINANCE / REPORTING · ${currentYear} · Paid cases and recorded expenses</p>
+        <p>FINANCE / REPORTING · ${currentYear} · Collected payments and recorded expenses</p>
       </div>
       <label class="pl-year">
         <span>Year</span>
@@ -132,17 +126,17 @@ export async function renderPL() {
     </div>
 
     <div class="kpi-row">
-      ${statCard('Income', inr(income), `${cases.length} paid cases`, 'primary')}
+      ${statCard('Collected', inr(collected), `${inr(billed)} billed this year`, 'primary')}
+      ${statCard('Outstanding', inr(summary.outstanding), `${summary.outstandingCount} invoice${summary.outstandingCount === 1 ? '' : 's'} still owed`, summary.outstanding > 0 ? 'warning' : '')}
       ${statCard('Expenses', inr(expenseTotal), `${expenses.length} entries`, 'warning')}
-      ${statCard('Net profit', inr(net), `${margin.toFixed(1)}% margin`, net >= 0 ? 'success' : 'danger')}
-      ${statCard('Best month', bestMonth.income || bestMonth.expenses ? bestMonth.label : '—', bestMonth.net ? inr(bestMonth.net) : 'No data')}
+      ${statCard('Net profit', inr(net), `${margin.toFixed(1)}% of collected`, net >= 0 ? 'success' : 'danger')}
     </div>
 
     <div class="pl-chart-card">
       <div class="dash-card-head">
         <div>
-          <h4>Income vs Expenses</h4>
-          <span class="dash-card-sub">Monthly totals for ${currentYear}</span>
+          <h4>Collected vs Expenses</h4>
+          <span class="dash-card-sub">Cash in and cash out for ${currentYear}</span>
         </div>
       </div>
       <div class="chart-wrap pl-chart">
@@ -155,7 +149,7 @@ export async function renderPL() {
         <div class="dash-card-head">
           <div>
             <h4>Monthly breakdown</h4>
-            <span class="dash-card-sub">${activeMonths.length} active month${activeMonths.length === 1 ? '' : 's'}</span>
+            <span class="dash-card-sub">${activeMonths.length} active month${activeMonths.length === 1 ? '' : 's'} · best month ${bestMonth.net ? bestMonth.label : '—'}</span>
           </div>
         </div>
         ${activeMonths.length ? `
@@ -165,7 +159,8 @@ export async function renderPL() {
               <thead>
                 <tr>
                   <th>Month</th>
-                  <th class="num">Income</th>
+                  <th class="num">Billed</th>
+                  <th class="num">Collected</th>
                   <th class="num">Expenses</th>
                   <th class="num">Net</th>
                   <th class="num">Margin</th>
@@ -173,21 +168,23 @@ export async function renderPL() {
               </thead>
               <tbody>
                 ${months.map(m => {
-  const active = m.income > 0 || m.expenses > 0;
+  const active = m.billed > 0 || m.collected > 0 || m.expenses > 0;
   if (!active) return '';
   return `
     <tr>
       <td data-label="Month"><b>${m.label}</b></td>
-      <td data-label="Income" class="num">${inr(m.income)}</td>
+      <td data-label="Billed" class="num">${inr(m.billed)}</td>
+      <td data-label="Collected" class="num">${inr(m.collected)}</td>
       <td data-label="Expenses" class="num">${inr(m.expenses)}</td>
       <td data-label="Net" class="num ${m.net < 0 ? 'cell-overdue' : ''}"><b>${inr(m.net)}</b></td>
-      <td data-label="Margin" class="num">${m.income ? m.margin.toFixed(0) + '%' : '—'}</td>
+      <td data-label="Margin" class="num">${m.collected ? m.margin.toFixed(0) + '%' : '—'}</td>
     </tr>
   `;
 }).join('')}
                <tr class="pl-total-row">
   <td data-label="Month"><b>Total</b></td>
-  <td data-label="Income" class="num"><b>${inr(income)}</b></td>
+  <td data-label="Billed" class="num"><b>${inr(billed)}</b></td>
+  <td data-label="Collected" class="num"><b>${inr(collected)}</b></td>
   <td data-label="Expenses" class="num"><b>${inr(expenseTotal)}</b></td>
   <td data-label="Net" class="num ${net < 0 ? 'cell-overdue' : ''}"><b>${inr(net)}</b></td>
   <td data-label="Margin" class="num"><b>${margin.toFixed(1)}%</b></td>
@@ -195,7 +192,7 @@ export async function renderPL() {
               </tbody>
             </table>
           </div>
-        ` : '<div class="empty-row">No income or expenses logged for this year</div>'}
+        ` : '<div class="empty-row">No invoices, payments or expenses logged for this year</div>'}
       </div>
 
       <div class="pl-section">
@@ -278,8 +275,8 @@ export function wirePL() {
   // Load data for the chart
   (async () => {
     try {
-      const { cases, expenses } = await loadYear(currentYear);
-      const months = buildMonthly(cases, expenses);
+      const { summary, expenses } = await loadYear(currentYear);
+      const months = buildMonthly(summary, expenses);
 
       const styles = getComputedStyle(document.documentElement);
       const primary = styles.getPropertyValue('--primary').trim() || '#1E3F73';
@@ -292,8 +289,8 @@ export function wirePL() {
           labels: months.map(m => m.label),
           datasets: [
             {
-              label: 'Income',
-              data: months.map(m => m.income),
+              label: 'Collected',
+              data: months.map(m => m.collected),
               backgroundColor: primary,
               borderRadius: 5,
               barPercentage: 0.7,

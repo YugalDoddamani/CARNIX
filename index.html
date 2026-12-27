@@ -51,6 +51,8 @@
           </svg>
         </button>
 
+        <button type="button" class="login-link" id="forgot-password">Forgot your password?</button>
+
         <p id="login-msg" class="login-msg" role="status"></p>
       </form>
       <button class="login-install-option" id="install-app" type="button">
@@ -213,6 +215,33 @@
       }
 
       window.location.replace('/app.html');
+    });
+
+    // ============================================================
+    // Password reset — works on every device, no admin needed
+    // ============================================================
+    const forgot = document.getElementById('forgot-password');
+    forgot.addEventListener('click', async () => {
+      const emailInput = document.getElementById('email');
+      const email = emailInput.value.trim();
+      msg.className = 'login-msg';
+      if (!email) {
+        msg.textContent = 'Enter your email address above, then choose “Forgot your password?” again.';
+        msg.className = 'login-msg error';
+        emailInput.focus();
+        return;
+      }
+      forgot.disabled = true;
+      forgot.textContent = 'Sending…';
+      const redirectTo = `${window.location.origin}/reset-password.html`;
+      const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo });
+      forgot.disabled = false;
+      forgot.textContent = 'Forgot your password?';
+      // Never reveal whether the address exists on this account.
+      msg.textContent = error
+        ? `Could not send the reset email: ${error.message}`
+        : `If ${email} has an account, a reset link is on its way. Check the spam folder too.`;
+      msg.className = error ? 'login-msg error' : 'login-msg';
     });
   </script>
 </body>

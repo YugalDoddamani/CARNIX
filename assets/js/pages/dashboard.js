@@ -1,5 +1,7 @@
 import { supabase } from '../supabase.js?v=20261212-ui';
 import { formatMoney } from '../formatting.js';
+import { supportsCaseArchive } from '../db-capabilities.js?v=20261227-money';
+import { loadOutstanding } from '../finance.js?v=20261227-money';
 
 let chartInstance = null;
 let chartThemeListenerAdded = false;
@@ -19,9 +21,18 @@ const STATUS_LABELS = {
 async function loadData() {
   const pageSize = 500;
   const concurrency = 4;
+  // archived_at only exists once the latest database update is applied, so the
+  // column list is built from a capability check instead of assuming it.
+  const archiveReady = await supportsCaseArchive();
+  const columns = [
+    'id', 'received_date', 'doctor_name', 'patient_identifier', 'delivery_date',
+    'delivered_at', 'status', 'notes', 'invoice_id',
+    ...(archiveReady ? ['archived_at'] : []),
+    'case_stages(case_type,label,quantity,unit_price,amount)',
+  ].join(',');
   const queryPage = (from, to, includeCount = false) => supabase
     .from('cases')
-    .select('id,received_date,doctor_name,patient_identifier,delivery_date,delivered_at,status,payment_status,notes,case_stages(case_type,label,quantity,unit_price,amount)', includeCount ? { count: 'exact' } : undefined)
+    .select(columns, includeCount ? { count: 'exact' } : undefined)
     .order('received_date', { ascending: false })
     .order('id', { ascending: false })
     .range(from, to);
@@ -50,7 +61,8 @@ async function loadData() {
       if (!data || data.length < pageSize) break;
     }
   }
-  return [...new Map(allCases.map(item => [item.id, item])).values()];
+  const unique = [...new Map(allCases.map(item => [item.id, item])).values()];
+  return unique.filter(c => !c.archived_at);
 }
 
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
@@ -169,6 +181,21 @@ function statCard(label, value, sub, filter, tone = '') {
   `;
 }
 
+// Money opens the financial report instead of the case drill-down: invoices,
+// not cases, are what is owed.
+function moneyCard(label, value, sub, tone = '') {
+  return `
+    <a class="kpi dash-interactive ${tone ? 'kpi-' + tone : ''}" href="#/pl"
+      aria-label="Open ${escapeHtml(label)} in Financial Reports">
+      <span class="kpi-head">
+        <span class="kpi-label">${escapeHtml(label)}</span>
+      </span>
+      <span class="kpi-value">${value}</span>
+      ${sub ? `<span class="kpi-sub">${escapeHtml(sub)}</span>` : ''}
+    </a>
+  `;
+}
+
 function snapshotCard(label, value, filter, tone = '') {
   return `<button class="dash-snapshot-item dash-interactive ${tone ? `dash-snapshot-${tone}` : ''}" type="button" data-dashboard-open="${filter}" aria-haspopup="dialog">
     <span class="dash-snap-label">${escapeHtml(label)}</span><b>${value}</b>
@@ -214,7 +241,7 @@ function dashboardFilterCases(filter) {
   }).sort((a, b) => new Date(a.delivery_date) - new Date(b.delivery_date));
   if (filter === 'due-today') return active.filter(c => daysFrom(c.delivery_date) === 0);
   if (filter === 'due-tomorrow') return active.filter(c => daysFrom(c.delivery_date) === 1);
-  if (filter === 'unpaid') return dashboardCases.filter(c => !c.payment_status);
+  if (filter === 'ready-for-dispatch') return dashboardCases.filter(c => c.status === 'ready-for-dispatch');
   if (filter === 'delivered-month') {
     const now = new Date();
     return dashboardCases.filter(c => {
@@ -280,7 +307,7 @@ function renderDashboardCaseDetail(c) {
   return `<div class="dash-detail-case">
     <button type="button" class="dash-detail-back" data-dashboard-back>Back to list</button>
     <div class="dash-detail-case-heading"><span class="dash-detail-status">${escapeHtml(detailStatus(c))}</span><h3>${escapeHtml(c.doctor_name || 'Unnamed clinic')}</h3><p>${escapeHtml(c.patient_identifier || 'Case')}</p></div>
-    <dl class="dash-detail-facts"><div><dt>Received</dt><dd>${fmtShort(c.received_date)}</dd></div><div><dt>Expected delivery</dt><dd>${fmtShort(c.delivery_date)}</dd></div><div><dt>Payment status</dt><dd>${c.payment_status ? 'Paid' : 'Unpaid'}</dd></div></dl>
+    <dl class="dash-detail-facts"><div><dt>Received</dt><dd>${fmtShort(c.received_date)}</dd></div><div><dt>Expected delivery</dt><dd>${fmtShort(c.delivery_date)}</dd></div><div><dt>Billing</dt><dd>${c.invoice_id ? 'Invoiced' : 'Not invoiced yet'}</dd></div></dl>
     <section class="dash-detail-stages"><h4>Billable stages</h4>${stages.length ? stages.map(stage => `<div class="dash-detail-stage"><span>${escapeHtml(stage.case_type)}${stage.label ? ` · ${escapeHtml(stage.label)}` : ''}<small>${Number(stage.quantity)} × ${formatMoney(stage.unit_price)}</small></span><b>${formatMoney(stage.amount)}</b></div>`).join('') : '<p>No billable stages.</p>'}<div class="dash-detail-stage-total"><span>Case total</span><b>${formatMoney(caseTotal(c))}</b></div></section>
     ${c.notes ? `<section class="dash-detail-notes"><h4>Case notes</h4><p>${escapeHtml(c.notes)}</p></section>` : ''}
     <a class="btn-primary dash-detail-open-case" href="#/cases">Open cases</a>
@@ -326,7 +353,7 @@ function closeDashboardPanel() {
 function dashboardFilterTitle(filter) {
   const titles = {
     active: 'Active cases', overdue: 'Overdue cases', 'due-soon': 'Due in the next 7 days',
-    'due-today': 'Due today', 'due-tomorrow': 'Due tomorrow', unpaid: 'Unpaid cases',
+    'due-today': 'Due today', 'due-tomorrow': 'Due tomorrow', 'ready-for-dispatch': 'Ready for dispatch',
     'delivered-month': 'Delivered this month', 'delivered-all': 'All delivered cases', 'recent-14': 'Cases received in the last 14 days', all: 'All cases',
   };
   if (titles[filter]) return titles[filter];
@@ -337,10 +364,14 @@ function dashboardFilterTitle(filter) {
 }
 
 export async function renderDashboard(user) {
-  const [cases, settingsResult] = await Promise.all([
+  // Money is only visible to management, and it comes from the invoice ledger.
+  const management = document.body.classList.contains('can-manage-operations');
+  const [cases, settingsResult, money] = await Promise.all([
     loadData(),
     supabase.from('settings').select('daily_dispatch_capacity').eq('id', 1).maybeSingle(),
+    management ? loadOutstanding().catch(() => ({ outstanding: 0, outstandingCount: 0 })) : Promise.resolve({ outstanding: 0, outstandingCount: 0 }),
   ]);
+  const outstanding = { amount: money.outstanding, count: money.outstandingCount };
   dashboardCases = cases;
   dailyDispatchCapacity = settingsResult.data?.daily_dispatch_capacity != null && Number.isInteger(Number(settingsResult.data.daily_dispatch_capacity))
     ? Number(settingsResult.data.daily_dispatch_capacity) : null;
@@ -356,8 +387,6 @@ export async function renderDashboard(user) {
     })
     .sort((a, b) => new Date(a.delivery_date) - new Date(b.delivery_date));
 
-  const unpaidCases = cases.filter(c => !c.payment_status);
-  const unpaidTotal = unpaidCases.reduce((s, c) => s + caseTotal(c), 0);
   const deliveredThisMonth = cases.filter(c => {
     if (c.status !== 'delivered' || !c.delivered_at) return false;
     const d = new Date(c.delivered_at);
@@ -383,7 +412,9 @@ export async function renderDashboard(user) {
     <div class="kpi-row">
       ${statCard('Active cases', active.length, `${dueSoon.length} due this week`, 'active')}
       ${statCard('Overdue', overdue.length, overdue.length ? 'Needs attention' : 'All on track', 'overdue', overdue.length ? 'danger' : '')}
-      ${statCard('Unpaid', formatMoney(unpaidTotal), `${unpaidCases.length} cases`, 'unpaid', 'warning')}
+      ${management
+        ? moneyCard('Outstanding', formatMoney(outstanding.amount), `${outstanding.count} invoice${outstanding.count === 1 ? '' : 's'} owed`, outstanding.amount > 0 ? 'warning' : '')
+        : statCard('Ready for dispatch', readyForDispatch, 'Waiting for a route', 'ready-for-dispatch')}
       ${statCard('Delivered', deliveredThisMonth, 'This month', 'delivered-month', 'success')}
     </div>
 

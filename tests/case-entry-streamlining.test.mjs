@@ -29,7 +29,10 @@ test('hidden add-doctor controls cannot block case submission and errors remain 
   assert.match(cases, /<input id="new-doctor-name" type="text" maxlength="160" autocomplete="organization-title" \/>/);
   assert.match(cases, /if \(!form\.reportValidity\(\)\)/);
   assert.match(cases, /case-form-message error/);
-  assert.match(cases, /cleanupError[\s\S]*may need admin cleanup/);
+  // Case + stages are created in one transaction; the older fallback leaves a
+  // findable note instead of silently orphaning a case with no stages.
+  assert.match(cases, /create_case_with_stages/);
+  assert.match(cases, /Incomplete intake: stages were not saved/);
   assert.match(cases, /catch \(error\)[\s\S]*saveAddBtn\.disabled = false/);
 });
 
@@ -63,6 +66,6 @@ test('adding a case stage moves keyboard focus to its case type', () => {
 });
 
 test('case-entry changes are cache-busted in the application route loader and stylesheet', () => {
-  assert.match(app, /pages\/cases\.js\?v=20261220-day-tray-sort/);
+  assert.match(app, /pages\/cases\.js\?v=20261227-fixes/);
   assert.match(html, /refinements\.css\?v=20261220-blue-light-logo/);
 });

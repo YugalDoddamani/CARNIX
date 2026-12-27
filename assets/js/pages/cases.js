@@ -4,6 +4,7 @@ import { showConfirm } from '../modal-dialogs.js?v=20261212-modal-system-1';
 import { notify } from '../ui-feedback.js?v=20261220-onyx-dismiss';
 import { pageWindow, renderPagination } from '../list-pagination.js?v=20261212-list-1';
 import { DEFAULT_DELIVERY_PREFERENCES, isDeliveryDateAvailable, minimumDeliveryDate } from '../delivery-scheduling.js?v=20261213-reception';
+import { isMissingRpcError, supportsCaseArchive } from '../db-capabilities.js?v=20261227-money';
 
 let allCases = [];
 let casesPage = 1;
@@ -12,16 +13,26 @@ let searchQuery = '';
 let priceList = [];
 let doctors = [];
 let caseTrays = [];
+let showArchived = false;
+let caseListTruncated = false;
+let archiveReady = false;
+
+const CASE_LIST_LIMIT = 500;
 
 // ---------- Data ----------
 async function loadData() {
-  const { data, error } = await supabase
+  archiveReady = await supportsCaseArchive();
+  let query = supabase
     .from('cases')
     .select('*, case_stages(*)')
     .order('received_date', { ascending: false })
-    .limit(500);
+    .order('id', { ascending: false })
+    .limit(CASE_LIST_LIMIT);
+  if (archiveReady) query = showArchived ? query.not('archived_at', 'is', null) : query.is('archived_at', null);
+  const { data, error } = await query;
   if (error) throw error;
   allCases = data ?? [];
+  caseListTruncated = allCases.length >= CASE_LIST_LIMIT;
 
   const [{ data: prices }, { data: doctorRows, error: doctorsError }, { data: trayRows, error: traysError }] = await Promise.all([
     supabase.from('price_list').select('id, case_type, label, price').eq('active', true).order('case_type'),
@@ -75,7 +86,7 @@ function computeStats(list) {
     total:   list.length,
     inQueue: list.filter(c => c.status === 'in-queue').length,
     overdue: list.filter(isOverdue).length,
-    unpaid:  list.filter(c => !c.payment_status).reduce((s, c) => s + caseTotal(c), 0),
+    notInvoiced: list.filter(c => !c.invoice_id).reduce((s, c) => s + caseTotal(c), 0),
   };
 }
 
@@ -84,7 +95,7 @@ function filterCases() {
   if (activeFilter === 'in-queue')  list = list.filter(c => c.status === 'in-queue');
   if (activeFilter === 'delivered') list = list.filter(c => c.status === 'delivered');
   if (activeFilter === 'overdue')   list = list.filter(isOverdue);
-  if (activeFilter === 'unpaid')    list = list.filter(c => !c.payment_status);
+  if (activeFilter === 'not-invoiced') list = list.filter(c => !c.invoice_id);
 
   if (searchQuery) {
     const q = searchQuery.toLowerCase();
@@ -270,7 +281,7 @@ function renderRows(list) {
       <td data-label="Delivery" class="${isOverdue(c) ? 'cell-overdue' : ''}">${fmtShort(c.delivery_date)}</td>
       <td data-label="Status">
         <span class="badge badge-${st.cls}">${st.label}</span>
-        ${!c.payment_status ? `<span class="badge badge-warning">Unpaid</span>` : ''}
+        ${c.archived_at ? '<span class="badge">Archived</span>' : ''}
       </td>
       <td data-label="" class="row-actions">
         <button class="kebab-btn" data-action="menu" data-id="${c.id}" aria-label="Actions">⋯</button>
@@ -309,7 +320,7 @@ function renderMobileRows(list) {
         </div>
         <div class="mcase-badges">
           <span class="badge badge-${st.cls}">${st.label}</span>
-          ${!c.payment_status ? '<span class="badge badge-warning">Unpaid</span>' : ''}
+          ${c.archived_at ? '<span class="badge">Archived</span>' : ''}
         </div>
       </div>
     `;
@@ -333,7 +344,7 @@ export async function renderCases() {
       ${statCard('Total', s.total)}
       ${statCard('In Queue', s.inQueue, 'primary')}
       ${statCard('Overdue', s.overdue, 'danger')}
-      ${statCard('Unpaid', formatMoney(s.unpaid), 'warning')}
+      ${statCard(showArchived ? 'Archived' : 'Not invoiced', showArchived ? s.total : formatMoney(s.notInvoiced), 'warning')}
     </div>
 
     <div id="day-tray-sort"></div>
@@ -344,11 +355,14 @@ export async function renderCases() {
         <button type="button" class="chip ${activeFilter === 'in-queue' ? 'active' : ''}" data-filter="in-queue" aria-pressed="${activeFilter === 'in-queue'}">In Queue</button>
         <button type="button" class="chip ${activeFilter === 'overdue' ? 'active' : ''}" data-filter="overdue" aria-pressed="${activeFilter === 'overdue'}">Overdue</button>
         <button type="button" class="chip ${activeFilter === 'delivered' ? 'active' : ''}" data-filter="delivered" aria-pressed="${activeFilter === 'delivered'}">Delivered</button>
-        <button type="button" class="chip ${activeFilter === 'unpaid' ? 'active' : ''}" data-filter="unpaid" aria-pressed="${activeFilter === 'unpaid'}">Unpaid</button>
+        <button type="button" class="chip ${activeFilter === 'not-invoiced' ? 'active' : ''}" data-filter="not-invoiced" aria-pressed="${activeFilter === 'not-invoiced'}">Not invoiced</button>
+        ${archiveReady ? `<button type="button" class="chip ${showArchived ? 'active' : ''}" data-filter="archived" aria-pressed="${showArchived}">Archived</button>` : ''}
       </div>
       <input type="search" id="case-search" class="search-input" aria-label="Search cases by doctor, case type, or patient reference"
              placeholder="Search doctor, case, patient…" value="${escapeAttr(searchQuery)}" />
     </div>
+
+    ${caseListTruncated && !showArchived ? `<p class="case-list-note" role="status">Showing the ${CASE_LIST_LIMIT} most recent cases. Older cases are not loaded on this screen.</p>` : ''}
 
     <!-- Desktop table -->
     <div class="table-wrap neu-card desktop-only">
@@ -381,15 +395,20 @@ export function wireCases() {
   renderDayTraySortBar();
   // Filters
   document.querySelectorAll('.chip[data-filter]').forEach(chip => {
-    chip.addEventListener('click', () => {
-      activeFilter = chip.dataset.filter;
+    chip.addEventListener('click', async () => {
+      const next = chip.dataset.filter;
+      const wantArchived = next === 'archived';
+      activeFilter = wantArchived ? 'all' : next;
+      const needsReload = wantArchived !== showArchived;
+      showArchived = wantArchived;
       casesPage = 1;
       document.querySelectorAll('.chip[data-filter]').forEach(c => {
         const selected = c === chip;
         c.classList.toggle('active', selected);
         c.setAttribute('aria-pressed', String(selected));
       });
-      paintRows();
+      if (needsReload) await refresh();
+      else paintRows();
     });
   });
 
@@ -477,6 +496,7 @@ function openActions(id, anchorEl) {
   document.getElementById('kebab-menu-root')?.remove();
 
   const isDelivered = c.status === 'delivered';
+  const archived = Boolean(c.archived_at);
 
   const menu = document.createElement('div');
   menu.id = 'kebab-menu-root';
@@ -484,14 +504,14 @@ function openActions(id, anchorEl) {
   menu.innerHTML = `
     <div class="kebab-backdrop"></div>
     <div class="kebab-sheet">
-      <button class="kebab-action" data-action="edit">
+      ${archived ? '' : `<button class="kebab-action" data-action="edit">
         <span>Edit case</span>
       </button>
       <button class="kebab-action" data-action="deliver">
         <span>${isDelivered ? 'Reopen case' : 'Manage production & delivery'}</span>
-      </button>
-      <button class="kebab-action danger" data-action="delete">
-        <span>Delete</span>
+      </button>`}
+      <button class="kebab-action ${archived ? '' : 'danger'}" data-action="archive">
+        <span>${archived ? 'Restore case' : 'Archive case'}</span>
       </button>
     </div>
   `;
@@ -502,12 +522,12 @@ function openActions(id, anchorEl) {
 
   menu.querySelector('.kebab-backdrop').addEventListener('click', close);
 
-  menu.querySelector('[data-action="edit"]').onclick = () => {
+  menu.querySelector('[data-action="edit"]')?.addEventListener('click', () => {
     close();
     openEdit(c.id);
-  };
+  });
 
-  menu.querySelector('[data-action="deliver"]').onclick = async () => {
+  menu.querySelector('[data-action="deliver"]')?.addEventListener('click', async () => {
     close();
     if (!isDelivered) {
       window.location.hash = '#/production';
@@ -518,24 +538,43 @@ function openActions(id, anchorEl) {
     if (error) { notify(error.message, { type: 'error' }); return; }
     notify('Case reopened');
     await refresh();
-  };
+  });
 
-  menu.querySelector('[data-action="delete"]').onclick = () => {
+  menu.querySelector('[data-action="archive"]').onclick = () => {
     close();
-    confirmDelete(c);
+    toggleArchive(c);
   };
 }
 
-// ================= CONFIRM DELETE =================
-async function confirmDelete(c) {
+// ================= ARCHIVE / RESTORE =================
+// A case with any recorded history can never be deleted (the database keeps
+// production, QC, dispatch and delivery rows pointing at it), so cases are
+// archived instead: they leave the working lists and invoicing, history stays.
+async function toggleArchive(c) {
+  const restoring = Boolean(c.archived_at);
   const confirmed = await showConfirm(
-    `This will permanently remove ${c.doctor_name}'s case from ${fmtShort(c.received_date)}. This cannot be undone.`,
-    { title: 'Delete this case?', confirmLabel: 'Delete permanently', danger: true },
+    restoring
+      ? `Restore ${c.doctor_name}'s case from ${fmtShort(c.received_date)} back into the working lists?`
+      : `Archive ${c.doctor_name}'s case from ${fmtShort(c.received_date)}? It leaves the working lists and invoicing, but every record is kept and it can be restored later.`,
+    {
+      title: restoring ? 'Restore this case?' : 'Archive this case?',
+      confirmLabel: restoring ? 'Restore case' : 'Archive case',
+      danger: !restoring,
+    },
   );
   if (!confirmed) return;
-  const { error } = await supabase.from('cases').delete().eq('id', c.id);
-  if (error) { notify(error.message, { type: 'error' }); return; }
-  notify('Case deleted');
+
+  const { error } = restoring
+    ? await supabase.rpc('restore_case', { p_case_id: c.id })
+    : await supabase.rpc('archive_case', { p_case_id: c.id, p_reason: null });
+
+  if (error) {
+    notify(isMissingRpcError(error)
+      ? 'Archiving needs the latest database update (sql/20261227090000_case_write_rpcs_and_archive.sql). Nothing was changed.'
+      : error.message, { type: 'error' });
+    return;
+  }
+  notify(restoring ? 'Case restored' : 'Case archived');
   await refresh();
 }
 
@@ -633,9 +672,11 @@ function renderDetail(c) {
 
         <div class="case-modal-badges">
           <span class="badge badge-${st.cls}">${st.label}</span>
-          ${!c.payment_status
-            ? `<span class="badge badge-warning">Unpaid</span>`
-            : `<span class="badge badge-success">Paid</span>`}
+          ${c.archived_at
+            ? '<span class="badge">Archived</span>'
+            : c.invoice_id
+              ? '<span class="badge badge-success">Invoiced</span>'
+              : '<span class="badge badge-warning">Not invoiced</span>'}
         </div>
 
         <div class="detail-grid">
@@ -683,8 +724,10 @@ function renderDetail(c) {
           ${c.status !== 'delivered'
             ? `<button class="btn-primary" id="detail-production">Open Production</button>`
             : !isReadOnly ? `<button class="btn-ghost" id="detail-reopen">Reopen</button>` : ''}
-          ${isReadOnly ? '' : `<button class="btn-ghost" id="detail-edit">Edit</button>
-          <button class="btn-ghost danger" id="detail-delete">Delete</button>`}
+          ${isReadOnly ? '' : c.archived_at
+            ? `<button class="btn-ghost" id="detail-archive">Restore</button>`
+            : `<button class="btn-ghost" id="detail-edit">Edit</button>
+          <button class="btn-ghost danger" id="detail-archive">Archive</button>`}
         </div>
         <p class="auth-msg" id="detail-msg"></p>
       </div>
@@ -733,7 +776,7 @@ function wireDetail(c) {
   });
 
   root.querySelector('#detail-edit')?.addEventListener('click', () => openEdit(c.id));
-  root.querySelector('#detail-delete')?.addEventListener('click', () => { root.innerHTML = ''; confirmDelete(c); });
+  root.querySelector('#detail-archive')?.addEventListener('click', () => { root.innerHTML = ''; toggleArchive(c); });
 }
 
 // ================= EDIT MODAL =================
@@ -809,9 +852,11 @@ function renderEditForm(c) {
           <div class="form-section">
             <div class="section-head">
               <h4>Stages</h4>
-              <button type="button" class="btn-ghost" id="edit-add-stage">+ Add stage</button>
+              ${c.invoice_id ? '' : '<button type="button" class="btn-ghost" id="edit-add-stage">+ Add stage</button>'}
             </div>
-            <p class="case-edit-price-note">Saved stage prices stay unchanged unless you choose a current catalog price.</p>
+            ${c.invoice_id
+              ? '<p class="case-edit-price-note">This case is already on an invoice, so its stages are locked. Void or correct the invoice to change what was billed.</p>'
+              : '<p class="case-edit-price-note">Saved stage prices stay unchanged unless you choose a current catalog price.</p>'}
             <div id="edit-stages">${stageRows}</div>
             <div class="case-total-row"><span>Case total</span><b id="edit-total">${formatMoney(0)}</b></div>
           </div>
@@ -930,31 +975,44 @@ function wireEdit(c) {
     const saveBtn = root.querySelector('#edit-save');
     saveBtn.disabled = true; saveBtn.textContent = 'Saving…';
 
-    const { error: upErr } = await supabase.from('cases').update({
+    const header = {
       received_date:      root.querySelector('#e-received').value,
       delivery_date:      root.querySelector('#e-delivery').value || null,
-      doctor_id:          root.querySelector('#e-doctor').value,
+      doctor_id:          root.querySelector('#e-doctor').value || null,
       doctor_name:        root.querySelector('#e-doctor').selectedOptions[0]?.dataset.name ?? '',
       patient_identifier: root.querySelector('#e-patient').value.trim() || null,
       tray_id:            root.querySelector('#e-tray').value || null,
       arch:               archUnits.arch(),
       tooth_units:        archUnits.units(),
-    }).eq('id', c.id);
+    };
+    // Stages of an invoiced case are frozen by the database as well.
+    const stagePayload = c.invoice_id ? null : newStages;
 
-    if (upErr) {
-      msg.textContent = upErr.message; msg.className = 'auth-msg error';
-      notify(upErr.message, { type: 'error' });
-      saveBtn.disabled = false; saveBtn.textContent = 'Save changes'; return;
-    }
+    const restoreButton = () => { saveBtn.disabled = false; saveBtn.textContent = 'Save changes'; };
+    const { error: saveError } = await supabase.rpc('update_case_with_stages', {
+      p_case_id: c.id,
+      p_case: header,
+      p_stages: stagePayload,
+    });
 
-    await supabase.from('case_stages').delete().eq('case_id', c.id);
-    const { error: insErr } = await supabase.from('case_stages')
-      .insert(newStages.map(s => ({ ...s, case_id: c.id })));
-
-    if (insErr) {
-      msg.textContent = insErr.message; msg.className = 'auth-msg error';
-      notify(insErr.message, { type: 'error' });
-      saveBtn.disabled = false; saveBtn.textContent = 'Save changes'; return;
+    if (saveError) {
+      if (!isMissingRpcError(saveError)) {
+        msg.textContent = saveError.message; msg.className = 'auth-msg error';
+        notify(saveError.message, { type: 'error' });
+        restoreButton(); return;
+      }
+      // Database without the new function: save the case details only, and never
+      // delete saved stages before the replacements are known to be stored.
+      const { error: headerError } = await supabase.from('cases').update(header).eq('id', c.id);
+      if (headerError) {
+        msg.textContent = headerError.message; msg.className = 'auth-msg error';
+        notify(headerError.message, { type: 'error' });
+        restoreButton(); return;
+      }
+      root.innerHTML = '';
+      notify('Case details saved. Stage changes need the latest database update.');
+      await refresh();
+      return;
     }
 
     root.innerHTML = '';
@@ -1290,29 +1348,46 @@ export function wireNewCase() {
       const { data: { user: signedInUser }, error: userError } = await supabase.auth.getUser();
       if (userError || !signedInUser) throw new Error(userError?.message || 'Your session expired. Sign in again.');
 
-      const { data: caseRow, error: caseErr } = await supabase.from('cases').insert({
-        ...(document.body.classList.contains('is-reception') ? { created_by: signedInUser.id } : {}),
+      const casePayload = {
         received_date:      document.getElementById('f-received').value,
         delivery_date:      document.getElementById('f-delivery').value || null,
-        doctor_id:          doctorSelect.value,
+        doctor_id:          doctorSelect.value || null,
         doctor_name:        doctorSelect.selectedOptions[0]?.dataset.name ?? '',
         patient_identifier: document.getElementById('f-patient').value.trim() || null,
         tray_id:            document.getElementById('f-tray').value || null,
         arch:               archUnits.arch(),
         tooth_units:        archUnits.units(),
         notes:              document.getElementById('f-notes').value.trim() || null,
-        status:             'in-queue',
-        payment_status:     false,
-      }).select().single();
-      if (caseErr) throw new Error(caseErr.message);
+      };
+      const stagePayload = stages.map((st, index) => ({ ...st, position: index }));
 
-      const { error: stageErr } = await supabase.from('case_stages')
-        .insert(stages.map(s => ({ ...s, case_id: caseRow.id })));
-      if (stageErr) {
-        const { error: cleanupError } = await supabase.from('cases').delete().eq('id', caseRow.id);
-        throw new Error(cleanupError
-          ? `${stageErr.message} The case row could not be rolled back and may need admin cleanup.`
-          : stageErr.message);
+      // One transaction: the case and its stages are saved together or not at all.
+      const { error: createError } = await supabase.rpc('create_case_with_stages', {
+        p_case: casePayload,
+        p_stages: stagePayload,
+      });
+      if (createError && !isMissingRpcError(createError)) throw new Error(createError.message);
+
+      if (createError) {
+        // Older database without the function: save the case, then the stages,
+        // and leave a visible note if the stages did not survive.
+        const { data: caseRow, error: caseErr } = await supabase.from('cases').insert({
+          ...casePayload,
+          ...(document.body.classList.contains('is-reception') ? { created_by: signedInUser.id } : {}),
+          status: 'in-queue',
+        }).select().single();
+        if (caseErr) throw new Error(caseErr.message);
+
+        const { error: stageErr } = await supabase.from('case_stages')
+          .insert(stages.map(st => ({ ...st, case_id: caseRow.id })));
+        if (stageErr) {
+          // A case row can never be deleted once its audit event exists, so mark it
+          // visibly instead of pretending the intake never happened.
+          await supabase.from('cases')
+            .update({ notes: `Incomplete intake: stages were not saved (${stageErr.message}). Re-enter the stages or archive this case.` })
+            .eq('id', caseRow.id);
+          throw new Error(`${stageErr.message} The case itself was saved — find it in the case list and re-enter its stages.`);
+        }
       }
 
       casesPage = 1;

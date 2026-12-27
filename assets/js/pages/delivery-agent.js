@@ -1,5 +1,7 @@
 import { supabase } from '../supabase.js?v=20261212-ui';
 import { notify } from '../ui-feedback.js?v=20261220-onyx-dismiss';
+import { showPrompt } from '../modal-dialogs.js?v=20261212-modal-system-1';
+import { isMissingRpcError } from '../db-capabilities.js?v=20261227-money';
 
 let selectedDate = '';
 let stops = [];
@@ -30,10 +32,17 @@ function renderTask(stop, type, status, count) {
   const isDelivery = type === 'delivery';
   const label = isDelivery ? `Deliver ${count} case${count === 1 ? '' : 's'}` : 'Collect clinic pickup';
   const finished = status === 'completed';
+  const failed = status === 'failed';
   const actionLabel = isDelivery ? 'Mark delivered' : 'Mark picked up';
-  return `<div class="delivery-agent-task ${finished ? 'is-complete' : ''}">
-    <span class="delivery-task-label"><span class="delivery-task-check" aria-hidden="true">${finished ? '✓' : ''}</span><span><b>${label}</b><small>${finished ? (isDelivery ? 'Delivered' : 'Picked up') : 'Ready to complete'}</small></span></span>
-    ${finished ? '<span class="delivery-task-done">Complete</span>' : `<button class="delivery-task-complete" type="button" data-stop-action="complete" data-stop-id="${esc(stop.stop_id)}" data-task-type="${type}" aria-label="${actionLabel} for ${esc(stop.clinic_name || stop.doctor_name)}">${actionLabel}</button>`}
+  const stateText = finished
+    ? (isDelivery ? 'Delivered' : 'Picked up')
+    : failed ? 'Could not deliver' : 'Ready to complete';
+  const failButton = isDelivery && !finished && !failed
+    ? `<button class="delivery-task-fail" type="button" data-stop-fail="${esc(stop.stop_id)}" aria-label="Record that ${esc(stop.clinic_name || stop.doctor_name)} could not be delivered">Could not deliver</button>`
+    : '';
+  return `<div class="delivery-agent-task ${finished ? 'is-complete' : ''} ${failed ? 'is-failed' : ''}">
+    <span class="delivery-task-label"><span class="delivery-task-check" aria-hidden="true">${finished ? '✓' : failed ? '!' : ''}</span><span><b>${label}</b><small>${stateText}${failed && stop.delivery_note ? ` · ${esc(stop.delivery_note)}` : ''}</small></span></span>
+    ${finished ? '<span class="delivery-task-done">Complete</span>' : failed ? '<span class="delivery-task-done">Failed</span>' : `<button class="delivery-task-complete" type="button" data-stop-action="complete" data-stop-id="${esc(stop.stop_id)}" data-task-type="${type}" aria-label="${actionLabel} for ${esc(stop.clinic_name || stop.doctor_name)}">${actionLabel}</button>${failButton}`}
   </div>`;
 }
 
@@ -48,7 +57,9 @@ function renderStop(stop) {
 
 function runProgress(run) {
   const tasks = run.stops.flatMap(stop => [stop.delivery_status, stop.pickup_status].filter(Boolean));
-  return { total: tasks.length, completed: tasks.filter(status => status === 'completed').length, pending: tasks.filter(status => status !== 'completed').length };
+  const completed = tasks.filter(status => status === 'completed').length;
+  const failed = tasks.filter(status => status === 'failed').length;
+  return { total: tasks.length, completed, failed, pending: tasks.length - completed - failed };
 }
 
 function renderRun(runId, run) {
@@ -57,7 +68,7 @@ function renderRun(runId, run) {
   const bulkLabel = pickupPending ? 'Complete all tasks' : 'Mark all delivered';
   const runStatus = run.status === 'completed' ? 'Completed' : 'In progress';
   return `<section class="delivery-agent-run" data-run-id="${esc(runId)}">
-    <header class="delivery-agent-run-heading"><div><span class="delivery-run-eyebrow">${esc(run.date ? new Date(`${run.date}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' }) : 'Delivery route')}</span><h2>${runStatus}</h2><p>${run.stops.length} clinic stop${run.stops.length === 1 ? '' : 's'} · ${progress.completed} of ${progress.total} tasks complete</p></div><span class="delivery-run-status ${run.status === 'completed' ? 'is-complete' : 'is-active'}">${runStatus}</span></header>
+    <header class="delivery-agent-run-heading"><div><span class="delivery-run-eyebrow">${esc(run.date ? new Date(`${run.date}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' }) : 'Delivery route')}</span><h2>${runStatus}</h2><p>${run.stops.length} clinic stop${run.stops.length === 1 ? '' : 's'} · ${progress.completed} of ${progress.total} tasks complete${progress.failed ? ` · ${progress.failed} failed` : ''}</p></div><span class="delivery-run-status ${run.status === 'completed' ? 'is-complete' : 'is-active'}">${runStatus}</span></header>
     ${progress.pending ? `<div class="delivery-run-bulk"><div><b>${progress.pending} task${progress.pending === 1 ? '' : 's'} remaining</b><small>Finish the whole route in one action.</small></div><button class="delivery-task-complete delivery-task-complete-all" type="button" data-complete-run="${esc(runId)}">${bulkLabel}</button></div>` : '<p class="delivery-run-finished">All tasks on this route are complete.</p>'}
     <div class="delivery-agent-stop-list">${run.stops.sort((a,b) => a.stop_order-b.stop_order).map(renderStop).join('')}</div>
   </section>`;
@@ -181,6 +192,28 @@ export function wireDeliveryAgent() {
         return;
       }
       notify('All route tasks completed');
+      root.innerHTML = await renderDeliveryAgent();
+      window.dispatchEvent(new Event('carnix:data-changed'));
+      return;
+    }
+    const failButton = event.target.closest('[data-stop-fail]');
+    if (failButton) {
+      const reason = await showPrompt(
+        'Tell dispatch what happened (for example: clinic closed, nobody to receive, wrong address).',
+        { title: 'Could not deliver', confirmLabel: 'Record failure', placeholder: 'Reason' },
+      );
+      if (reason === null) return;
+      if (!String(reason).trim()) { notify('A short reason is needed so dispatch can act on it.', { type: 'error' }); return; }
+      failButton.disabled = true;
+      const { error } = await supabase.rpc('fail_delivery_stop', { p_stop_id: failButton.dataset.stopFail, p_reason: String(reason).trim() });
+      if (error) {
+        failButton.disabled = false;
+        notify(isMissingRpcError(error)
+          ? 'Recording a failed delivery needs the latest database update (sql/20261227091000_delivery_failure_and_stop_outcomes.sql).'
+          : error.message || 'Could not record the failed delivery.', { type: 'error' });
+        return;
+      }
+      notify('Delivery failure recorded. Dispatch has been told.');
       root.innerHTML = await renderDeliveryAgent();
       window.dispatchEvent(new Event('carnix:data-changed'));
       return;

@@ -21,13 +21,34 @@ A read-only audit first established the live CARNIX schema. With the user's expl
 - **Phase 3 billing/payments:** [`docs/phase-3-billing-payments-plan.md`](docs/phase-3-billing-payments-plan.md). Atomic invoice creation, the append-only manual payment/refund ledger, voiding, and token-scoped public invoice links are implemented and applied to Supabase `main` (PR #56). The product decision is direct cash/bank receipt recording only; no payment provider is in scope for now. Real-account browser/API verification remains outstanding.
 - **Important:** the new migration entries establish a history for these seven Phase 2 changes only. The older live schema/migration provenance is still incomplete; no one should treat `001_schema.sql` and `002_seed_price_list.sql` as a complete production setup.
 
+## Update 2026-12-27 — money, case writes, archive, dead ends
+
+Five fixes from the audit are implemented in this branch. Full detail is in [`FIX-NOTES.md`](FIX-NOTES.md); the short version:
+
+- **Money now comes from one place.** `assets/js/finance.js` reads `invoices`, the append-only `payments` ledger and the existing `invoice_payment_summaries` RPC. Financial Reports shows *Collected* (real receipts) instead of the case-level `payment_status` flag, which the database refuses to set on new cases and which nothing ever cleared. The Dashboard's "Unpaid" tile is replaced by *Outstanding* (money owed on invoices). The retired flag is no longer read anywhere; it remains in the schema for old rows.
+- **Case writes are atomic.** `create_case_with_stages(jsonb, jsonb)` and `update_case_with_stages(uuid, jsonb, jsonb)` create or edit a case and its priced stages in one transaction. Editing no longer deletes the saved stages first.
+- **Cases are archived, not deleted.** `archive_case(uuid, text)` / `restore_case(uuid)` plus a soft `cases.archived_at`. Archived cases leave the Cases list, the Dashboard totals and invoice matching, and are reachable through the new "Archived" filter. Hard delete is gone from the UI because the schema refuses it once any history exists.
+- **Dead ends removed.** "Return to production" for a case held in Quality check, "Could not deliver" (with a reason) for delivery agents, and a real "Forgot your password?" flow (`/reset-password.html`).
+- **The technician's My Work card shows the arch and tooth numbers** (the data was already in `get_my_production_work()`; the card simply never printed it).
+
+**Two migrations must be applied to Supabase before the database-side parts take effect:**
+
+| File | What it adds |
+|---|---|
+| `sql/20261227090000_case_write_rpcs_and_archive.sql` | atomic case create/update, `archived_at`, archive/restore |
+| `sql/20261227091000_delivery_failure_and_stop_outcomes.sql` | `delivery_stops.delivery_status = 'failed'`, `delivery_note`, `fail_delivery_stop()`, failed-aware `complete_delivery_run()` |
+
+Both are forward-only `BEGIN; … COMMIT;` files. Until they are applied, the app still works: the pages detect the missing functions and either fall back to the previous write path (case create/edit) or explain that the database update is needed (archive, failed delivery). The `archived_at`-dependent filters switch themselves off via `assets/js/db-capabilities.js`.
+
+Also required for the password reset email: add `<your-site>/reset-password.html` to **Supabase → Authentication → URL configuration → Redirect URLs**.
+
 ## Product areas
 
 The authenticated workspace is routed with URL hashes from `app.html`:
 
 | Route | Screen | Main purpose | UI access |
 |---|---|---|---|
-| `#/` | Dashboard | Operational totals, recent case volume, due-soon and overdue work | Admin and technician |
+| `#/` | Dashboard | Operational totals, recent case volume, due-soon and overdue work, outstanding money (management only) | Admin and technician |
 | `#/cases` | Cases | Search/filter the case list and inspect case details | Admin and technician |
 | `#/cases/new` | New case | Register a case and add one or more priced stages | Admin and technician |
 | `#/production` | Production & dispatch | Manage production tasks, submit QC, and create/track manual dispatch runs | Admin and technician |

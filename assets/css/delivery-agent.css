@@ -39,6 +39,11 @@
 .delivery-task-complete { display: inline-flex; min-height: 38px; flex: none; align-items: center; justify-content: center; padding: 8px 11px; border: 1px solid var(--primary); border-radius: 8px; background: var(--primary); color: #fff; font: inherit; font-size: 10px; font-weight: 750; cursor: pointer; }
 .delivery-task-complete:hover { border-color: var(--primary-dark); background: var(--primary-dark); }
 .delivery-task-complete-all { min-width: 148px; }
+.delivery-task-fail { display: inline-flex; min-height: 38px; flex: none; align-items: center; justify-content: center; padding: 8px 11px; border: 1px solid color-mix(in srgb,var(--danger) 35%,var(--border)); border-radius: 8px; background: var(--surface); color: var(--danger); font: inherit; font-size: 10px; font-weight: 700; cursor: pointer; }
+.delivery-task-fail:hover { background: var(--danger-soft, #fdecea); }
+.delivery-task-fail:disabled { opacity: .55; cursor: wait; }
+.delivery-agent-task.is-failed { border-color: color-mix(in srgb,var(--danger) 30%,var(--border)); }
+.delivery-agent-task.is-failed .delivery-task-check { background: var(--danger); color: #fff; }
 .delivery-run-finished { padding: 9px 11px; border-radius: 8px; background: var(--success-soft); color: var(--success); font-size: 10px; font-weight: 700; }
 .delivery-agent-stop-list { display: grid; gap: 8px; }
 .delivery-agent-stop { display: grid; grid-template-columns: 30px minmax(0,1fr); gap: 10px; min-width: 0; padding: 11px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); box-shadow: 0 2px 8px rgb(22 39 61 / 3%); }

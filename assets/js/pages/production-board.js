@@ -110,6 +110,9 @@ function caseAction(item) {
   if (item.status === 'returned' && canStartWork()) return `<button type="button" class="prod-action prod-action-primary" data-case-status="in-production" data-case-id="${esc(item.id)}">Return to production</button>`;
   if (item.status === 'delivery-failed' && canResolveDelivery()) return `<button type="button" class="prod-action prod-action-secondary" data-case-status="returned" data-case-id="${esc(item.id)}">Mark returned</button>`;
   if (item.status === 'in-production' && canStartWork()) return `<button type="button" class="prod-action prod-action-primary" data-case-status="quality-check" data-case-id="${esc(item.id)}">Send to quality check</button>`;
+  // A case that fails review has to go back to the bench; without this it could
+  // only ever be passed or left sitting in Quality check.
+  if (item.status === 'quality-check' && canReviewQc()) return `<button type="button" class="prod-action prod-action-secondary" data-qc-return-case="${esc(item.id)}">Return to production</button>`;
   return '';
 }
 
@@ -131,7 +134,7 @@ function renderBulkActions() {
     const selected = selectedQcCases();
     const allSelected = eligible.length > 0 && eligible.every(item => selectedCaseIds.has(item.id));
     if (!matching.length && !selected.length) return '';
-    return `<section class="prod-bulk-bar prod-qc-bulk-bar" aria-label="Bulk quality check"><div class="prod-bulk-selection"><button type="button" class="prod-bulk-select-all" data-bulk-select-all>${allSelected ? 'Clear selection' : matching.length > BULK_SELECTION_LIMIT ? `Select first ${BULK_SELECTION_LIMIT} cases (${matching.length} total)` : `Select all cases (${eligible.length})`}</button><span>${selected.length} selected</span></div><div class="prod-bulk-buttons"><button type="button" class="prod-action prod-action-primary" data-qc-bulk-pass ${selected.length ? '' : 'disabled'}>Pass${selected.length ? ` (${selected.length})` : ''}</button><button type="button" class="prod-action prod-action-secondary" data-qc-bulk-review ${selected.length ? '' : 'disabled'}>Review / reject${selected.length ? ` (${selected.length})` : ''}</button></div></section>`;
+    return `<section class="prod-bulk-bar prod-qc-bulk-bar" aria-label="Bulk quality check"><div class="prod-bulk-selection"><button type="button" class="prod-bulk-select-all" data-bulk-select-all>${allSelected ? 'Clear selection' : matching.length > BULK_SELECTION_LIMIT ? `Select first ${BULK_SELECTION_LIMIT} cases (${matching.length} total)` : `Select all cases (${eligible.length})`}</button><span>${selected.length} selected</span></div><div class="prod-bulk-buttons"><button type="button" class="prod-action prod-action-primary" data-qc-bulk-pass ${selected.length ? '' : 'disabled'}>Pass${selected.length ? ` (${selected.length})` : ''}</button><button type="button" class="prod-action prod-action-secondary" data-qc-bulk-review ${selected.length ? '' : 'disabled'}>Review / reject${selected.length ? ` (${selected.length})` : ''}</button><button type="button" class="prod-action prod-action-secondary" data-qc-bulk-return ${selected.length ? '' : 'disabled'}>Return to production${selected.length ? ` (${selected.length})` : ''}</button></div></section>`;
   }
   if (!canStartWork()) return '';
   const matching = matchingBulkCases();
@@ -155,7 +158,7 @@ function renderMyWork() {
   const mine = productionTasks.filter(task => task.assigned_to === currentUserId && task.status !== 'completed');
   const rows = [...mine].sort((a,b) => (a.status === 'blocked' ? -1 : 0) - (b.status === 'blocked' ? -1 : 0) || a.created_at.localeCompare(b.created_at));
   const caseById = new Map(cases.map(item => [item.id, item]));
-  return `<section class="prod-my-work"><header><div><span class="page-kicker">MY WORK</span><h2>Your assigned production tasks</h2><p>Update progress on tasks assigned to you. Blocked work stays visible until it is resolved.</p></div><span class="prod-lane-count">${rows.length}</span></header><div class="prod-my-work-list">${rows.map(task => { const item = caseById.get(task.case_id); const next = task.status === 'pending' || task.status === 'blocked' ? 'in-progress' : 'completed'; return `<article class="prod-my-task"><div><span class="prod-case-status ${task.status === 'blocked' ? 'is-blocked' : ''}">${esc(statusText(task.status))}</span><h3>${esc(task.title)}</h3><p>${esc(item?.doctor_name || 'Clinic')} · ${esc(item?.patient_identifier || `Case ${task.case_id.slice(0,8)}`)}</p>${task.blocked_reason ? `<p class="prod-task-reason">${esc(task.blocked_reason)}</p>` : ''}<small>${esc((item?.case_stages || []).map(stage => stage.case_type || stage.label).filter(Boolean).join(' · ') || 'Production work')} · Due ${esc(dateText(item?.delivery_date))}</small></div><div class="prod-my-task-actions">${currentRole() === 'tech' ? '' : `<a class="prod-action prod-action-secondary" href="#/production?case=${encodeURIComponent(task.case_id)}">Case details</a>`}${task.status === 'pending' ? `<button class="prod-action prod-action-primary" data-my-task-status="in-progress" data-task-id="${esc(task.id)}">Start task</button>` : ''}${task.status === 'in-progress' ? `<button class="prod-action prod-action-secondary" data-my-task-block="${esc(task.id)}">Block</button><button class="prod-action prod-action-primary" data-my-task-status="completed" data-task-id="${esc(task.id)}">Complete</button>` : ''}${task.status === 'blocked' ? `<button class="prod-action prod-action-secondary" data-my-task-status="in-progress" data-task-id="${esc(task.id)}">Resume</button>` : ''}</div></article>`; }).join('') || '<div class="prod-lane-empty"><b>No assigned tasks waiting</b><span>When a production lead assigns work to you, it will appear here.</span></div>'}</div></section>`;
+  return `<section class="prod-my-work"><header><div><span class="page-kicker">MY WORK</span><h2>Your assigned production tasks</h2><p>Update progress on tasks assigned to you. Blocked work stays visible until it is resolved.</p></div><span class="prod-lane-count">${rows.length}</span></header><div class="prod-my-work-list">${rows.map(task => { const item = caseById.get(task.case_id); const next = task.status === 'pending' || task.status === 'blocked' ? 'in-progress' : 'completed'; return `<article class="prod-my-task"><div><span class="prod-case-status ${task.status === 'blocked' ? 'is-blocked' : ''}">${esc(statusText(task.status))}</span><h3>${esc(task.title)}</h3><p>${esc(item?.doctor_name || 'Clinic')} · ${esc(item?.patient_identifier || `Case ${task.case_id.slice(0,8)}`)}</p>${archSummary(item) ? `<p class="prod-case-arch-units">${esc(archSummary(item))}</p>` : ''}${task.blocked_reason ? `<p class="prod-task-reason">${esc(task.blocked_reason)}</p>` : ''}<small>${esc((item?.case_stages || []).map(stage => stage.case_type || stage.label).filter(Boolean).join(' · ') || 'Production work')} · Due ${esc(dateText(item?.delivery_date))}</small></div><div class="prod-my-task-actions">${currentRole() === 'tech' ? '' : `<a class="prod-action prod-action-secondary" href="#/production?case=${encodeURIComponent(task.case_id)}">Case details</a>`}${task.status === 'pending' ? `<button class="prod-action prod-action-primary" data-my-task-status="in-progress" data-task-id="${esc(task.id)}">Start task</button>` : ''}${task.status === 'in-progress' ? `<button class="prod-action prod-action-secondary" data-my-task-block="${esc(task.id)}">Block</button><button class="prod-action prod-action-primary" data-my-task-status="completed" data-task-id="${esc(task.id)}">Complete</button>` : ''}${task.status === 'blocked' ? `<button class="prod-action prod-action-secondary" data-my-task-status="in-progress" data-task-id="${esc(task.id)}">Resume</button>` : ''}</div></article>`; }).join('') || '<div class="prod-lane-empty"><b>No assigned tasks waiting</b><span>When a production lead assigns work to you, it will appear here.</span></div>'}</div></section>`;
 }
 
 function renderCaseCard(item) {
@@ -305,6 +308,28 @@ async function updateBulkStatus(button) {
   window.dispatchEvent(new Event('carnix:data-changed'));
 }
 
+async function returnCasesToProduction(ids, button) {
+  if (!ids.length) { notify('Select the cases to return first.', { type: 'error' }); return; }
+  const confirmed = await showConfirm(
+    `Return ${ids.length} case${ids.length === 1 ? '' : 's'} to production for more work? The QC review stays in the history.`,
+    { title: 'Return to production', confirmLabel: 'Return to production' },
+  );
+  if (!confirmed) return;
+  if (button) button.disabled = true;
+  const { data, error } = await supabase.rpc('update_production_status_bulk', { p_case_ids: ids, p_status: 'in-production' });
+  if (error) { if (button) button.disabled = false; notify(error.message || 'Could not return the selected cases.', { type: 'error' }); return; }
+  selectedCaseIds.clear();
+  notify(`${Number(data) || ids.length} case${ids.length === 1 ? '' : 's'} returned to production.`);
+  await loadCases();
+  const root = document.getElementById('app');
+  if (root && document.body.dataset.route === 'production') root.innerHTML = renderBoard();
+  window.dispatchEvent(new Event('carnix:data-changed'));
+}
+
+async function returnQcToProduction(button) {
+  await returnCasesToProduction(selectedQcCases().map(item => item.id), button);
+}
+
 async function passSelectedQc(button) {
   const rows = selectedQcCases();
   const ids = rows.map(item => item.id);
@@ -411,6 +436,10 @@ export function wireProductionBoard() {
     }
     const bulkStatus = event.target.closest('[data-bulk-status]');
     if (bulkStatus) { await updateBulkStatus(bulkStatus); return; }
+    const qcBulkReturn = event.target.closest('[data-qc-bulk-return]');
+    if (qcBulkReturn) { await returnQcToProduction(qcBulkReturn); return; }
+    const qcReturnCase = event.target.closest('[data-qc-return-case]');
+    if (qcReturnCase) { await returnCasesToProduction([qcReturnCase.dataset.qcReturnCase], qcReturnCase); return; }
     const override = event.target.closest('[data-qc-override]');
     if (override) { await overrideQc(override); return; }
     const view = event.target.closest('[data-board-view]');

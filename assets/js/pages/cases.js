@@ -26,7 +26,7 @@ async function loadData() {
   const [{ data: prices }, { data: doctorRows, error: doctorsError }, { data: trayRows, error: traysError }] = await Promise.all([
     supabase.from('price_list').select('id, case_type, label, price').eq('active', true).order('case_type'),
     supabase.from('doctors').select('id, doctor_code, name, clinic_name').eq('active', true).order('name'),
-    supabase.from('dispatch_trays').select('id,tray_code,active').order('tray_code'),
+    supabase.from('dispatch_trays').select('id,tray_code,day_of_month,active').order('tray_code'),
   ]);
   if (doctorsError) throw doctorsError;
   if (traysError) throw traysError;
@@ -45,6 +45,29 @@ function isOverdue(c) {
   if (!c.delivery_date) return false;
   if (['delivered', 'complete'].includes(c.status)) return false;
   return new Date(c.delivery_date) < new Date(today());
+}
+
+function renderDayTraySortBar() {
+  const host = document.getElementById('day-tray-sort');
+  if (!host) return;
+  const active = allCases.filter(c => c.delivery_date && ['in-queue','received','in-production','quality-check','ready-for-dispatch'].includes(c.status));
+  const dates = [...new Set(active.map(c => c.delivery_date))].sort();
+  const selectedDate = host.querySelector('#tray-sort-date')?.value || dates[0] || '';
+  const selectedCases = active.filter(c => c.delivery_date === selectedDate);
+  const day = selectedDate ? Number(selectedDate.slice(8,10)) : 0;
+  const availableTrays = caseTrays.filter(t => t.active && Number(t.day_of_month) === day);
+  const selected = new Set([...host.querySelectorAll('[data-sort-case]:checked')].map(el => el.value));
+  host.innerHTML = `
+    <section class="neu-card" style="padding:16px;margin:16px 0" aria-label="Sort cases into delivery day trays">
+      <div class="ops-page-heading" style="margin:0 0 10px"><div><h2 style="margin:0">Sort by outgoing day</h2><p style="margin:4px 0 0">Select cases with the same expected date, then file them in a matching reusable day tray (30 cases each).</p></div></div>
+      <div class="filter-row" style="margin:0 0 10px">
+        <label class="field"><span>Expected delivery date</span><select id="tray-sort-date" ${dates.length ? '' : 'disabled'}>${dates.map(d => `<option value="${escapeAttr(d)}" ${d===selectedDate?'selected':''}>${escapeHtml(new Date(`${d}T12:00:00`).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}))} · day ${Number(d.slice(8,10))}</option>`).join('')}</select></label>
+        <label class="field"><span>Physical tray</span><select id="tray-sort-tray" ${availableTrays.length?'':'disabled'}><option value="">${availableTrays.length?'Choose matching tray':'No active tray registered for day '+(day||'—')}</option>${availableTrays.map(t=>{const occupied=active.filter(c=>c.tray_id===t.id && c.delivery_date===selectedDate).length;return `<option value="${escapeAttr(t.id)}">${escapeHtml(t.tray_code)} · ${occupied}/30 · day ${day}</option>`}).join('')}</select></label>
+      </div>
+      ${selectedCases.length ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0"><button type="button" class="btn-ghost" data-tray-select-all>Select all ${selectedCases.length}</button><button type="button" class="btn-ghost" data-tray-clear>Clear</button><span class="badge badge-neutral" id="tray-selected-count">${selected.size} selected</span></div>
+      <div style="max-height:240px;overflow:auto;border:1px solid var(--border,#ddd);border-radius:10px;padding:8px">${selectedCases.map(c=>`<label style="display:flex;gap:10px;align-items:center;padding:8px;border-bottom:1px solid var(--border,#eee)"><input type="checkbox" data-sort-case value="${escapeAttr(c.id)}" ${selected.has(c.id)?'checked':''}><span><b>${escapeHtml(c.patient_identifier || 'Case')}</b> · ${escapeHtml(c.doctor_name || '')}<small style="display:block">${escapeHtml(c.case_type || c.status)}${c.tray_id?' · currently in '+escapeHtml(caseTrays.find(t=>t.id===c.tray_id)?.tray_code || 'a tray'):' · bulk intake'}</small></span></label>`).join('')}</div>
+      <div style="display:flex;align-items:center;gap:12px;margin-top:12px"><button type="button" class="btn-primary" data-tray-assign ${availableTrays.length?'':'disabled'}>Assign selected cases to tray</button><small>Over-capacity assignments are rejected; use another day tray.</small></div>` : '<p class="empty-row">No active cases with an expected delivery date.</p>'}
+    </section>`;
 }
 
 function computeStats(list) {
@@ -89,8 +112,9 @@ function doctorLabel(doctor) {
 function doctorOptions(selectedId = '') {
   return doctors.map(doctor => `<option value="${escapeAttr(doctor.id)}" data-name="${escapeAttr(doctor.name)}" ${doctor.id === selectedId ? 'selected' : ''}>${escapeHtml(doctorLabel(doctor))}</option>`).join('');
 }
-function trayOptions(selectedId = '', includeInactiveSelection = false) {
-  const options = caseTrays.filter(tray => tray.active || (includeInactiveSelection && tray.id === selectedId))
+function trayOptions(selectedId = '', includeInactiveSelection = false, deliveryDate = '') {
+  const day = deliveryDate ? Number(deliveryDate.slice(8,10)) : null;
+  const options = caseTrays.filter(tray => (tray.active || (includeInactiveSelection && tray.id === selectedId)) && (!day || Number(tray.day_of_month) === day))
     .map(tray => `<option value="${escapeAttr(tray.id)}" ${tray.id === selectedId ? 'selected' : ''}>${escapeHtml(tray.tray_code)}${tray.active ? '' : ' · inactive'}</option>`);
   return `<option value="">No tray assigned</option>${options.join('')}`;
 }
@@ -312,6 +336,8 @@ export async function renderCases() {
       ${statCard('Unpaid', formatMoney(s.unpaid), 'warning')}
     </div>
 
+    <div id="day-tray-sort"></div>
+
     <div class="filter-row">
       <div class="chips">
         <button type="button" class="chip ${activeFilter === 'all' ? 'active' : ''}" data-filter="all" aria-pressed="${activeFilter === 'all'}">All</button>
@@ -352,6 +378,7 @@ export async function renderCases() {
 }
 
 export function wireCases() {
+  renderDayTraySortBar();
   // Filters
   document.querySelectorAll('.chip[data-filter]').forEach(chip => {
     chip.addEventListener('click', () => {
@@ -380,7 +407,26 @@ export function wireCases() {
 
     // Row / kebab clicks — scoped to #app so it's GC'd when the page is replaced
   const appRoot = document.getElementById('app');
-  appRoot.addEventListener('click', (e) => {
+  appRoot.addEventListener('change', (e) => {
+    if (e.target.id === 'tray-sort-date') { renderDayTraySortBar(); return; }
+    if (e.target.matches('[data-sort-case]')) {
+      const count = document.getElementById('tray-selected-count');
+      if (count) count.textContent = `${document.querySelectorAll('[data-sort-case]:checked').length} selected`;
+    }
+  });
+  appRoot.addEventListener('click', async (e) => {
+    if (e.target.closest('[data-tray-select-all]')) { document.querySelectorAll('[data-sort-case]').forEach(el => { el.checked = true; }); const n=document.getElementById('tray-selected-count'); if(n)n.textContent=`${document.querySelectorAll('[data-sort-case]:checked').length} selected`; return; }
+    if (e.target.closest('[data-tray-clear]')) { document.querySelectorAll('[data-sort-case]').forEach(el => { el.checked = false; }); const n=document.getElementById('tray-selected-count'); if(n)n.textContent='0 selected'; return; }
+    if (e.target.closest('[data-tray-assign]')) {
+      const ids=[...document.querySelectorAll('[data-sort-case]:checked')].map(el=>el.value);
+      const trayId=document.getElementById('tray-sort-tray')?.value;
+      if (!ids.length || !trayId) { notify('Select cases and a matching day tray', {type:'error'}); return; }
+      if (ids.length>30) { notify('Select up to 30 cases per tray. Use another tray for overflow.', {type:'error'}); return; }
+      const button=e.target.closest('[data-tray-assign]'); button.disabled=true; button.textContent='Assigning…';
+      const {data,error}=await supabase.rpc('assign_cases_to_day_tray',{p_case_ids:ids,p_tray_id:trayId});
+      if(error) { notify(error.message,{type:'error'}); button.disabled=false; button.textContent='Assign selected cases to tray'; return; }
+      notify(`${data.assigned} cases assigned to ${data.tray_code}`); await refresh(); return;
+    }
     const clearFilters = e.target.closest('[data-clear-case-filters]');
     if (clearFilters) {
       clearTimeout(searchTimer);
@@ -755,7 +801,7 @@ function renderEditForm(c) {
               <label class="field"><span>Patient / Case ID</span>
                 <input type="text" id="e-patient" value="${escapeAttr(c.patient_identifier ?? '')}" /></label>
               <label class="field"><span>Assigned tray</span>
-                <select id="e-tray">${trayOptions(c.tray_id ?? '', true)}</select><small>Pre-assign a physical tray before dispatch (up to 30 cases).</small></label>
+                <select id="e-tray">${trayOptions(c.tray_id ?? '', true, c.delivery_date ?? '')}</select><small>Optional: only trays marked for the delivery day are shown.</small></label>
               ${renderArchUnitFields('e', c.arch ?? '', c.tooth_units ?? [])}
             </div>
           </div>
@@ -794,6 +840,12 @@ function wireEdit(c) {
   const stagesList = root.querySelector('#edit-stages');
   const totalEl = root.querySelector('#edit-total');
   const archUnits = wireArchUnitFields(root, 'e', c.tooth_units ?? []);
+  const editDelivery = root.querySelector('#e-delivery');
+  const editTray = root.querySelector('#e-tray');
+  editDelivery?.addEventListener('change', () => {
+    const keep = caseTrays.find(tray => tray.id === editTray?.value && Number(tray.day_of_month) === Number(editDelivery.value.slice(8,10)))?.id || '';
+    if (editTray) editTray.innerHTML = trayOptions(keep, true, editDelivery.value);
+  });
 
   function recalcTotals() {
     let total = 0;
@@ -914,6 +966,7 @@ function wireEdit(c) {
 // ================= REFRESH =================
 async function refresh() {
   await loadData();
+  renderDayTraySortBar();
   const s = computeStats(allCases);
   const statsRow = document.querySelector('.stats-row');
   if (statsRow) {
@@ -995,7 +1048,7 @@ export async function renderNewCase() {
               ${canManageDoctors ? '<button type="button" class="btn-ghost case-add-doctor" id="toggle-new-doctor">+ Add new doctor</button>' : ''}
             </div>
             <label class="field"><span>Assigned tray <small class="case-optional-label">Optional</small></span>
-              <select id="f-tray">${trayOptions()}</select><small>Choose where this case will be packed, or leave unassigned.</small></label>
+              <select id="f-tray">${trayOptions('', false, suggestedDeliveryDate)}</select><small>Usually leave in bulk intake; use the Cases date sorter to file batches into reusable day trays.</small></label>
             ${renderArchUnitFields('f')}
           </div>
           <details class="case-optional-details">
@@ -1047,6 +1100,12 @@ export function wireNewCase() {
   const totalEl = document.getElementById('case-total');
   const doctorSelect = document.getElementById('f-doctor');
   const archUnits = wireArchUnitFields(form, 'f');
+  const intakeDelivery = document.getElementById('f-delivery');
+  const intakeTray = document.getElementById('f-tray');
+  intakeDelivery?.addEventListener('change', () => {
+    const keep = caseTrays.find(tray => tray.id === intakeTray?.value && Number(tray.day_of_month) === Number(intakeDelivery.value.slice(8,10)))?.id || '';
+    if (intakeTray) intakeTray.innerHTML = trayOptions(keep, false, intakeDelivery.value);
+  });
   const doctorPanel = document.getElementById('new-doctor-panel');
   const doctorNameInput = document.getElementById('new-doctor-name');
   const doctorClinicInput = document.getElementById('new-doctor-clinic');

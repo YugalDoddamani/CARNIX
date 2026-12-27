@@ -51,15 +51,15 @@ test('Technician task updates retain state guards and case-only trigger fields a
   assert.match(migration, /existing audit triggers record it/i);
   assert.match(trayGuardFix, /IF TG_TABLE_NAME='cases' THEN[\s\S]*NEW\.tray_id IS DISTINCT FROM OLD\.tray_id[\s\S]*END IF;/);
   assert.match(app, /production-board\.js\?v=20261220-onyx-dismiss/);
-  assert.match(html, /app\.js\?v=20261220-dispatch-cleanup/);
+  assert.match(html, /app\.js\?v=20261220-day-tray-inventory/);
 });
 
 
 test('Technicians are confined to their own production work and cannot read financial or dispatch data', () => {
-  assert.match(app, /user\.role === 'tech' && key !== 'production'/);
+  assert.match(app, /user\.role === 'tech' && !\['production','inventory'\]\.includes\(key\)/);
   assert.match(app, /document\.body\.classList\.toggle\('is-tech', user\.role === 'tech'\)/);
   assert.match(app, /role === 'tech'[\s\S]*get_my_production_work/);
-  assert.match(appCss, /body\.is-tech \.nav-item:not\(\[data-route=\"production\"\]\)/);
+  assert.match(appCss, /body\.is-tech \.nav-item:not\(\[data-route=\"production\"\]\):not\(\[data-route=\"inventory\"\]\)/);
   assert.match(privacyMigration, /CREATE OR REPLACE FUNCTION public\.get_my_production_work/);
   assert.match(privacyMigration, /WHERE pt\.assigned_to=auth\.uid\(\)/);
   assert.match(privacyMigration, /cases_read_non_tech_non_delivery/);

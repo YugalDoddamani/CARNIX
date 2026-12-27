@@ -36,7 +36,7 @@ async function loadDispatchData() {
     : Promise.resolve({ data: [], error: null });
   const [caseResult, trayResult, dispatchResult, itemResult, scheduledResult, settingsResult, routeAssignmentsResult] = await Promise.all([
     supabase.from('cases').select('id,doctor_name,patient_identifier,delivery_date,status,tray_id,case_stages(case_type)').order('delivery_date').limit(5000),
-    supabase.from('dispatch_trays').select('id,tray_code,active,created_at').order('tray_code'),
+    supabase.from('dispatch_trays').select('id,tray_code,day_of_month,active,created_at').order('tray_code'),
     supabase.from('dispatches').select('id,dispatch_ref,batch_id,dispatch_batches(batch_ref),tray_id,delivery_date,destination,method,courier_name,status,dispatched_at').order('created_at', { ascending: false }).limit(150),
     supabase.from('dispatch_items').select('id,dispatch_id,case_id,tray_slot,outcome').limit(2000),
     supabase.from('cases').select('id,delivery_date,status').not('delivery_date', 'is', null).limit(5000),
@@ -69,7 +69,8 @@ function renderReadyCases() {
     const assignedTray = trays.find(tray => tray.id === item.tray_id);
     // A case's original tray may still be out on another run. Let staff pack it
     // into any free physical tray; the batch RPC safely updates the assignment.
-    const options = usableTrays;
+    const deliveryDay = item.delivery_date ? Number(item.delivery_date.slice(8,10)) : null;
+    const options = deliveryDay ? usableTrays.filter(tray => Number(tray.day_of_month) === deliveryDay) : usableTrays;
     const selectedTray = options.find(tray => tray.id === item.tray_id) || options[0];
     const traySelect = options.length
       ? `<select data-case-tray="${escape(item.id)}" aria-label="Tray for ${escape(item.patient_identifier || 'case')}" data-tooltip="Choose a free physical tray for this case.">${options.map(tray => `<option value="${escape(tray.tray_code)}" ${tray.id === selectedTray?.id ? 'selected' : ''}>${escape(tray.tray_code)}</option>`).join('')}</select>${assignedTray && assignedTray.id !== selectedTray?.id ? `<small class="dispatch-case-reassign-note">${escape(assignedTray.tray_code)} is on another run; this case will use ${escape(selectedTray?.tray_code || '')}.</small>` : ''}`
@@ -89,9 +90,9 @@ function renderTrayInventoryBody() {
     const assigned = caseRecords.filter(item => item.tray_id === tray.id && ['in-queue','received','in-production','quality-check','ready-for-dispatch'].includes(item.status)).length;
     const open = openTrayIds.has(tray.id);
     const status = !tray.active ? 'Inactive' : open ? 'On dispatch' : assigned ? `${assigned}/30 cases assigned` : 'Available';
-    return `<div><span>${escape(tray.tray_code)} · ${status}</span>${tray.active ? `<button type="button" class="btn-ghost" data-print-tray="${escape(tray.tray_code)}" data-tooltip="Open a printer-friendly barcode label for this tray.">Print label</button>` : ''}</div>`;
+    return `<div><span>${escape(tray.tray_code)} · day ${tray.day_of_month || 'not set'} · ${status}</span>${tray.active ? `<button type="button" class="btn-ghost" data-print-tray="${escape(tray.tray_code)}" data-tooltip="Open a printer-friendly barcode label for this tray.">Print label</button>` : ''}</div>`;
   }).join('');
-  return `<p class="dispatch-selection-hint">Check tray availability, print labels, or add a physical tray. You usually will not need to manage this list during a dispatch.</p><form id="tray-register-form"><label class="field"><span>Add a physical tray barcode</span><input name="tray_code" required pattern="TRAY-[A-Z0-9]{4,12}" placeholder="TRAY-0021" maxlength="17"/><small>Most work uses the numbered default tray pool.</small></label><button class="btn-ghost" type="submit" data-tooltip="Add a physical tray barcode to the lab's tray pool.">Register tray</button></form><div id="tray-label"></div><div class="registered-tray-list">${trayRows || '<p class="empty-row">No trays registered yet.</p>'}</div>`;
+  return `<p class="dispatch-selection-hint">Trays are reusable and carry a permanent day-of-month sticker. Add another tray with the same day when one fills up.</p><form id="tray-register-form"><label class="field"><span>Physical tray ID</span><input name="tray_code" required pattern="TRAY-[A-Z0-9]{4,12}" placeholder="TRAY-0021" maxlength="17"/></label><label class="field"><span>Permanent sticker day</span><select name="day_of_month" required><option value="">Choose day 1–31</option>${Array.from({length:31},(_,i)=>`<option value="${i+1}">${i+1}</option>`).join('')}</select></label><button class="btn-ghost" type="submit" data-tooltip="Add a reusable day-labeled physical tray.">Register tray</button></form><div id="tray-label"></div><div class="registered-tray-list">${trayRows || '<p class="empty-row">No trays registered yet.</p>'}</div>`;
 }
 
 function renderRuns(statuses = ['preparing']) {
@@ -239,8 +240,10 @@ export function wireDispatch() {
     const form = event.target;
     if (form.id === 'tray-register-form') {
       event.preventDefault();
-      const code = new FormData(form).get('tray_code').toString().trim().toUpperCase();
-      const { error } = await supabase.rpc('register_dispatch_tray', { p_tray_code: code });
+      const formData = new FormData(form);
+      const code = formData.get('tray_code').toString().trim().toUpperCase();
+      const day = Number(formData.get('day_of_month'));
+      const { error } = await supabase.rpc('register_dispatch_tray', { p_tray_code: code, p_day_of_month: day });
       if (error) { notify(error.message, { type: 'error' }); return; }
       form.reset();
       notify('Tray registered');
@@ -248,7 +251,7 @@ export function wireDispatch() {
       root.innerHTML = html;
       const trayDetails = root.querySelector('.dispatch-tray-register');
       if (trayDetails) trayDetails.open = true;
-      document.getElementById('tray-label').innerHTML = `<div class="tray-label-preview"><b>${escape(code)}</b>${codeLabel(code)}<button type="button" class="btn-ghost" data-print-tray="${escape(code)}">Print tray label</button></div>`;
+      document.getElementById('tray-label').innerHTML = `<div class="tray-label-preview"><b>DAY ${day} · ${escape(code)}</b>${codeLabel(code)}<button type="button" class="btn-ghost" data-print-tray="${escape(code)}">Print tray label</button></div>`;
       return;
     }
     if (form.id !== 'dispatch-create-form') return;
@@ -312,10 +315,11 @@ export function wireDispatch() {
     const print = event.target.closest('[data-print-tray]');
     if (print) {
       const code = print.dataset.printTray;
+      const day = trays.find(tray => tray.tray_code === code)?.day_of_month;
       const svg = barcode39Svg(code);
       const popup = window.open('', '_blank', 'width=420,height=260');
       if (!popup) { notify('Allow pop-ups to print this tray label.', { type: 'error' }); return; }
-      popup.document.write(`<html><head><title>${escape(code)}</title><style>body{font:16px Arial;text-align:center;padding:24px}svg{width:320px;height:auto}</style></head><body><h2>${escape(code)}</h2>${svg}<script>window.onload=()=>window.print()</script></body></html>`);
+      popup.document.write(`<html><head><title>Day ${escape(day || '—')} · ${escape(code)}</title><style>body{font:16px Arial;text-align:center;padding:24px}h1{font-size:72px;line-height:1;margin:0 0 8px}h2{font-size:16px;margin:0 0 12px}svg{width:320px;height:auto}</style></head><body><h1>${escape(day || '—')}</h1><h2>DAY-OF-MONTH TRAY · ${escape(code)}</h2>${svg}<script>window.onload=()=>window.print()</script></body></html>`);
       popup.document.close();
     }
   });

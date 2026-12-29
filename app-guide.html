@@ -1,0 +1,1691 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>CARNIX — App Guide &amp; Feature Reference</title>
+<meta name="robots" content="noindex" />
+<link rel="icon" type="image/png" sizes="192x192" href="assets/icons/carnix-mark-192.png" />
+<link rel="stylesheet" href="assets/css/variables.css" />
+<link rel="stylesheet" href="assets/css/app.css" />
+<link rel="stylesheet" href="assets/css/workspace.css" />
+<link rel="stylesheet" href="assets/css/refinements.css" />
+<link rel="stylesheet" href="assets/css/dashboard-interactions.css" />
+<link rel="stylesheet" href="assets/css/production-board.css" />
+<link rel="stylesheet" href="assets/css/delivery-agent.css" />
+<link rel="stylesheet" href="assets/css/phase3-billing.css" />
+<link rel="stylesheet" href="assets/css/auth.css" />
+
+<style>
+  /* ---------- Guide shell (kept small on purpose; the screens below borrow the app's own classes) ---------- */
+  :root {
+    --g-bg: #eef1f6;
+    --g-surface: #ffffff;
+    --g-ink: #16273d;
+    --g-muted: #5b6b82;
+    --g-line: #d7dee8;
+    --g-accent: #1e3f73;
+    --g-accent-soft: #eaf0fa;
+    --g-ok: #146c43;
+    --g-ok-soft: #e6f4ec;
+    --g-warn: #8a5a00;
+    --g-warn-soft: #fdf3df;
+    --g-stop: #8c2f2a;
+    --g-stop-soft: #fbeaea;
+  }
+  html { scroll-behavior: smooth; }
+  body {
+    display: block;
+    margin: 0;
+    background: var(--g-bg);
+    color: var(--g-ink);
+    font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    font-size: 15px;
+    line-height: 1.6;
+    overflow-x: hidden;
+  }
+  .g-wrap { display: grid; grid-template-columns: 268px minmax(0, 1fr); max-width: 1500px; margin: 0 auto; }
+  @media (max-width: 1000px) { .g-wrap { grid-template-columns: 1fr; } }
+
+  /* ---------- Sidebar ---------- */
+  .g-nav {
+    position: sticky; top: 0; align-self: start;
+    max-height: 100vh; overflow-y: auto;
+    padding: 26px 18px 40px 22px;
+    border-right: 1px solid var(--g-line);
+    background: #f7f9fc;
+  }
+  .g-nav h2 { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--g-muted); margin: 22px 0 8px; }
+  .g-nav h2:first-of-type { margin-top: 16px; }
+  .g-nav a { display: block; padding: 5px 8px; border-radius: 6px; color: var(--g-ink); text-decoration: none; font-size: 13px; }
+  .g-nav a:hover { background: var(--g-accent-soft); color: var(--g-accent); }
+  .g-brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: -.01em; }
+  .g-brand span { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: var(--g-accent); color: #fff; font-size: 13px; }
+  .g-nav .g-version { margin-top: 6px; color: var(--g-muted); font-size: 11.5px; }
+  @media (max-width: 1000px) { .g-nav { position: static; max-height: none; border-right: 0; border-bottom: 1px solid var(--g-line); } }
+
+  /* ---------- Main ---------- */
+  .g-main { padding: 40px 46px 90px; min-width: 0; }
+  @media (max-width: 700px) { .g-main { padding: 26px 18px 70px; } }
+  .g-hero { padding: 30px 32px; border-radius: 18px; background: linear-gradient(135deg, #1e3f73, #2c5c9e 60%, #3b74c0); color: #fff; }
+  .g-hero .g-kicker { font-size: 11px; letter-spacing: .16em; text-transform: uppercase; opacity: .85; }
+  .g-hero h1 { margin: 8px 0 10px; font-size: 34px; line-height: 1.15; letter-spacing: -.02em; color: #fff; }
+  .g-hero p { margin: 0; max-width: 74ch; font-size: 15px; color: #e6eefb; }
+  .g-meta { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+  .g-pill { padding: 4px 10px; border-radius: 999px; background: rgba(255,255,255,.16); font-size: 11.5px; letter-spacing: .01em; }
+
+  section.g-sec { margin-top: 46px; scroll-margin-top: 18px; }
+  section.g-sec > h2 { font-size: 24px; letter-spacing: -.02em; margin: 0 0 6px; }
+  section.g-sec > .g-lead { margin: 0 0 20px; color: var(--g-muted); max-width: 82ch; }
+  h3.g-sub { font-size: 16px; margin: 26px 0 8px; letter-spacing: -.01em; }
+
+  .g-card { background: var(--g-surface); border: 1px solid var(--g-line); border-radius: 14px; padding: 20px 22px; }
+  .g-grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+  .g-note { display: grid; grid-template-columns: 34px minmax(0,1fr); gap: 12px; padding: 16px 18px; border-radius: 12px; border: 1px solid var(--g-line); background: var(--g-surface); }
+  .g-note .g-ico { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; font-weight: 800; font-size: 13px; }
+  .g-note b { display: block; margin-bottom: 3px; }
+  .g-note p { margin: 0; color: var(--g-muted); font-size: 13.5px; }
+  .g-note.is-honest .g-ico { background: var(--g-accent-soft); color: var(--g-accent); }
+  .g-note.is-gap { border-color: #f0d9b5; background: #fffaf0; }
+  .g-note.is-gap .g-ico { background: var(--g-warn-soft); color: var(--g-warn); }
+  .g-note.is-ok { border-color: #cfe7d9; background: #f6fcf8; }
+  .g-note.is-ok .g-ico { background: var(--g-ok-soft); color: var(--g-ok); }
+
+  /* tables */
+  table.g-table { width: 100%; border-collapse: collapse; font-size: 13.5px; background: var(--g-surface); }
+  table.g-table th, table.g-table td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--g-line); vertical-align: top; }
+  table.g-table th { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--g-muted); background: #f6f8fc; }
+  table.g-table tr:last-child td { border-bottom: 0; }
+  .g-scroll { overflow-x: auto; border: 1px solid var(--g-line); border-radius: 12px; }
+
+  .tag { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: .02em; white-space: nowrap; }
+  .tag.ok { background: var(--g-ok-soft); color: var(--g-ok); }
+  .tag.wip { background: var(--g-accent-soft); color: var(--g-accent); }
+  .tag.gap { background: var(--g-warn-soft); color: var(--g-warn); }
+
+  ul.g-list { margin: 8px 0 0; padding-left: 20px; }
+  ul.g-list li { margin: 5px 0; }
+  ul.g-list li b { font-weight: 650; }
+  .g-do { margin: 14px 0 0; padding: 14px 16px; border-radius: 12px; background: #f6f8fc; border: 1px solid var(--g-line); }
+  .g-do h4 { margin: 0 0 6px; font-size: 13px; letter-spacing: .04em; text-transform: uppercase; color: var(--g-muted); }
+  .g-do ol { margin: 0; padding-left: 18px; font-size: 13.5px; }
+  .g-do li { margin: 4px 0; }
+
+  /* ---------- Screen recreations ---------- */
+  figure.g-shot { margin: 18px 0 0; }
+  .g-shot .g-shot-bar { display: flex; align-items: center; gap: 10px; padding: 9px 14px; border: 1px solid var(--g-line); border-bottom: 0; border-radius: 12px 12px 0 0; background: #f0f3f9; }
+  .g-dots { display: inline-flex; gap: 5px; }
+  .g-dots i { width: 8px; height: 8px; border-radius: 50%; background: #c8d1de; }
+  .g-url { flex: 1; min-width: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; color: var(--g-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .g-shot-tag { font-size: 10.5px; letter-spacing: .04em; text-transform: uppercase; color: var(--g-warn); background: var(--g-warn-soft); border-radius: 999px; padding: 2px 8px; white-space: nowrap; }
+  .g-shot-body { border: 1px solid var(--g-line); border-radius: 0 0 12px 12px; background: #f3f5fa; padding: 18px; overflow: hidden; font-size: 13px; }
+  .g-shot-body > * + * { margin-top: 12px; }
+  figcaption { margin-top: 9px; color: var(--g-muted); font-size: 12.5px; }
+
+  /* The app's own components, gently scaled to sit inside the frame */
+  .g-shot-body .kpi-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  .g-shot-body .kpi { text-align: left; padding: 12px 14px; }
+  .g-shot-body .kpi-value { font-size: 18px; }
+  .g-shot-body h1, .g-shot-body h2 { font-size: 17px; }
+  .g-shot-body .dash-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .g-shot-body .dash-welcome h2 { margin: 0; }
+  .g-shot-body .btn-primary, .g-shot-body .btn-ghost { font-size: 11.5px; padding: 6px 12px; }
+  .g-shot-body .prod-lane-heading h2 { font-size: 14px; }
+  .g-shot-body .prod-lane-cases { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; }
+  .g-shot-body .prod-case-card { padding: 12px; }
+  .g-shot-body .prod-case-card h4 { margin: 6px 0 2px; font-size: 13px; }
+  .g-shot-body .prod-my-work-list, .g-shot-body .delivery-agent-stop-list { display: grid; gap: 9px; }
+  .g-shot-body .prod-my-task { display: flex; gap: 12px; justify-content: space-between; align-items: flex-start; padding: 12px; }
+  .g-shot-body .pl-grid, .g-shot-body .dash-two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
+  .g-shot-body .bill-history-row { display: flex; justify-content: space-between; gap: 12px; padding: 11px 12px; }
+  .g-shot-body .data-table { font-size: 12px; }
+  .g-shot-body .data-table th, .g-shot-body .data-table td { padding: 7px 9px; }
+  .g-shot-body .stage-line { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0; border-bottom: 1px dashed var(--g-line); font-size: 12.5px; }
+  .g-shot-body .stage-total { display: flex; justify-content: space-between; padding-top: 8px; font-weight: 700; }
+  .g-shot-body .detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
+  .g-shot-body .detail-item span { display: block; font-size: 10px; letter-spacing: .06em; text-transform: uppercase; color: var(--g-muted); }
+  .g-shot-body .detail-item b { font-size: 12.5px; }
+
+  /* hand-drawn bars for the P&L chart recreation */
+  .g-bars { display: flex; align-items: flex-end; gap: 14px; height: 120px; padding: 10px 4px 0; }
+  .g-bars .g-bar-group { display: flex; flex-direction: column; align-items: center; gap: 6px; flex: 1; }
+  .g-bars .g-bar-pair { display: flex; align-items: flex-end; gap: 3px; height: 100%; width: 100%; justify-content: center; }
+  .g-bars .g-bar { width: 12px; border-radius: 3px 3px 0 0; }
+  .g-bars .g-bar.in { background: var(--g-accent); }
+  .g-bars .g-bar.out { background: #c0504d; }
+  .g-bars small { color: var(--g-muted); font-size: 10px; }
+  .g-legend { display: flex; gap: 14px; font-size: 11px; color: var(--g-muted); }
+  .g-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; }
+
+  /* login recreation */
+  .g-login { max-width: 340px; margin: 0 auto; padding: 24px; border-radius: 16px; background: linear-gradient(160deg, #23324a, #0f1b2c); }
+  .g-login .login-card { background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); border-radius: 12px; padding: 18px; backdrop-filter: none; }
+  .g-login .login-brand img { width: 120px; }
+  .g-login .float-field { position: relative; margin-bottom: 12px; }
+  .g-login .float-field input { width: 100%; padding: 12px 12px 8px; border-radius: 8px; border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.08); color: #fff; font-size: 12.5px; }
+  .g-login .float-field label { position: absolute; top: 6px; left: 12px; font-size: 9.5px; color: #a9b8cf; }
+  .g-login .login-btn { width: 100%; padding: 10px; border: 0; border-radius: 8px; background: #2f6fd0; color: #fff; font-weight: 700; font-size: 12.5px; }
+  .g-login .login-link { display: block; margin: 10px auto 0; color: #b9c7dd; font-size: 11px; text-align: center; text-decoration: underline; }
+  .g-login .login-msg { min-height: 16px; margin: 8px 0 0; font-size: 11px; color: #8fd8b0; text-align: center; }
+
+  .g-callout { margin-top: 12px; padding: 12px 14px; border-left: 3px solid var(--g-warn); background: var(--g-warn-soft); border-radius: 0 10px 10px 0; font-size: 13px; }
+  .g-callout b { color: var(--g-warn); }
+  .g-callout.is-ok { border-left-color: var(--g-ok); background: var(--g-ok-soft); }
+  .g-callout.is-ok b { color: var(--g-ok); }
+
+  footer.g-foot { margin-top: 60px; padding-top: 18px; border-top: 1px solid var(--g-line); color: var(--g-muted); font-size: 12.5px; }
+
+  @media print {
+    .g-nav { display: none; }
+    .g-wrap { grid-template-columns: 1fr; }
+    .g-main { padding: 0; }
+    body { background: #fff; }
+    section.g-sec { break-inside: avoid; }
+    figure.g-shot { break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+
+<div class="g-wrap">
+
+  <nav class="g-nav" aria-label="Guide contents">
+    <div class="g-brand"><span>C</span> CARNIX guide</div>
+    <div class="g-version">Build: <code>main</code> @ 2d07ff5 · 27 Dec 2026</div>
+
+    <h2>Start here</h2>
+    <a href="#how-to-read">0. How to read this</a>
+    <a href="#roles">1. Roles &amp; access</a>
+    <a href="#lifecycle">2. The life of a case</a>
+
+    <h2>Screen by screen</h2>
+    <a href="#s-signin">Sign in &amp; password</a>
+    <a href="#s-dashboard">Dashboard</a>
+    <a href="#s-intake">Case intake</a>
+    <a href="#s-cases">Cases list</a>
+    <a href="#s-detail">Case detail</a>
+    <a href="#s-production">Production board</a>
+    <a href="#s-mywork">My work (technician)</a>
+    <a href="#s-dispatch">Dispatch planning</a>
+    <a href="#s-delivery">My deliveries</a>
+    <a href="#s-billing">Invoices &amp; payments</a>
+    <a href="#s-pl">Financial Reports</a>
+    <a href="#s-more">Supporting screens</a>
+
+    <h2>Verify &amp; decide</h2>
+    <a href="#matrix">Feature status matrix</a>
+    <a href="#checklist">Your verification checklist</a>
+    <a href="#gaps">Known gaps</a>
+    <a href="#changes">What changed this week</a>
+  </nav>
+
+  <main class="g-main">
+
+    <header class="g-hero">
+      <div class="g-kicker">Internal documentation · not customer-facing</div>
+      <h1>CARNIX, start to finish</h1>
+      <p>Every screen of the lab workspace, in the order a case actually moves through it — from the
+      phone call to a paid invoice — with a note on what each screen can do, which role sees it, and
+      what is still missing. Built to be read end-to-end, or used as a checklist with your team.</p>
+      <div class="g-meta">
+        <span class="g-pill">12 screens</span>
+        <span class="g-pill">6 roles</span>
+        <span class="g-pill">119 automated tests passing</span>
+        <span class="g-pill">Database migrations applied 27 Dec 2026</span>
+      </div>
+    </header>
+
+    <!-- ============================================================ -->
+    <section class="g-sec" id="how-to-read">
+      <h2>0. How to read this guide</h2>
+      <p class="g-lead">Two things to know before you use this to verify anything.</p>
+
+      <div class="g-note is-honest">
+        <span class="g-ico">!</span>
+        <div>
+          <b>The screens below are recreations, not screenshots.</b>
+          <p>There is no browser in the environment I build from, so I could not capture the running
+          site. Each "screen" is rebuilt from the app's own styles and markup with illustrative data —
+          it shows the real layout, wording and controls, but it is not a pixel capture. Where a
+          screenshot would settle a question, the box under the picture tells you exactly what to
+          click to see it yourself in two minutes.</p>
+        </div>
+      </div>
+
+      <div class="g-note is-ok">
+        <span class="g-ico">✓</span>
+        <div>
+          <b>What <em>is</em> verified, and how.</b>
+          <p>Database objects were checked directly against your Supabase project after each migration
+          (columns, functions, constraints, grants). The code is covered by 119 automated tests that
+          run in CI. What is <em>not</em> verified is the browser experience: no one has clicked
+          these screens against the live database yet. Treat the guide as the map, and your first
+          login as the survey.</p>
+        </div>
+      </div>
+
+      <h3 class="g-sub">The status tags used throughout</h3>
+      <div class="g-grid2">
+        <div class="g-card">
+          <span class="tag ok">Live</span>
+          <p style="margin:8px 0 0;color:var(--g-muted);font-size:13.5px">Implemented and confirmed
+          against the live database — the table, column or function exists and behaves as described.</p>
+        </div>
+        <div class="g-card">
+          <span class="tag wip">Verify</span>
+          <p style="margin:8px 0 0;color:var(--g-muted);font-size:13.5px">Implemented in code and
+          covered by tests, but not yet exercised by a person on a real browser session. Your checklist
+          item.</p>
+        </div>
+        <div class="g-card">
+          <span class="tag gap">Gap</span>
+          <p style="margin:8px 0 0;color:var(--g-muted);font-size:13.5px">Deliberately not built, or
+          blocked by something outside the app. Listed openly in
+          <a href="#gaps">Known gaps</a>.</p>
+        </div>
+      </div>
+
+      <div class="g-callout">
+        <b>Want true screenshots?</b> Open <code>carnix.pages.dev</code> in Chrome, press
+        <kbd>F12</kbd>, then <kbd>Ctrl/Cmd</kbd> + <kbd>Shift</kbd> + <kbd>P</kbd> and run
+        <em>“Capture full size screenshot”</em>. Repeat per screen at phone width (toggle the device
+        toolbar) if you need the mobile layout too.
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <section class="g-sec" id="roles">
+      <h2>1. Roles &amp; what each person sees</h2>
+      <p class="g-lead">Role is read from <code>public.users.role</code> at sign-in. The navigation is
+      filtered by it, and every screen re-checks the role on the server through row-level security —
+      hiding a menu item is never the only protection.</p>
+
+      <div class="g-scroll">
+        <table class="g-table">
+          <thead>
+            <tr><th>Role</th><th>Sees</th><th>Cannot reach</th><th>Typical person</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><b>Admin</b></td>
+              <td>Everything, plus Control Panel, Import &amp; Export, Activity log, Price list, Demo Workbench</td>
+              <td>—</td>
+              <td>Owner / lab head</td>
+            </tr>
+            <tr>
+              <td><b>Management</b></td>
+              <td>Dashboard, cases, production, dispatch, invoices, payments, expenses, financial reports, doctors</td>
+              <td>Control Panel, Import &amp; Export, Activity log, Price list</td>
+              <td>Partner / accountant</td>
+            </tr>
+            <tr>
+              <td><b>Reception</b></td>
+              <td>Case entry, case list, production, dispatch planning, inventory, tickets</td>
+              <td>All money screens, reports, control panel</td>
+              <td>Front desk</td>
+            </tr>
+            <tr>
+              <td><b>Dispatcher</b></td>
+              <td>Dispatch planning, cases, production, inventory, tickets</td>
+              <td>Money screens, reports, control panel</td>
+              <td>Logistics</td>
+            </tr>
+            <tr>
+              <td><b>Technician</b></td>
+              <td>My work and Inventory only — forced there on login</td>
+              <td>Everything else, including the full case record</td>
+              <td>Bench technician</td>
+            </tr>
+            <tr>
+              <td><b>Delivery Agent</b></td>
+              <td>My deliveries only — forced there on login</td>
+              <td>Everything else; patient references are hidden from this role</td>
+              <td>Rider</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="g-callout">
+        <b>One consequence worth knowing:</b> the technician is the only role that cannot open a case
+        record. Their work card is the entire view — which is why the tooth/arch line on that card
+        matters so much (it was added this week).
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <section class="g-sec" id="lifecycle">
+      <h2>2. The life of a case</h2>
+      <p class="g-lead">One case, from intake to payment. The status names in the middle column are
+      the values stored in the database — the board moves a case between them, and the database
+      refuses steps that are out of order.</p>
+
+      <div class="g-scroll">
+        <table class="g-table">
+          <thead>
+            <tr><th>#</th><th>Who</th><th>What happens</th><th>Case status after</th><th>Where</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>1</td><td>Reception</td><td>Case entered with doctor, deadline, tooth numbers and priced stages</td><td><code>in-queue</code></td><td>Case entry</td></tr>
+            <tr><td>2</td><td>Reception</td><td>Work accepted at the bench — receipt confirmed</td><td><code>received</code></td><td>Production board</td></tr>
+            <tr><td>3</td><td>Technician / lead</td><td>Production starts; a task is assigned to the technician</td><td><code>in-production</code></td><td>Production board</td></tr>
+            <tr><td>4</td><td>Technician</td><td>Work finished, sent for inspection</td><td><code>quality-check</code></td><td>Production board</td></tr>
+            <tr><td>5</td><td>Admin / Management</td><td>QC passes → ready to dispatch. Or rejected → held with notes, or returned to production</td><td><code>ready-for-dispatch</code> or back to <code>in-production</code></td><td>Quality check lane</td></tr>
+            <tr><td>6</td><td>Dispatch</td><td>Cases grouped into a physical day-tray and handed over</td><td><code>dispatched</code></td><td>Dispatch planning</td></tr>
+            <tr><td>7</td><td>Delivery agent</td><td>Clinic visit: delivered, or “could not deliver” with a reason</td><td><code>delivered</code> (or the case stays queued)</td><td>My deliveries</td></tr>
+            <tr><td>8</td><td>Management</td><td>Invoice built from the uninvoiced cases of a period</td><td><code>invoice_id</code> set; stages frozen</td><td>Invoices</td></tr>
+            <tr><td>9</td><td>Management</td><td>Payment recorded against the invoice (cash / UPI / bank)</td><td>Invoice paid or partly paid</td><td>Invoices → Record payment</td></tr>
+            <tr><td>10</td><td>Owner</td><td>Collected, billed, outstanding and expenses read as one report</td><td>—</td><td>Financial Reports</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="g-callout is-ok">
+        <b>Two guards you can rely on:</b> a case cannot become <em>ready for dispatch</em> without a
+        passing QC review, and it cannot be marked <em>delivered</em> without a completed delivery stop
+        or a recorded dispatch outcome. Both are enforced in the database, not just the screen.
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <section class="g-sec" id="s-signin">
+      <h2>3. Sign in &amp; password</h2>
+      <p class="g-lead"><b>Who:</b> everyone. <b>What it is for:</b> getting in, and getting back in
+      without needing the owner.</p>
+
+      <figure class="g-shot">
+        <div class="g-shot-bar">
+          <span class="g-dots"><i></i><i></i><i></i></span>
+          <span class="g-url">carnix.pages.dev/index.html</span>
+          <span class="g-shot-tag">recreated</span>
+        </div>
+        <div class="g-shot-body" style="background:#16273d">
+          <div class="g-login">
+            <div class="login-card">
+              <div class="login-brand"><img src="assets/logo.webp" alt="Creation Lab" /></div>
+              <div class="float-field"><input type="email" value="owner@carnixlab.in" readonly /><label>Email</label></div>
+              <div class="float-field"><input type="password" value="••••••••" readonly /><label>Password</label></div>
+              <button class="login-btn" type="button">Sign in →</button>
+              <button class="login-link" type="button">Forgot your password?</button>
+              <p class="login-msg">If owner@carnixlab.in has an account, a reset link is on its way.</p>
+            </div>
+          </div>
+        </div>
+        <figcaption>Sign-in page with the new reset link. Roles are resolved after this step, and a
+        technician or rider is taken straight to their own screen.</figcaption>
+      </figure>
+
+      <h3 class="g-sub">What you can do here</h3>
+      <ul class="g-list">
+        <li><b>Sign in</b> with email and password. There is no public sign-up — accounts are created by
+        an administrator in the Supabase dashboard, then given a role in Control Panel.</li>
+        <li><b>Reset your own password</b> — enter your email, choose <em>Forgot your password?</em>,
+        follow the emailed link, set a new one. This works on a phone, at 9pm, without the owner.
+        <span class="tag wip">Verify</span></li>
+        <li><b>Install as an app</b> — the sign-in page offers “Install CARNIX on this device” on
+        supported browsers.</li>
+      </ul>
+
+      <div class="g-do">
+        <h4>Check it yourself</h4>
+        <ol>
+          <li>Sign out, click <em>Forgot your password?</em>, and confirm the email arrives.</li>
+          <li>Open the link on a phone, set a new password, and sign in with it.</li>
+        </ol>
+      </div>
+
+      <div class="g-callout">
+        <b>Known limit:</b> the app can change a person's <em>role</em> (Control Panel → Users) but
+        cannot create or delete an account. That still needs the Supabase dashboard.
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <section class="g-sec" id="s-dashboard">
+      <h2>4. Dashboard</h2>
+      <p class="g-lead"><b>Who:</b> Admin, Management (money tile), Reception, Dispatcher.
+      <b>What it is for:</b> the 30-second morning check — what is late, what is due this week, and
+      what money is outstanding.</p>
+
+      <figure class="g-shot">
+        <div class="g-shot-bar">
+          <span class="g-dots"><i></i><i></i><i></i></span>
+          <span class="g-url">carnix.pages.dev/app.html#/</span>
+          <span class="g-shot-tag">recreated</span>
+        </div>
+        <div class="g-shot-body">
+          <div class="dash-header">
+            <div class="dash-welcome"><h2>Dashboard</h2></div>
+            <div class="dash-hero-tools"><a class="btn-primary" href="#s-intake">New case</a></div>
+          </div>
+
+          <div class="kpi-row">
+            <button class="kpi" type="button">
+              <span class="kpi-head"><span class="kpi-label">Active cases</span></span>
+              <span class="kpi-value">18</span>
+              <span class="kpi-sub">6 due this week</span>
+            </button>
+            <button class="kpi kpi-danger" type="button">
+              <span class="kpi-head"><span class="kpi-label">Overdue</span></span>
+              <span class="kpi-value">2</span>
+              <span class="kpi-sub">Needs attention</span>
+            </button>
+            <a class="kpi kpi-warning" href="#s-pl">
+              <span class="kpi-head"><span class="kpi-label">Outstanding</span></span>
+              <span class="kpi-value">₹900</span>
+              <span class="kpi-sub">2 invoices owed</span>
+            </a>
+            <button class="kpi kpi-success" type="button">
+              <span class="kpi-head"><span class="kpi-label">Delivered</span></span>
+              <span class="kpi-value">7</span>
+              <span class="kpi-sub">This month</span>
+            </button>
+          </div>
+
+          <div class="dash-two-col">
+            <div class="dash-section">
+              <div class="dash-card-head"><div><h4>Coming up · next 7 days</h4><span class="dash-card-sub">6 cases</span></div></div>
+              <div class="dash-list">
+                <div class="dash-row">
+                  <span class="dash-row-left"><b>Dr. Ananya Mehta</b><span>Zirconia crown · PT-1042</span></span>
+                  <span class="badge badge-info">in 2d</span>
+                </div>
+                <div class="dash-row">
+                  <span class="dash-row-left"><b>Smile Dental Studio</b><span>PFM bridge · PT-1039</span></span>
+                  <span class="badge badge-info">in 4d</span>
+                </div>
+                <div class="dash-row">
+                  <span class="dash-row-left"><b>Dr. Karthik Rao</b><span>Full denture · PT-1036</span></span>
+                  <span class="badge badge-warning">in 6d</span>
+                </div>
+              </div>
+            </div>
+            <div class="dash-section">
+              <div class="dash-card-head"><div><h4>Delivery calendar</h4><span class="dash-card-sub">December 2026</span></div></div>
+              <div class="dash-list">
+                <div class="dash-row"><span class="dash-row-left"><b>Fri 26 Dec</b><span>3 cases promised</span></span><span class="badge badge-neutral">TRAY-0026</span></div>
+                <div class="dash-row"><span class="dash-row-left"><b>Mon 29 Dec</b><span>5 cases promised</span></span><span class="badge badge-neutral">TRAY-0029</span></div>
+                <div class="dash-row"><span class="dash-row-left"><b>Tue 30 Dec</b><span>2 cases promised</span></span><span class="badge badge-neutral">TRAY-0030</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <figcaption>Four tiles, the next seven days, and the promise calendar. Every tile opens the
+        list behind it.</figcaption>
+      </figure>
+
+      <h3 class="g-sub">What you can do here</h3>
+      <ul class="g-list">
+        <li><b>Active / Overdue</b> — click either to open the exact list of cases behind the number,
+        each with a due-date countdown.</li>
+        <li><b>Outstanding</b> — real money still owed across all invoices (not a guess from case
+        values). It opens Financial Reports. Management and Admin only.</li>
+        <li><b>Delivered this month</b> — the month's completed work, clickable for the detail.</li>
+        <li><b>Delivery calendar</b> — dots mark delivery days; picking a day lists that day's cases.</li>
+        <li><b>Payment state of a case</b> is now shown as <em>Invoiced / Not invoiced</em>, because the
+        old per-case paid flag was never updated by anything.</li>
+      </ul>
+
+      <div class="g-do">
+        <h4>Check it yourself</h4>
+        <ol>
+          <li>Compare the <em>Overdue</em> count with the Cases screen filtered to <em>Overdue</em> —
+          they must match.</li>
+          <li>Compare <em>Outstanding</em> with Invoices → unpaid rows. They must match to the rupee.</li>
+        </ol>
+      </div>
+
+      <p><span class="tag wip">Verify</span> The Outstanding tile is new this week; before that the
+      tile was an “Unpaid” figure built on a field nothing ever set.</p>
+    </section>
+
+    <!-- ============================================================ -->
+    <section class="g-sec" id="s-intake">
+      <h2>5. Case intake</h2>
+      <p class="g-lead"><b>Who:</b> Reception, Management, Admin. <b>What it is for:</b> turning a
+      phone call into a priced, schedulable case — in about a minute.</p>
+
+      <figure class="g-shot">
+        <div class="g-shot-bar">
+          <span class="g-dots"><i></i><i></i><i></i></span>
+          <span class="g-url">carnix.pages.dev/app.html#/cases/new</span>
+          <span class="g-shot-tag">recreated</span>
+        </div>
+        <div class="g-shot-body">
+          <div class="dash-header">
+            <div class="dash-welcome"><h2>New case</h2></div>
+            <div class="dash-hero-tools"><span class="badge badge-neutral">Reception rules apply</span></div>
+          </div>
+
+          <div class="g-card" style="background:#fff">
+            <div class="form-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px">
+              <label class="field"><span>Received</span><input type="date" value="2026-12-23" readonly /></label>
+              <label class="field"><span>Expected delivery</span><input type="date" value="2026-12-29" readonly /></label>
+              <label class="field"><span>Doctor</span><input type="text" value="Dr. Ananya Mehta · Smile Dental Studio" readonly /></label>
+              <label class="field"><span>Patient / case ID</span><input type="text" value="PT-1042" readonly /></label>
+              <label class="field"><span>Daily day-tray</span><input type="text" value="TRAY-0029 · day 29" readonly /></label>
+            </div>
+
+            <div class="section-head" style="display:flex;justify-content:space-between;align-items:center;margin-top:14px">
+              <h4 style="margin:0">Arch &amp; tooth units</h4>
+              <span class="badge badge-neutral">Upper / maxillary</span>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+              <span class="badge badge-primary">11</span>
+              <span class="badge badge-primary">12</span>
+              <span class="badge badge-primary">21</span>
+              <span class="badge badge-neutral">+ add tooth</span>
+            </div>
+
+            <div class="section-head" style="display:flex;justify-content:space-between;align-items:center;margin-top:16px">
+              <h4 style="margin:0">Stages</h4><button class="btn-ghost" type="button">+ Add stage</button>
+            </div>
+            <div class="stage-row" style="display:grid;grid-template-columns:2fr 70px 90px 24px;gap:8px;margin-top:8px">
+              <label class="field"><span>Case type</span><input type="text" value="Zirconia crown" readonly /></label>
+              <label class="field"><span>Qty</span><input type="text" value="2" readonly /></label>
+              <label class="field"><span>Price</span><input type="text" value="₹2,600.00" readonly /></label>
+              <span style="color:var(--g-muted)">×</span>
+            </div>
+            <div class="stage-row" style="display:grid;grid-template-columns:2fr 70px 90px 24px;gap:8px;margin-top:8px">
+              <label class="field"><span>Case type</span><input type="text" value="Shade matching (VITA)" readonly /></label>
+              <label class="field"><span>Qty</span><input type="text" value="1" readonly /></label>
+              <label class="field"><span>Price</span><input type="text" value="₹300.00" readonly /></label>
+              <span style="color:var(--g-muted)">×</span>
+            </div>
+            <div class="case-total-row" style="display:flex;justify-content:space-between;margin-top:10px;font-weight:700">
+              <span>Case total</span><b>₹5,500.00</b>
+            </div>
+
+            <div style="display:flex;gap:8px;margin-top:14px">
+              <button class="btn-ghost" type="button">Cancel</button>
+              <button class="btn-ghost" type="button">Save &amp; Add Another</button>
+              <button class="btn-primary" type="button">Save Case</button>
+            </div>
+          </div>
+        </div>
+        <figcaption>Everything on one page: deadline, clinic, tooth numbers, day-tray and priced
+        stages. The tray list only offers trays whose sticker matches the delivery day.</figcaption>
+      </figure>
+
+      <h3 class="g-sub">What you can do here</h3>
+      <ul class="g-list">
+        <li><b>Pick a doctor</b> from the directory, or add a new clinic inline without leaving the
+        page.</li>
+        <li><b>Set the promise date</b> — reception can only choose a working weekday at least the
+        configured minimum number of days ahead, and the screen warns when that day's dispatch capacity
+        is already full.</li>
+        <li><b>File it into a physical tray immediately</b> — trays are reusable and carry a permanent
+        day-of-month sticker, so a case for the 29th can only go into a “day 29” tray.</li>
+        <li><b>Record arch and tooth numbers</b> (FDI), which then travel with the work to the bench.
+        <span class="tag wip">Verify</span></li>
+        <li><b>Price it</b> from the price list; the total updates as stages change. Prices are
+        catalogue prices — there is no per-case discount field (see gaps).</li>
+        <li><b>Save &amp; Add Another</b> keeps the doctor and dates and clears the rest, for a stack
+        of cases from one clinic.</li>
+      </ul>
+
+      <div class="g-callout is-ok">
+        <b>Fixed this week:</b> the case and its priced stages are now saved in one database
+        transaction. Before, a failed stage save could leave a case with no stages — a ₹0 case nobody
+        noticed.
+      </div>
+
+      <div class="g-do">
+        <h4>Check it yourself</h4>
+        <ol>
+          <li>Enter a case for a past date and confirm it is refused with a readable message.</li>
+          <li>Choose a delivery day, then open the tray list — only matching-sticker trays should appear.</li>
+          <li>Save with no stages and confirm the form refuses instead of creating an empty case.</li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <section class="g-sec" id="s-cases">
+      <h2>6. Cases list</h2>
+      <p class="g-lead"><b>Who:</b> Admin, Management, Reception, Dispatcher. <b>What it is for:</b>
+      finding any case, and getting to its record, its production panel or its archive state.</p>
+
+      <figure class="g-shot">
+        <div class="g-shot-bar">
+          <span class="g-dots"><i></i><i></i><i></i></span>
+          <span class="g-url">carnix.pages.dev/app.html#/cases</span>
+          <span class="g-shot-tag">recreated</span>
+        </div>
+        <div class="g-shot-body">
+          <div class="dash-header">
+            <div class="dash-welcome">
+              <span class="page-kicker" style="font-size:10px;letter-spacing:.1em;color:var(--g-muted)">WORKSPACE / CASE MANAGEMENT</span>
+              <h1 style="margin:2px 0 0">Cases</h1>
+            </div>
+            <div class="dash-hero-tools"><a class="btn-primary" href="#s-intake">New case</a></div>
+          </div>
+
+          <div class="stats-row" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px">
+            <div class="kpi"><span class="kpi-label">Total</span><span class="kpi-value">57</span></div>
+            <div class="kpi kpi-primary"><span class="kpi-label">In queue</span><span class="kpi-value">9</span></div>
+            <div class="kpi kpi-danger"><span class="kpi-label">Overdue</span><span class="kpi-value">2</span></div>
+            <div class="kpi kpi-warning"><span class="kpi-label">Not invoiced</span><span class="kpi-value">₹18,400</span></div>
+          </div>
+
+          <div class="filter-row" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+            <div class="chips" style="display:flex;gap:6px;flex-wrap:wrap">
+              <button class="chip active" type="button">All</button>
+              <button class="chip" type="button">In Queue</button>
+              <button class="chip" type="button">Overdue</button>
+              <button class="chip" type="button">Delivered</button>
+              <button class="chip" type="button">Not invoiced</button>
+              <button class="chip" type="button">Archived</button>
+            </div>
+            <input class="search-input" type="search" placeholder="Search doctor, case, patient…" readonly style="flex:1;min-width:180px;padding:7px 10px;border:1px solid var(--g-line);border-radius:8px;background:#fff" />
+          </div>
+
+          <div class="table-wrap" style="background:#fff;border:1px solid var(--g-line);border-radius:10px;overflow:hidden">
+            <table class="data-table" style="width:100%;border-collapse:collapse">
+              <thead>
+                <tr>
+                  <th>Received</th><th>Doctor</th><th>Case</th><th>Delivery</th><th>Status</th><th></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>23 Dec</td>
+                  <td><div class="cell-main">Dr. Ananya Mehta</div><div class="cell-sub">PT-1042</div></td>
+                  <td><div class="cell-main">Zirconia crown <span class="stage-count">+1</span></div><div class="cell-sub">Upper / maxillary · 11, 12, 21</div></td>
+                  <td>29 Dec</td>
+                  <td><span class="badge badge-info">In Production</span></td>
+                  <td><button class="kebab-btn" type="button">⋯</button></td>
+                </tr>
+                <tr>
+                  <td>22 Dec</td>
+                  <td><div class="cell-main">Smile Dental Studio</div><div class="cell-sub">PT-1039</div></td>
+                  <td><div class="cell-main">PFM bridge</div><div class="cell-sub">Lower / mandibular · 36, 37</div></td>
+                  <td>26 Dec</td>
+                  <td><span class="badge badge-success">Ready for Dispatch</span></td>
+                  <td><button class="kebab-btn" type="button">⋯</button></td>
+                </tr>
+                <tr>
+                  <td>19 Dec</td>
+                  <td><div class="cell-main">Dr. Karthik Rao</div><div class="cell-sub">PT-1031</div></td>
+                  <td><div class="cell-main">Temporary crown</div></td>
+                  <td class="cell-overdue">21 Dec</td>
+                  <td><span class="badge badge-danger">Quality Check</span></td>
+                  <td><button class="kebab-btn" type="button">⋯</button></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div style="display:flex;gap:8px;align-items:center;justify-content:space-between;font-size:11.5px;color:var(--g-muted)">
+            <span>Showing the 500 most recent cases. Older cases are not loaded on this screen.</span>
+            <span>1–25 of 57 loaded</span>
+          </div>
+        </div>
+        <figcaption>Filters, search and the honest 500-case note. Archived cases are hidden from every
+        other filter and shown only under <em>Archived</em>.</figcaption>
+      </figure>
+
+      <h3 class="g-sub">The row menu</h3>
+      <div class="g-grid2">
+        <div class="g-card">
+          <b>Edit case</b>
+          <p style="margin:6px 0 0;color:var(--g-muted);font-size:13.5px">Change the deadline, clinic,
+          tooth numbers or stages. Stages are locked once the case is on an invoice.</p>
+        </div>
+        <div class="g-card">
+          <b>Manage production &amp; delivery</b>
+          <p style="margin:6px 0 0;color:var(--g-muted);font-size:13.5px">Jump to the case on the
+          production board. Reopening a delivered case is here too.</p>
+        </div>
+        <div class="g-card">
+          <b>Archive case</b>
+          <p style="margin:6px 0 0;color:var(--g-muted);font-size:13.5px">Removes a mistake from the
+          working lists and from invoicing, while keeping every record. Reversible under the
+          <em>Archived</em> chip.</p>
+        </div>
+      </div>
+
+      <div class="g-callout is-ok">
+        <b>Fixed this week:</b> “Delete” is gone. It could never work — the database refuses to delete
+        a case that has any history, so the button only ever produced a raw foreign-key error. Archive
+        does what people actually wanted.
+      </div>
+
+      <div class="g-do">
+        <h4>Check it yourself</h4>
+        <ol>
+          <li>Archive a test case: it disappears from <em>All</em> and appears under <em>Archived</em>,
+          with a <em>Restore</em> action.</li>
+          <li>Confirm the archived case is missing from Dashboard totals and from the invoice preview.</li>
+          <li>Open an invoiced case → Edit: the stage rows should be locked with an explanation.</li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <section class="g-sec" id="s-detail">
+      <h2>7. Case detail</h2>
+      <p class="g-lead"><b>Who:</b> Admin, Management, Reception, Dispatcher. <b>What it is for:</b> the
+      full record of one case — what was ordered, what it costs, and what has happened to it.</p>
+
+      <figure class="g-shot">
+        <div class="g-shot-bar">
+          <span class="g-dots"><i></i><i></i><i></i></span>
+          <span class="g-url">carnix.pages.dev/app.html#/cases — case panel</span>
+          <span class="g-shot-tag">recreated</span>
+        </div>
+        <div class="g-shot-body">
+          <div class="g-card" style="background:#fff">
+            <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start">
+              <div>
+                <div style="font-size:10px;letter-spacing:.08em;color:var(--g-muted)">CASE · 23 DEC 2026</div>
+                <h3 style="margin:3px 0 0">Dr. Ananya Mehta</h3>
+                <div style="color:var(--g-muted);font-size:12px">Smile Dental Studio · PT-1042</div>
+              </div>
+              <span class="badge badge-neutral">Close</span>
+            </div>
+
+            <div style="display:flex;gap:6px;margin:12px 0">
+              <span class="badge badge-info">In Production</span>
+              <span class="badge badge-warning">Not invoiced</span>
+            </div>
+
+            <div class="detail-grid">
+              <div class="detail-item"><span>Received</span><b>23 Dec 2026</b></div>
+              <div class="detail-item"><span>Delivery</span><b>29 Dec 2026</b></div>
+              <div class="detail-item"><span>Arch</span><b>Upper / maxillary</b></div>
+              <div class="detail-item"><span>Tooth units · FDI</span><b>11, 12, 21</b></div>
+            </div>
+
+            <div style="margin-top:14px">
+              <h4 style="margin:0 0 6px">Stages</h4>
+              <div class="stage-line"><span>Zirconia crown <span style="color:var(--g-muted)">· ₹1,300 × 2</span></span><b>₹2,600.00</b></div>
+              <div class="stage-line"><span>Shade matching (VITA) <span style="color:var(--g-muted)">· ₹300 × 1</span></span><b>₹300.00</b></div>
+              <div class="stage-total"><span>Total</span><b>₹2,900.00</b></div>
+            </div>
+
+            <div style="margin-top:14px">
+              <h4 style="margin:0 0 6px">Recorded activity</h4>
+              <p style="margin:0;color:var(--g-muted);font-size:11.5px">Showing up to 50 of the most recent operational events. Historical activity was not backfilled; actor names are not shown here.</p>
+              <div class="stage-line"><span>Status changed · Received → In Production</span><span style="color:var(--g-muted)">23 Dec 11:04</span></div>
+              <div class="stage-line"><span>Case created</span><span style="color:var(--g-muted)">23 Dec 10:52</span></div>
+            </div>
+          </div>
+        </div>
+        <figcaption>The same panel is used by every non-technician role; what changes is which buttons
+        appear (Edit / Archive need management rights).</figcaption>
+      </figure>
+
+      <h3 class="g-sub">What you can do here</h3>
+      <ul class="g-list">
+        <li><b>Read the whole order</b> — clinic, deadline, arch, tooth numbers and each priced stage.</li>
+        <li><b>Follow the record</b> — a timeline of what happened, written by database triggers rather
+        than by the screen, so it cannot be silently skipped.</li>
+        <li><b>Add notes</b> — free text, saved on the case.</li>
+        <li><b>Jump into production</b> or <b>reopen</b> a delivered case, <b>edit</b>, or
+        <b>archive</b>.</li>
+      </ul>
+    </section>
+
+    <!-- ============================================================ -->
+    <section class="g-sec" id="s-production">
+      <h2>8. Production board &amp; quality check</h2>
+      <p class="g-lead"><b>Who:</b> Admin, Management, Reception (all lanes); technician sees only
+      their own work. <b>What it is for:</b> moving work through the bench, and inspecting it before it
+      leaves.</p>
+
+      <figure class="g-shot">
+        <div class="g-shot-bar">
+          <span class="g-dots"><i></i><i></i><i></i></span>
+          <span class="g-url">carnix.pages.dev/app.html#/production</span>
+          <span class="g-shot-tag">recreated</span>
+        </div>
+        <div class="g-shot-body">
+          <div class="dash-header">
+            <div class="dash-welcome">
+              <span class="page-kicker" style="font-size:10px;letter-spacing:.1em;color:var(--g-muted)">WORKFLOW / PRODUCTION</span>
+              <h1 style="margin:2px 0 0">Production board</h1>
+            </div>
+            <div class="dash-hero-tools" style="display:flex;gap:4px">
+              <button class="chip active" type="button">Production board</button>
+              <button class="chip" type="button">My work</button>
+            </div>
+          </div>
+
+          <section class="prod-bulk-bar" style="display:flex;justify-content:space-between;gap:10px;padding:10px 12px">
+            <div class="prod-bulk-selection" style="display:flex;gap:10px;align-items:center">
+              <button class="prod-bulk-select-all" type="button">Select all matching (4)</button>
+              <span>2 selected</span>
+            </div>
+            <div class="prod-bulk-buttons" style="display:flex;gap:6px">
+              <button class="prod-action prod-action-primary" type="button">Start production (2)</button>
+              <button class="prod-action prod-action-secondary" type="button">Clear selection</button>
+            </div>
+          </section>
+
+          <section class="prod-lane">
+            <header class="prod-lane-heading" style="display:flex;justify-content:space-between;align-items:center">
+              <div><h2 style="margin:0">Quality check</h2><p style="margin:2px 0 0;color:var(--g-muted);font-size:11.5px">Inspect work before it can be released.</p></div>
+              <span class="prod-lane-count">2</span>
+            </header>
+
+            <div class="prod-lane-cases">
+              <article class="prod-case-card">
+                <header style="display:flex;justify-content:space-between">
+                  <span class="prod-case-status">Quality check</span>
+                  <span class="prod-due">Due in 2d</span>
+                </header>
+                <h4>Dr. Ananya Mehta</h4>
+                <p class="prod-case-reference" style="margin:0;color:var(--g-muted)">PT-1042</p>
+                <p class="prod-case-reference prod-tray-number" style="margin:2px 0 0;font-size:11px">Tray TRAY-0029</p>
+                <p class="prod-case-arch-units" style="margin:4px 0 0;font-size:11.5px">Upper / maxillary · 11, 12, 21</p>
+                <div class="prod-work-types" style="display:flex;gap:4px;flex-wrap:wrap;margin-top:6px">
+                  <span class="badge badge-neutral">Zirconia crown ×2</span>
+                  <span class="badge badge-neutral">Shade matching</span>
+                </div>
+                <div class="prod-case-foot" style="display:flex;justify-content:space-between;margin-top:8px;font-size:10.5px;color:var(--g-muted)">
+                  <span>Received 23 Dec 2026</span>
+                  <span class="prod-qc-state">QC failed</span>
+                </div>
+                <p class="prod-case-alert" style="margin:6px 0 0;font-size:11.5px">Held for correction · Failed checks: Margin fit · Occlusal contact is high.</p>
+                <div class="prod-card-actions" style="display:flex;gap:6px;margin-top:9px;flex-wrap:wrap">
+                  <a class="prod-action prod-action-secondary" href="#">View case →</a>
+                  <button class="prod-action prod-action-secondary" type="button">Return to production</button>
+                </div>
+              </article>
+
+              <article class="prod-case-card">
+                <header style="display:flex;justify-content:space-between">
+                  <span class="prod-case-status">Quality check</span>
+                  <span class="prod-due">Due in 3d</span>
+                </header>
+                <h4>Smile Dental Studio</h4>
+                <p class="prod-case-reference" style="margin:0;color:var(--g-muted)">PT-1044</p>
+                <p class="prod-case-arch-units" style="margin:4px 0 0;font-size:11.5px">Lower / mandibular · 36, 37</p>
+                <div class="prod-work-types" style="display:flex;gap:4px;flex-wrap:wrap;margin-top:6px">
+                  <span class="badge badge-neutral">PFM bridge ×3</span>
+                </div>
+                <div class="prod-case-foot" style="display:flex;justify-content:space-between;margin-top:8px;font-size:10.5px;color:var(--g-muted)">
+                  <span>Received 23 Dec 2026</span>
+                </div>
+                <div class="prod-card-actions" style="display:flex;gap:6px;margin-top:9px;flex-wrap:wrap">
+                  <a class="prod-action prod-action-secondary" href="#">View case →</a>
+                  <button class="prod-action prod-action-secondary" type="button">Return to production</button>
+                </div>
+              </article>
+            </div>
+          </section>
+
+          <section class="prod-bulk-bar prod-qc-bulk-bar" style="display:flex;justify-content:space-between;gap:10px;padding:10px 12px">
+            <div class="prod-bulk-selection"><span>2 selected</span></div>
+            <div class="prod-bulk-buttons" style="display:flex;gap:6px;flex-wrap:wrap">
+              <button class="prod-action prod-action-primary" type="button">Pass (2)</button>
+              <button class="prod-action prod-action-secondary" type="button">Review / reject (2)</button>
+              <button class="prod-action prod-action-secondary" type="button">Return to production (2)</button>
+            </div>
+          </section>
+        </div>
+        <figcaption>Three lanes — To start, In production, Quality check. The bulk bar changes with the
+        lane, and <em>Return to production</em> is new.</figcaption>
+      </figure>
+
+      <h3 class="g-sub">What you can do here</h3>
+      <ul class="g-list">
+        <li><b>Start production, send to QC</b> — one case at a time or up to 100 selected at once.
+        Every move is checked against the allowed workflow in the database.</li>
+        <li><b>Assign a technician</b> (lead/admin) and create the production task the technician will
+        see on their own screen.</li>
+        <li><b>Pass QC</b> — a passing review is what unlocks “ready for dispatch”. The board offers
+        bulk pass for a selection, with a confirmation.</li>
+        <li><b>Reject with notes</b> — one shared note per batch plus an optional per-case detail, saved
+        into each case's QC history.</li>
+        <li><b>Return to production</b> — the missing step until this week: work that failed inspection
+        goes back to the bench instead of being passed anyway. <span class="tag wip">Verify</span></li>
+        <li><b>Override QC</b> (admin/management only) — release without a pass, with a written reason
+        that is stored and shown on the card.</li>
+        <li><b>Hold reasons</b> — blocked work stays visible with the reason the technician entered, so
+        a stuck case is never invisible.</li>
+      </ul>
+
+      <div class="g-do">
+        <h4>Check it yourself</h4>
+        <ol>
+          <li>Reject a case with a note, then use <em>Return to production</em> and confirm it lands in
+          the In production lane with the review kept in its history.</li>
+          <li>Try to mark a case ready for dispatch without a QC pass — the database should refuse.</li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <section class="g-sec" id="s-mywork">
+      <h2>9. My work — what the technician sees</h2>
+      <p class="g-lead"><b>Who:</b> Technician. <b>What it is for:</b> the day's assigned tasks, with
+      enough information to do them without walking to the front desk.</p>
+
+      <figure class="g-shot">
+        <div class="g-shot-bar">
+          <span class="g-dots"><i></i><i></i><i></i></span>
+          <span class="g-url">carnix.pages.dev/app.html#/production (technician)</span>
+          <span class="g-shot-tag">recreated</span>
+        </div>
+        <div class="g-shot-body">
+          <section class="prod-my-work">
+            <header style="display:flex;justify-content:space-between;align-items:center">
+              <div>
+                <span class="page-kicker" style="font-size:10px;letter-spacing:.1em;color:var(--g-muted)">MY WORK</span>
+                <h2 style="margin:2px 0 0">Your assigned production tasks</h2>
+                <p style="margin:2px 0 0;color:var(--g-muted);font-size:11.5px">Update progress on tasks assigned to you. Blocked work stays visible until it is resolved.</p>
+              </div>
+              <span class="prod-lane-count">2</span>
+            </header>
+
+            <div class="prod-my-work-list">
+              <article class="prod-my-task">
+                <div>
+                  <span class="prod-case-status">In progress</span>
+                  <h3 style="margin:4px 0 2px;font-size:13.5px">Zirconia crown — mill &amp; sinter</h3>
+                  <p style="margin:0;font-size:12px">Dr. Ananya Mehta · PT-1042</p>
+                  <p class="prod-case-arch-units" style="margin:3px 0 0;font-size:11.5px">Upper / maxillary · 11, 12, 21</p>
+                  <small style="color:var(--g-muted);font-size:11px">Zirconia crown · Shade matching · Due 29 Dec 2026</small>
+                </div>
+                <div class="prod-my-task-actions" style="display:flex;gap:6px">
+                  <button class="prod-action prod-action-secondary" type="button">Block</button>
+                  <button class="prod-action prod-action-primary" type="button">Complete</button>
+                </div>
+              </article>
+
+              <article class="prod-my-task">
+                <div>
+                  <span class="prod-case-status">Pending</span>
+                  <h3 style="margin:4px 0 2px;font-size:13.5px">PFM bridge — metal framework</h3>
+                  <p style="margin:0;font-size:12px">Smile Dental Studio · PT-1044</p>
+                  <p class="prod-case-arch-units" style="margin:3px 0 0;font-size:11.5px">Lower / mandibular · 36, 37</p>
+                  <small style="color:var(--g-muted);font-size:11px">PFM bridge · Due 30 Dec 2026</small>
+                </div>
+                <div class="prod-my-task-actions" style="display:flex;gap:6px">
+                  <button class="prod-action prod-action-primary" type="button">Start task</button>
+                </div>
+              </article>
+            </div>
+          </section>
+        </div>
+        <figcaption>The card now carries clinic, patient reference, <b>arch and tooth numbers</b>, the
+        stage types and the due date — and nothing about money or clinic contact details.</figcaption>
+      </figure>
+
+      <h3 class="g-sub">What you can do here</h3>
+      <ul class="g-list">
+        <li><b>Start, block, resume and complete</b> your own tasks. A blocked task asks for a reason,
+        which the lead sees on the board.</li>
+        <li><b>See the tooth you are working on.</b> <span class="tag wip">Verify</span> The database
+        always returned the arch and tooth units; the card never printed them until this week.</li>
+        <li><b>Nothing else</b> — no prices, no clinic phone numbers, no other technicians' work, and no
+        way to open the full case record. That is deliberate: the technician's screen is scoped to the
+        work itself.</li>
+      </ul>
+
+      <div class="g-callout">
+        <b>Known limit:</b> the technician cannot see the doctor's free-text notes or a shade field,
+        because there is no shade field yet (see gaps). Shade still travels in the case notes, which
+        this screen does not show.
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <section class="g-sec" id="s-dispatch">
+      <h2>10. Dispatch planning</h2>
+      <p class="g-lead"><b>Who:</b> Dispatcher, Reception, Management, Admin. <b>What it is for:</b>
+      grouping finished work into a physical tray and handing it over.</p>
+
+      <figure class="g-shot">
+        <div class="g-shot-bar">
+          <span class="g-dots"><i></i><i></i><i></i></span>
+          <span class="g-url">carnix.pages.dev/app.html#/dispatch</span>
+          <span class="g-shot-tag">recreated</span>
+        </div>
+        <div class="g-shot-body">
+          <div class="dash-header">
+            <div class="dash-welcome">
+              <span class="page-kicker" style="font-size:10px;letter-spacing:.1em;color:var(--g-muted)">LOGISTICS / DISPATCH</span>
+              <h1 style="margin:2px 0 0">Dispatch planning</h1>
+            </div>
+            <div class="dash-hero-tools"><span class="badge badge-neutral">Day 29 · 3 ready</span></div>
+          </div>
+
+          <div class="g-card" style="background:#fff">
+            <p style="margin:0 0 8px;color:var(--g-muted);font-size:11.5px">Trays are reusable and carry a permanent day-of-month sticker. Add another tray with the same day when one fills up.</p>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <span class="badge badge-neutral">TRAY-0029 · day 29 · in use</span>
+              <span class="badge badge-neutral">TRAY-0012 · day 12 · free</span>
+              <button class="btn-ghost" type="button">Register tray</button>
+            </div>
+          </div>
+
+          <div class="table-wrap" style="background:#fff;border:1px solid var(--g-line);border-radius:10px;overflow:hidden">
+            <table class="data-table" style="width:100%;border-collapse:collapse">
+              <thead><tr><th></th><th>Case</th><th>Doctor</th><th>QC</th><th>Promise</th></tr></thead>
+              <tbody>
+                <tr><td><input type="checkbox" checked readonly /></td><td>PT-1039 · PFM bridge</td><td>Smile Dental Studio</td><td><span class="badge badge-success">Passed</span></td><td>29 Dec</td></tr>
+                <tr><td><input type="checkbox" checked readonly /></td><td>PT-1041 · Zirconia crown</td><td>Dr. Karthik Rao</td><td><span class="badge badge-success">Passed</span></td><td>29 Dec</td></tr>
+                <tr><td><input type="checkbox" checked readonly /></td><td>PT-1043 · Retainer</td><td>Dr. Ananya Mehta</td><td><span class="badge badge-success">Passed</span></td><td>29 Dec</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn-primary" type="button">Assign to TRAY-0029</button>
+            <button class="btn-ghost" type="button">Print tray label</button>
+            <button class="btn-ghost" type="button">Create delivery route</button>
+          </div>
+        </div>
+        <figcaption>Pick the ready cases for a day, file them into that day's tray, print the barcode
+        label, and create the rider's route.</figcaption>
+      </figure>
+
+      <h3 class="g-sub">What you can do here</h3>
+      <ul class="g-list">
+        <li><b>Register a physical tray</b> with its permanent sticker day; a second tray can share a
+        day when one fills up.</li>
+        <li><b>File cases into a tray</b> — only active cases with the same promise date, and the tray
+        must match that day. Capacity is 30 positions.</li>
+        <li><b>Print a barcode label</b> for the tray (Code 39, printable sheet).</li>
+        <li><b>Hand over</b> — creating the dispatch moves the cases to <code>dispatched</code> and
+        unlocks the delivery step.</li>
+        <li><b>Create a delivery route</b> of clinic stops for a rider and a date.</li>
+      </ul>
+    </section>
+
+    <!-- ============================================================ -->
+    <section class="g-sec" id="s-delivery">
+      <h2>11. My deliveries — the rider's screen</h2>
+      <p class="g-lead"><b>Who:</b> Delivery agent only. <b>What it is for:</b> the day's stops, in
+      order, with one tap per task and an honest way to report a failure.</p>
+
+      <figure class="g-shot">
+        <div class="g-shot-bar">
+          <span class="g-dots"><i></i><i></i><i></i></span>
+          <span class="g-url">carnix.pages.dev/app.html#/delivery</span>
+          <span class="g-shot-tag">recreated</span>
+        </div>
+        <div class="g-shot-body">
+          <div class="dash-header">
+            <div class="dash-welcome">
+              <span class="page-kicker" style="font-size:10px;letter-spacing:.1em;color:var(--g-muted)">DELIVERY ROUTE</span>
+              <h1 style="margin:2px 0 0">Your deliveries</h1>
+            </div>
+            <div class="dash-hero-tools"><span class="badge badge-neutral">Mon, 29 Dec 2026</span></div>
+          </div>
+
+          <section class="delivery-agent-summary" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px">
+            <div class="delivery-agent-stat"><span style="font-size:9px;letter-spacing:.08em;color:var(--g-muted)">ROUTE DATE</span><strong style="display:block">29 Dec</strong></div>
+            <div class="delivery-agent-stat"><span style="font-size:9px;letter-spacing:.08em;color:var(--g-muted)">CLINIC STOPS</span><strong style="display:block">3</strong></div>
+            <div class="delivery-agent-stat"><span style="font-size:9px;letter-spacing:.08em;color:var(--g-muted)">TASKS DONE</span><strong style="display:block">2 / 5</strong></div>
+            <div class="delivery-agent-progress">
+              <div style="display:flex;justify-content:space-between;font-size:10.5px"><span>Overall progress</span><b>40%</b></div>
+              <div class="delivery-progress-track" style="height:6px;border-radius:99px;background:#e2e7f0;overflow:hidden"><span style="display:block;height:100%;width:40%;background:var(--g-accent)"></span></div>
+            </div>
+          </section>
+
+          <section class="delivery-agent-run" style="background:#fff;border:1px solid var(--g-line);border-radius:12px;padding:12px">
+            <header class="delivery-agent-run-heading">
+              <div><span class="delivery-run-eyebrow" style="font-size:9px;letter-spacing:.06em;color:var(--g-accent)">MONDAY, 29 DECEMBER</span><h2 style="margin:2px 0 0">In progress</h2><p style="margin:2px 0 0;color:var(--g-muted);font-size:11px">3 clinic stops · 2 of 5 tasks complete · 1 failed</p></div>
+              <span class="delivery-run-status is-active">In progress</span>
+            </header>
+
+            <div class="delivery-agent-stop-list" style="margin-top:10px">
+              <article class="delivery-agent-stop" style="display:grid;grid-template-columns:26px 1fr;gap:9px;padding:10px;border:1px solid var(--g-line);border-radius:10px">
+                <div class="delivery-agent-stop-number">01</div>
+                <div class="delivery-agent-stop-content">
+                  <header style="display:flex;justify-content:space-between"><div><span class="delivery-stop-clinic" style="font-size:10px;color:var(--g-muted)">SMILE DENTAL STUDIO</span><h2 style="margin:1px 0 0;font-size:13px">Dr. Ananya Mehta</h2></div><a class="delivery-map-link" href="#">Directions ↗</a></header>
+                  <p class="delivery-agent-address" style="margin:4px 0;font-size:11px;color:var(--g-muted)">12, 2nd Cross, Anna Nagar, Chennai</p>
+                  <div class="delivery-agent-tasks" style="display:grid;gap:6px">
+                    <div class="delivery-agent-task is-complete" style="display:flex;justify-content:space-between;align-items:center;padding:7px 9px;border:1px solid var(--g-line);border-radius:8px">
+                      <span class="delivery-task-label" style="display:flex;gap:7px;align-items:center"><span class="delivery-task-check">✓</span><span><b style="font-size:11.5px">Deliver 2 cases</b><small style="display:block;color:var(--g-muted);font-size:10px">Delivered</small></span></span>
+                      <span class="delivery-task-done" style="font-size:10px;color:var(--g-ok)">Complete</span>
+                    </div>
+                    <div class="delivery-agent-task" style="display:flex;justify-content:space-between;align-items:center;padding:7px 9px;border:1px solid var(--g-line);border-radius:8px">
+                      <span class="delivery-task-label" style="display:flex;gap:7px;align-items:center"><span class="delivery-task-check"></span><span><b style="font-size:11.5px">Collect clinic pickup</b><small style="display:block;color:var(--g-muted);font-size:10px">Ready to complete</small></span></span>
+                      <button class="delivery-task-complete" type="button">Mark picked up</button>
+                    </div>
+                  </div>
+                </div>
+              </article>
+
+              <article class="delivery-agent-stop" style="display:grid;grid-template-columns:26px 1fr;gap:9px;padding:10px;border:1px solid var(--g-line);border-radius:10px">
+                <div class="delivery-agent-stop-number">02</div>
+                <div class="delivery-agent-stop-content">
+                  <header style="display:flex;justify-content:space-between"><div><span class="delivery-stop-clinic" style="font-size:10px;color:var(--g-muted)">PEARL DENTAL</span><h2 style="margin:1px 0 0;font-size:13px">Dr. Karthik Rao</h2></div><a class="delivery-map-link" href="#">Directions ↗</a></header>
+                  <div class="delivery-agent-tasks" style="display:grid;gap:6px;margin-top:6px">
+                    <div class="delivery-agent-task is-failed" style="display:flex;justify-content:space-between;align-items:center;padding:7px 9px;border:1px solid #f0d9b5;border-radius:8px">
+                      <span class="delivery-task-label" style="display:flex;gap:7px;align-items:center"><span class="delivery-task-check">!</span><span><b style="font-size:11.5px">Deliver 1 case</b><small style="display:block;color:var(--g-warn);font-size:10px">Could not deliver · clinic closed for lunch</small></span></span>
+                      <span class="delivery-task-done" style="font-size:10px;color:var(--g-warn)">Failed</span>
+                    </div>
+                  </div>
+                </div>
+              </article>
+
+              <article class="delivery-agent-stop" style="display:grid;grid-template-columns:26px 1fr;gap:9px;padding:10px;border:1px solid var(--g-line);border-radius:10px">
+                <div class="delivery-agent-stop-number">03</div>
+                <div class="delivery-agent-stop-content">
+                  <header style="display:flex;justify-content:space-between"><div><span class="delivery-stop-clinic" style="font-size:10px;color:var(--g-muted)">SMILE DENTAL STUDIO</span><h2 style="margin:1px 0 0;font-size:13px">Dr. Ananya Mehta</h2></div><a class="delivery-map-link" href="#">Directions ↗</a></header>
+                  <div class="delivery-agent-tasks" style="display:grid;gap:6px;margin-top:6px">
+                    <div class="delivery-agent-task" style="display:flex;justify-content:space-between;align-items:center;padding:7px 9px;border:1px solid var(--g-line);border-radius:8px;flex-wrap:wrap;gap:6px">
+                      <span class="delivery-task-label" style="display:flex;gap:7px;align-items:center"><span class="delivery-task-check"></span><span><b style="font-size:11.5px">Deliver 1 case</b><small style="display:block;color:var(--g-muted);font-size:10px">Ready to complete</small></span></span>
+                      <span style="display:flex;gap:5px"><button class="delivery-task-fail" type="button">Could not deliver</button><button class="delivery-task-complete" type="button">Mark delivered</button></span>
+                    </div>
+                  </div>
+                </div>
+              </article>
+            </div>
+          </section>
+        </div>
+        <figcaption>Progress, stops in route order, and both outcomes per delivery: done, or failed with
+        a reason. Patient names are deliberately absent.</figcaption>
+      </figure>
+
+      <h3 class="g-sub">What you can do here</h3>
+      <ul class="g-list">
+        <li><b>Mark a delivery or pickup done</b> — one tap per task; the whole route can be completed
+        in one action at the end of the day.</li>
+        <li><b>Report “Could not deliver”</b> with a short reason. <span class="tag wip">Verify</span>
+        This is new: previously the only options were to mark a delivery that never happened, or leave
+        the route open forever.</li>
+        <li><b>Open directions</b> in Google Maps for each stop.</li>
+        <li><b>Turn on notifications</b> for route changes (per device).</li>
+        <li><b>Pick another date</b> to see tomorrow's or yesterday's route.</li>
+      </ul>
+
+      <div class="g-callout is-ok">
+        <b>What a failure does now:</b> the stop is marked failed with the reason, the route counts it as
+        finished, and “Complete all” will not overwrite it. A case still waiting to go out stays
+        available for the next route rather than being counted as delivered.
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <section class="g-sec" id="s-billing">
+      <h2>12. Invoices &amp; payments</h2>
+      <p class="g-lead"><b>Who:</b> Management, Admin. <b>What it is for:</b> turning the month's work
+      into an invoice, recording what was actually received, and sharing the bill with the clinic.</p>
+
+      <figure class="g-shot">
+        <div class="g-shot-bar">
+          <span class="g-dots"><i></i><i></i><i></i></span>
+          <span class="g-url">carnix.pages.dev/app.html#/billing</span>
+          <span class="g-shot-tag">recreated</span>
+        </div>
+        <div class="g-shot-body">
+          <div class="dash-header">
+            <div class="dash-welcome">
+              <span class="page-kicker" style="font-size:10px;letter-spacing:.1em;color:var(--g-muted)">FINANCE / ACCOUNTS RECEIVABLE</span>
+              <h1 style="margin:2px 0 0">Invoices</h1>
+            </div>
+            <div class="dash-hero-tools"><span class="badge badge-neutral">Invoice preview</span></div>
+          </div>
+
+          <div class="bill-filters" style="background:#fff;border:1px solid var(--g-line);border-radius:10px;padding:12px">
+            <div class="bill-filter-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:9px">
+              <label class="field"><span>Doctor</span><input type="text" value="Dr. Ananya Mehta · Smile Dental Studio" readonly /></label>
+              <label class="field"><span>From</span><input type="date" value="2026-12-01" readonly /></label>
+              <label class="field"><span>To</span><input type="date" value="2026-12-31" readonly /></label>
+              <label class="field field-checkbox"><span>☑ Uninvoiced only</span></label>
+            </div>
+          </div>
+
+          <div class="bill-history" style="background:#fff;border:1px solid var(--g-line);border-radius:10px;overflow:hidden">
+            <div class="bill-history-row" style="display:flex;justify-content:space-between;gap:10px;padding:11px 12px;border-bottom:1px solid var(--g-line)">
+              <div>
+                <div style="display:flex;gap:8px;align-items:center"><b class="bill-history-num">INV-2026-0041</b><span class="badge badge-warning">Unpaid</span></div>
+                <div style="color:var(--g-muted);font-size:11px">Smile Dental Studio · 01 Dec – 31 Dec</div>
+                <div style="color:var(--g-muted);font-size:11px">Outstanding ₹900.00</div>
+              </div>
+              <div style="text-align:right">
+                <b>₹900.00</b>
+                <div style="display:flex;gap:5px;margin-top:4px"><button class="btn-ghost" type="button">Download PDF</button><button class="kebab-btn" type="button">⋯</button></div>
+              </div>
+            </div>
+            <div class="bill-history-row" style="display:flex;justify-content:space-between;gap:10px;padding:11px 12px;border-bottom:1px solid var(--g-line)">
+              <div>
+                <div style="display:flex;gap:8px;align-items:center"><b class="bill-history-num">INV-2026-0040</b><span class="badge badge-success">Paid · legacy</span></div>
+                <div style="color:var(--g-muted);font-size:11px">Dr. Karthik Rao · 01 Nov – 30 Nov</div>
+                <div style="color:var(--g-muted);font-size:11px">Outstanding ₹0.00</div>
+              </div>
+              <div style="text-align:right">
+                <b>₹470.00</b>
+                <div style="display:flex;gap:5px;margin-top:4px"><button class="btn-ghost" type="button">Download PDF</button><button class="kebab-btn" type="button">⋯</button></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="g-card" style="background:#fff">
+            <h4 style="margin:0 0 6px">Payment history · INV-2026-0041</h4>
+            <p style="margin:0 0 8px;color:var(--g-muted);font-size:11.5px">Events are append-only. Refunds create separate ledger records.</p>
+            <table class="data-table" style="width:100%;border-collapse:collapse">
+              <thead><tr><th>Date</th><th>Event</th><th>Method</th><th>Amount</th></tr></thead>
+              <tbody>
+                <tr><td>24 Dec 2026</td><td>Payment</td><td>UPI</td><td>₹500.00</td></tr>
+                <tr><td>27 Dec 2026</td><td>Refund</td><td>UPI</td><td>₹100.00</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <figcaption>Invoice history with paid / partly-paid / unpaid / void states, and the append-only
+        payment ledger behind each invoice.</figcaption>
+      </figure>
+
+      <h3 class="g-sub">What you can do here</h3>
+      <ul class="g-list">
+        <li><b>Build an invoice</b> from a doctor's uninvoiced cases in a date range; the preview lists
+        every line before anything is saved.</li>
+        <li><b>Record a payment</b> — cash, UPI or bank transfer, with a reference and note. Entries are
+        append-only: a mistake is corrected with a refund entry, not an edit.</li>
+        <li><b>Void an invoice</b> with a reason. Voiding keeps it in history, zeroes what is owed, and
+        unlocks its cases for a corrected invoice. An invoice with any payment cannot be voided.</li>
+        <li><b>Download a PDF</b> that states payments recorded, outstanding amount, and a VOIDED stamp
+        with the reason when applicable.</li>
+        <li><b>Share a public link</b> with the clinic — a token-scoped page showing the invoice; revoke
+        it when you are done.</li>
+        <li><b>See partly-paid invoices correctly</b> — amounts keep their paise, so ₹470.50 never
+        rounds itself into looking settled.</li>
+      </ul>
+
+      <div class="g-callout is-ok">
+        <b>Fixed this week:</b> the doctor dropdown now comes from the clinic directory rather than from
+        the names that happened to appear on recent cases, and archived cases can no longer be swept
+        into a new invoice.
+      </div>
+
+      <div class="g-do">
+        <h4>Check it yourself</h4>
+        <ol>
+          <li>Record a ₹500 payment on an unpaid invoice, then a ₹100 refund — check the outstanding
+          becomes total − 400 and the status moves to <em>Partly paid</em>.</li>
+          <li>Try to void that invoice: it should refuse while payment events exist.</li>
+          <li>Open the public link on a phone, then revoke it and confirm it stops working.</li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <section class="g-sec" id="s-pl">
+      <h2>13. Financial Reports</h2>
+      <p class="g-lead"><b>Who:</b> Management, Admin. <b>What it is for:</b> what was billed, what was
+      actually collected, what is still owed, what was spent, and the difference.</p>
+
+      <figure class="g-shot">
+        <div class="g-shot-bar">
+          <span class="g-dots"><i></i><i></i><i></i></span>
+          <span class="g-url">carnix.pages.dev/app.html#/pl</span>
+          <span class="g-shot-tag">recreated</span>
+        </div>
+        <div class="g-shot-body">
+          <div class="dash-header">
+            <div class="dash-welcome">
+              <h1 style="margin:0">Profit &amp; Loss</h1>
+              <p style="margin:2px 0 0;color:var(--g-muted);font-size:11px">FINANCE / REPORTING · 2026 · Collected payments and recorded expenses</p>
+            </div>
+            <div class="dash-hero-tools"><span class="badge badge-neutral">Year 2026</span></div>
+          </div>
+
+          <div class="kpi-row">
+            <div class="kpi kpi-primary"><span class="kpi-label">Collected</span><span class="kpi-value">₹4,120</span><span class="kpi-sub">₹6,340 billed this year</span></div>
+            <div class="kpi kpi-warning"><span class="kpi-label">Outstanding</span><span class="kpi-value">₹900</span><span class="kpi-sub">2 invoices still owed</span></div>
+            <div class="kpi kpi-warning"><span class="kpi-label">Expenses</span><span class="kpi-value">₹1,880</span><span class="kpi-sub">14 entries</span></div>
+            <div class="kpi kpi-success"><span class="kpi-label">Net profit</span><span class="kpi-value">₹2,240</span><span class="kpi-sub">54.4% of collected</span></div>
+          </div>
+
+          <div class="pl-chart-card" style="background:#fff;border:1px solid var(--g-line);border-radius:10px;padding:12px">
+            <div class="dash-card-head" style="display:flex;justify-content:space-between"><div><h4 style="margin:0">Collected vs Expenses</h4><span class="dash-card-sub" style="font-size:11px;color:var(--g-muted)">Cash in and cash out for 2026</span></div>
+              <div class="g-legend"><span><i style="background:var(--g-accent)"></i>Collected</span><span><i style="background:#c0504d"></i>Expenses</span></div>
+            </div>
+            <div class="g-bars">
+              <div class="g-bar-group"><div class="g-bar-pair"><div class="g-bar in" style="height:52%"></div><div class="g-bar out" style="height:30%"></div></div><small>Sep</small></div>
+              <div class="g-bar-group"><div class="g-bar-pair"><div class="g-bar in" style="height:74%"></div><div class="g-bar out" style="height:38%"></div></div><small>Oct</small></div>
+              <div class="g-bar-group"><div class="g-bar-pair"><div class="g-bar in" style="height:61%"></div><div class="g-bar out" style="height:44%"></div></div><small>Nov</small></div>
+              <div class="g-bar-group"><div class="g-bar-pair"><div class="g-bar in" style="height:88%"></div><div class="g-bar out" style="height:52%"></div></div><small>Dec</small></div>
+            </div>
+          </div>
+
+          <div class="table-wrap" style="background:#fff;border:1px solid var(--g-line);border-radius:10px;overflow:hidden">
+            <table class="data-table" style="width:100%;border-collapse:collapse">
+              <thead><tr><th>Month</th><th>Billed</th><th>Collected</th><th>Expenses</th><th>Net</th><th>Margin</th></tr></thead>
+              <tbody>
+                <tr><td><b>Oct</b></td><td>₹1,900</td><td>₹1,640</td><td>₹640</td><td><b>₹1,000</b></td><td>61%</td></tr>
+                <tr><td><b>Nov</b></td><td>₹470</td><td>₹1,180</td><td>₹710</td><td><b>₹470</b></td><td>40%</td></tr>
+                <tr><td><b>Dec</b></td><td>₹3,970</td><td>₹1,300</td><td>₹530</td><td><b>₹770</b></td><td>59%</td></tr>
+                <tr><td><b>Total</b></td><td><b>₹6,340</b></td><td><b>₹4,120</b></td><td><b>₹1,880</b></td><td><b>₹2,240</b></td><td><b>54.4%</b></td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="pl-section" style="background:#fff;border:1px solid var(--g-line);border-radius:10px;padding:12px">
+            <h4 style="margin:0 0 8px">Expense categories</h4>
+            <div class="pl-cat"><div class="pl-cat-head" style="display:flex;justify-content:space-between"><span>Materials</span><b>₹1,120</b></div><div class="pl-cat-bar" style="height:6px;border-radius:99px;background:#e2e7f0;overflow:hidden"><div class="pl-cat-fill" style="height:100%;width:60%;background:var(--g-accent)"></div></div><div class="pl-cat-pct" style="font-size:10px;color:var(--g-muted)">60%</div></div>
+            <div class="pl-cat" style="margin-top:8px"><div class="pl-cat-head" style="display:flex;justify-content:space-between"><span>Fuel &amp; transport</span><b>₹460</b></div><div class="pl-cat-bar" style="height:6px;border-radius:99px;background:#e2e7f0;overflow:hidden"><div class="pl-cat-fill" style="height:100%;width:25%;background:var(--g-accent)"></div></div><div class="pl-cat-pct" style="font-size:10px;color:var(--g-muted)">25%</div></div>
+          </div>
+        </div>
+        <figcaption>Collected is money actually received (refunds subtracted); Billed is what invoices
+        asked for; Outstanding is the live balance across all invoices.</figcaption>
+      </figure>
+
+      <h3 class="g-sub">What you can do here</h3>
+      <ul class="g-list">
+        <li><b>Switch year</b> to compare against last year.</li>
+        <li><b>Read cash rather than promises</b> — Collected comes from the payment ledger, not from
+        the invoices you issued. A month where you billed a lot but collected little now looks exactly
+        like that.</li>
+        <li><b>See the gap</b> — Billed minus Collected in the same table is the money still sitting with
+        clinics.</li>
+        <li><b>Expenses by category</b>, with the largest first.</li>
+      </ul>
+
+      <div class="g-callout is-ok">
+        <b>Fixed this week:</b> this page used to report income from a per-case “paid” tick that nothing
+        ever set — so “Income” was ₹0 for all new work, and the Dashboard's Unpaid tile never moved.
+        Both now read the real payment ledger.
+      </div>
+
+      <div class="g-do">
+        <h4>Check it yourself</h4>
+        <ol>
+          <li>For a month you know, compare <em>Collected</em> with your bank/UPI statement.</li>
+          <li>Confirm <em>Outstanding</em> equals the sum of the outstanding column in Invoices.</li>
+          <li>Check that a voided invoice is not counted in <em>Billed</em>.</li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <section class="g-sec" id="s-more">
+      <h2>14. Supporting screens</h2>
+      <p class="g-lead">The rest of the app, briefly. All of these are reachable from the sidebar for
+      the roles noted.</p>
+
+      <div class="g-grid2">
+        <div class="g-card">
+          <h3 style="margin:0 0 4px;font-size:15px">Expenses <span class="tag wip">Verify</span></h3>
+          <p style="margin:0;color:var(--g-muted);font-size:13.5px">Management/Admin. Daily spend by
+          category (materials, fuel, rent…). A materials purchase can receive stock into Inventory in
+          the same step, and a receipt can be edited or deleted with the stock movement reversed
+          safely.</p>
+        </div>
+        <div class="g-card">
+          <h3 style="margin:0 0 4px;font-size:15px">Inventory <span class="tag wip">Verify</span></h3>
+          <p style="margin:0;color:var(--g-muted);font-size:13.5px">All lab staff except riders. Item
+          balances, purchase receipts, manual corrections, and “issue to lab” — stock moved to the bench
+          with who issued it, when and why. Every movement is recorded.</p>
+        </div>
+        <div class="g-card">
+          <h3 style="margin:0 0 4px;font-size:15px">Doctor directory <span class="tag wip">Verify</span></h3>
+          <p style="margin:0;color:var(--g-muted);font-size:13.5px">Management/Admin. Clinics with
+          contact details and map coordinates; coordinates are what the rider's Directions link uses.</p>
+        </div>
+        <div class="g-card">
+          <h3 style="margin:0 0 4px;font-size:15px">Price list <span class="tag live">Live</span></h3>
+          <p style="margin:0;color:var(--g-muted);font-size:13.5px">Admin only. The catalogue of case
+          types and prices that intake draws from. Retiring a price hides it from new cases without
+          touching existing ones.</p>
+        </div>
+        <div class="g-card">
+          <h3 style="margin:0 0 4px;font-size:15px">Issue tickets <span class="tag gap">Partly</span></h3>
+          <p style="margin:0;color:var(--g-muted);font-size:13.5px">Anyone can raise one; only
+          Management/Admin can read the list today. A receptionist's report is accepted and then
+          invisible to them — the top item in <a href="#gaps">Known gaps</a>.</p>
+        </div>
+        <div class="g-card">
+          <h3 style="margin:0 0 4px;font-size:15px">Activity log <span class="tag live">Live</span></h3>
+          <p style="margin:0;color:var(--g-muted);font-size:13.5px">Admin only. Recent create/update/
+          delete events with actor, time and before/after values, written by database triggers. Starts
+          from the day the audit log was switched on — earlier history was not invented.</p>
+        </div>
+        <div class="g-card">
+          <h3 style="margin:0 0 4px;font-size:15px">Control Panel <span class="tag wip">Verify</span></h3>
+          <p style="margin:0;color:var(--g-muted);font-size:13.5px">Admin only. Lab identity, bank/UPI
+          details used on invoices, invoice terms and prefix, QC checklist templates,
+          <b>users and roles</b>, and the isolated demo sandbox.</p>
+        </div>
+        <div class="g-card">
+          <h3 style="margin:0 0 4px;font-size:15px">Import &amp; Export <span class="tag gap">Gap</span></h3>
+          <p style="margin:0;color:var(--g-muted);font-size:13.5px">Admin only. The screen exists but
+          its database functions are <b>not installed</b>, so it fails closed with a message. This is
+          also why there is no self-service backup of invoices or payments.</p>
+        </div>
+        <div class="g-card">
+          <h3 style="margin:0 0 4px;font-size:15px">Demo Workbench <span class="tag live">Live</span></h3>
+          <p style="margin:0;color:var(--g-muted);font-size:13.5px">Admin only. A local sandbox that
+          runs the case workflow on fake data, so you can try buttons without touching real records.
+          Useful for showing someone the app.</p>
+        </div>
+        <div class="g-card">
+          <h3 style="margin:0 0 4px;font-size:15px">Public invoice page <span class="tag wip">Verify</span></h3>
+          <p style="margin:0;color:var(--g-muted);font-size:13.5px">No login. A clinic opens a
+          token-scoped link, sees the invoice with its status, and can download a PDF. Links can be
+          revoked and expire.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <section class="g-sec" id="matrix">
+      <h2>15. Feature status matrix</h2>
+      <p class="g-lead">The one-page answer to “what does it actually do?”. <b>Live</b> = confirmed
+      against the live database. <b>Verify</b> = built and tested in code, not yet clicked through by a
+      person. <b>Gap</b> = not built, or blocked.</p>
+
+      <div class="g-scroll">
+        <table class="g-table">
+          <thead>
+            <tr><th>Area</th><th>Feature</th><th>Roles</th><th>Status</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Access</td><td>Sign in, role-based navigation, server-side row security</td><td>All</td><td><span class="tag live">Live</span></td></tr>
+            <tr><td>Access</td><td>Self-service password reset by email</td><td>All</td><td><span class="tag wip">Verify</span></td></tr>
+            <tr><td>Access</td><td>Create / delete staff accounts in the app</td><td>Admin</td><td><span class="tag gap">Gap</span></td></tr>
+            <tr><td>Access</td><td>Change a person's role</td><td>Admin</td><td><span class="tag wip">Verify</span></td></tr>
+            <tr><td>Intake</td><td>Case entry with doctor, deadline, arch + tooth units, priced stages</td><td>Reception, Mgmt, Admin</td><td><span class="tag wip">Verify</span></td></tr>
+            <tr><td>Intake</td><td>Weekday / minimum-days / capacity rules for reception</td><td>Reception</td><td><span class="tag live">Live</span></td></tr>
+            <tr><td>Intake</td><td>One-transaction save (case + stages)</td><td>—</td><td><span class="tag live">Live</span></td></tr>
+            <tr><td>Intake</td><td>Per-case price override or discount</td><td>—</td><td><span class="tag gap">Gap</span></td></tr>
+            <tr><td>Intake</td><td>Structured shade / material / implant fields</td><td>—</td><td><span class="tag gap">Gap</span></td></tr>
+            <tr><td>Cases</td><td>List, filters, search, row actions</td><td>Mgmt, Reception, Dispatcher, Admin</td><td><span class="tag wip">Verify</span></td></tr>
+            <tr><td>Cases</td><td>Archive / restore a case</td><td>Mgmt, Admin</td><td><span class="tag live">Live</span></td></tr>
+            <tr><td>Cases</td><td>Edit a case (stages locked once invoiced)</td><td>Mgmt, Admin</td><td><span class="tag live">Live</span></td></tr>
+            <tr><td>Cases</td><td>Paging beyond the 500 most recent</td><td>—</td><td><span class="tag gap">Gap</span></td></tr>
+            <tr><td>Cases</td><td>Per-case activity history</td><td>Mgmt, Reception, Dispatcher, Admin</td><td><span class="tag live">Live</span></td></tr>
+            <tr><td>Production</td><td>Lanes, start work, send to QC, bulk actions</td><td>Mgmt, Reception, Admin</td><td><span class="tag wip">Verify</span></td></tr>
+            <tr><td>Production</td><td>Technician tasks: start / block / complete</td><td>Technician</td><td><span class="tag wip">Verify</span></td></tr>
+            <tr><td>Production</td><td>Arch + tooth numbers on the technician's card</td><td>Technician</td><td><span class="tag wip">Verify</span></td></tr>
+            <tr><td>QC</td><td>Pass, reject with notes, blocker reasons</td><td>Mgmt, Admin</td><td><span class="tag live">Live</span></td></tr>
+            <tr><td>QC</td><td>Return to production after a failed review</td><td>Mgmt, Admin</td><td><span class="tag wip">Verify</span></td></tr>
+            <tr><td>QC</td><td>Override with a written reason</td><td>Mgmt, Admin</td><td><span class="tag live">Live</span></td></tr>
+            <tr><td>QC</td><td>Checklist templates per work type</td><td>Admin</td><td><span class="tag live">Live</span></td></tr>
+            <tr><td>Dispatch</td><td>Day-trays with a permanent sticker day, 30-case cap</td><td>Reception, Dispatcher, Mgmt, Admin</td><td><span class="tag live">Live</span></td></tr>
+            <tr><td>Dispatch</td><td>Tray barcode labels (Code 39)</td><td>Reception, Dispatcher, Mgmt, Admin</td><td><span class="tag wip">Verify</span></td></tr>
+            <tr><td>Dispatch</td><td>Handover creates a dispatch and locks the tray</td><td>Reception, Dispatcher, Mgmt, Admin</td><td><span class="tag live">Live</span></td></tr>
+            <tr><td>Delivery</td><td>Route with ordered clinic stops and directions</td><td>Rider</td><td><span class="tag live">Live</span></td></tr>
+            <tr><td>Delivery</td><td>Mark delivered / picked up, complete the route</td><td>Rider</td><td><span class="tag live">Live</span></td></tr>
+            <tr><td>Delivery</td><td>“Could not deliver” with a reason</td><td>Rider</td><td><span class="tag live">Live</span></td></tr>
+            <tr><td>Delivery</td><td>Push notifications for route changes</td><td>Rider</td><td><span class="tag wip">Verify</span></td></tr>
+            <tr><td>Billing</td><td>Invoice from uninvoiced cases, atomic creation</td><td>Mgmt, Admin</td><td><span class="tag live">Live</span></td></tr>
+            <tr><td>Billing</td><td>Append-only payment / refund ledger</td><td>Mgmt, Admin</td><td><span class="tag live">Live</span></td></tr>
+            <tr><td>Billing</td><td>Void with reason; paid invoices are protected</td><td>Mgmt, Admin</td><td><span class="tag live">Live</span></td></tr>
+            <tr><td>Billing</td><td>PDF with payments recorded / outstanding / VOIDED</td><td>Mgmt, Admin</td><td><span class="tag wip">Verify</span></td></tr>
+            <tr><td>Billing</td><td>Public token-scoped invoice link, revocable</td><td>Mgmt, Admin</td><td><span class="tag wip">Verify</span></td></tr>
+            <tr><td>Billing</td><td>Online payment collection</td><td>—</td><td><span class="tag gap">Gap</span></td></tr>
+            <tr><td>Reports</td><td>Collected / Billed / Outstanding / Expenses / Net by month</td><td>Mgmt, Admin</td><td><span class="tag wip">Verify</span></td></tr>
+            <tr><td>Reports</td><td>Outstanding tile on the dashboard</td><td>Mgmt, Admin</td><td><span class="tag wip">Verify</span></td></tr>
+            <tr><td>Money</td><td>Expenses with stock receipts and reversals</td><td>Mgmt, Admin</td><td><span class="tag wip">Verify</span></td></tr>
+            <tr><td>Money</td><td>Backup / export of invoices and payments</td><td>—</td><td><span class="tag gap">Gap</span></td></tr>
+            <tr><td>Ops</td><td>Inventory balances, movements, issue-to-lab</td><td>Lab staff</td><td><span class="tag wip">Verify</span></td></tr>
+            <tr><td>Ops</td><td>Issue tickets raised by anyone, readable by all reporters</td><td>—</td><td><span class="tag gap">Gap</span></td></tr>
+            <tr><td>Ops</td><td>Activity log of every change</td><td>Admin</td><td><span class="tag live">Live</span></td></tr>
+            <tr><td>Ops</td><td>Import &amp; export screens</td><td>Admin</td><td><span class="tag gap">Gap</span></td></tr>
+            <tr><td>Ops</td><td>Demo sandbox for training without real data</td><td>Admin</td><td><span class="tag live">Live</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <section class="g-sec" id="checklist">
+      <h2>16. Your verification checklist</h2>
+      <p class="g-lead">A single pass, roughly 25 minutes, that would confirm the whole chain. Do it with
+      a case you create for testing, then archive it.</p>
+
+      <div class="g-card">
+        <ol style="margin:0;padding-left:20px;line-height:2">
+          <li>☐ Sign in as <b>Reception</b> → enter a test case for a date next week, with two stages and tooth numbers.</li>
+          <li>☐ Try a past delivery date → expect a clear refusal.</li>
+          <li>☐ Open the case in <b>Cases</b> → check arch, teeth and the stage total match what you typed.</li>
+          <li>☐ Edit the case and change the quantity → total updates; save; reopen to confirm.</li>
+          <li>☐ On the <b>Production board</b>, start production, then send the case to QC.</li>
+          <li>☐ Assign it to a technician; sign in as that <b>Technician</b> → the card shows the tooth number and the due date.</li>
+          <li>☐ Back as Admin: <b>Reject</b> the case with a note → it stays in QC with the note visible.</li>
+          <li>☐ Use <b>Return to production</b> → it moves back to In production, review kept in history.</li>
+          <li>☐ Send to QC again → <b>Pass</b> → status becomes Ready for dispatch.</li>
+          <li>☐ In <b>Dispatch planning</b>, file it into the tray for its day → print the label.</li>
+          <li>☐ Create a delivery route; sign in as the <b>Rider</b> → the stop is listed with directions.</li>
+          <li>☐ Mark one delivery done; on another use <b>Could not deliver</b> with a reason → the reason shows, the route still finishes.</li>
+          <li>☐ As <b>Management</b>: create an invoice for that doctor and period → the case appears in the preview.</li>
+          <li>☐ Record a part payment → status becomes <em>Partly paid</em>; outstanding drops by that amount.</li>
+          <li>☐ Try to void that invoice → refused while a payment exists.</li>
+          <li>☐ Download the PDF → payments recorded, outstanding, and the amount to the paise.</li>
+          <li>☐ Open <b>Financial Reports</b> → Collected includes your payment; Billed includes the invoice.</li>
+          <li>☐ Compare Outstanding with Invoices’ unpaid rows → identical.</li>
+          <li>☐ <b>Archive</b> the test case → it leaves Cases/Dashboard/invoice preview and can be restored.</li>
+          <li>☐ Sign out → <b>Forgot your password?</b> → the email arrives, the new password works.</li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <section class="g-sec" id="gaps">
+      <h2>17. Known gaps</h2>
+      <p class="g-lead">Stated plainly, because a guide that hides these is worse than no guide.</p>
+
+      <div class="g-grid2">
+        <div class="g-note is-gap">
+          <span class="g-ico">1</span>
+          <div><b>Shade, material and implant fields</b>
+          <p>There is no structured place for shade (VITA/other), blank type, translucency or implant
+          platform. Today it lives in the case notes — which the technician's screen does not show.</p></div>
+        </div>
+        <div class="g-note is-gap">
+          <span class="g-ico">2</span>
+          <div><b>Old cases fall off the list</b>
+          <p>The Cases screen loads the 500 most recent and now says so. There is no date range that
+          queries the server, so a case older than that can only be found by narrowing the filters you
+          have.</p></div>
+        </div>
+        <div class="g-note is-gap">
+          <span class="g-ico">3</span>
+          <div><b>Ticket visibility</b>
+          <p>Reception, dispatcher and riders can raise an issue but cannot see the list afterwards
+          (only management can). The fix is a small read policy — not yet applied because it changes
+          what three roles can see.</p></div>
+        </div>
+        <div class="g-note is-gap">
+          <span class="g-ico">4</span>
+          <div><b>No self-service backup</b>
+          <p>Import &amp; Export is not installed in the database, and invoices/payments were never part
+          of the export list. Supabase's own backups are the only safety net today; nobody has tested a
+          restore.</p></div>
+        </div>
+        <div class="g-note is-gap">
+          <span class="g-ico">5</span>
+          <div><b>No staff creation in the app</b>
+          <p>Roles can be changed, but adding or removing a login still means the Supabase dashboard.</p></div>
+        </div>
+        <div class="g-note is-gap">
+          <span class="g-ico">6</span>
+          <div><b>Heavy screens</b>
+          <p>Dashboard and production board still read the whole case history on each visit. Fine at a
+          few hundred cases; it will feel slow at several thousand.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <section class="g-sec" id="changes">
+      <h2>18. What changed this week</h2>
+      <p class="g-lead">For context when you compare this guide with what you remember of the app.</p>
+
+      <div class="g-scroll">
+        <table class="g-table">
+          <thead><tr><th>Change</th><th>Why it mattered</th><th>Proof</th></tr></thead>
+          <tbody>
+            <tr>
+              <td>Financial Reports reads the payment ledger</td>
+              <td>Income was ₹0 for all new work because it counted a per-case flag nothing set</td>
+              <td>PR #75, migration applied &amp; verified</td>
+            </tr>
+            <tr>
+              <td>Dashboard “Unpaid” → “Outstanding”</td>
+              <td>The old tile added up case values that no one marked as paid</td>
+              <td>PR #75</td>
+            </tr>
+            <tr>
+              <td>Case + stages saved in one transaction</td>
+              <td>A failed save could leave a case with no prices at all</td>
+              <td>PR #75, `create_case_with_stages` live</td>
+            </tr>
+            <tr>
+              <td>Delete → Archive</td>
+              <td>Delete could never succeed on a case with any history</td>
+              <td>PR #75, `archive_case` live</td>
+            </tr>
+            <tr>
+              <td>Return to production from QC</td>
+              <td>Rejected work could only be passed or left stuck</td>
+              <td>PR #75</td>
+            </tr>
+            <tr>
+              <td>“Could not deliver” with a reason</td>
+              <td>Riders had to fake a delivery or leave the route open</td>
+              <td>PR #75, `fail_delivery_stop` live</td>
+            </tr>
+            <tr>
+              <td>Forgot password</td>
+              <td>The only recovery was the owner, and he had no user screen either</td>
+              <td>PR #75</td>
+            </tr>
+            <tr>
+              <td>Tooth numbers on the technician card</td>
+              <td>The data was always there; the card never showed it</td>
+              <td>PR #75</td>
+            </tr>
+            <tr>
+              <td>Day-tray / stock-issue migration applied</td>
+              <td>Cases and Inventory were reading columns the database did not have</td>
+              <td>Applied 27 Dec, verified</td>
+            </tr>
+            <tr>
+              <td>Public sign-up disabled</td>
+              <td>Anyone who found the URL could create a login with a technician role</td>
+              <td>Auth config, 27 Dec</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="g-callout">
+        <b>Where the detail lives:</b> <code>AUDIT.md</code> (the original findings, with the two
+        corrections), <code>FIX-NOTES.md</code> (what was changed and what was not), and
+        <code>README.md</code> (the update section at the top).
+      </div>
+    </section>
+
+    <footer class="g-foot">
+      <p><b>CARNIX app guide</b> · prepared 27 December 2026 for the Creation Lab team.
+      Screens are recreations built from the app's own styles and markup, with illustrative data —
+      open the live app to see the real thing. Database state verified against the CARNIX Supabase
+      project; browser behaviour has not been exercised by a person yet. That is what the checklist on
+      this page is for.</p>
+    </footer>
+
+  </main>
+</div>
+
+</body>
+</html>

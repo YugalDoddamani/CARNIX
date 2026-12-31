@@ -3,19 +3,19 @@ import { initializeNotifications } from './notifications.js?v=20261218-global-dr
 import { isDemoModeEnabled, renderDemoWorkbench, wireDemoWorkbench, getDemoState } from './demo-mode.js?v=20261217-demo-sandbox';
 import { renderRouteSkeleton } from './skeletons.js?v=20261216-layout-skeletons';
 import { renderPriceList, wirePriceList } from './pages/price-list.js?v=20261220-onyx-close';
-import { renderCases, wireCases, renderNewCase, wireNewCase } from './pages/cases.js?v=20261227-fixes';
+import { renderCases, wireCases, renderNewCase, wireNewCase } from './pages/cases.js?v=20261228-patient-identity';
 import { renderDashboard, wireDashboard } from './pages/dashboard.js?v=20261227-fixes';
-import { renderBilling, wireBilling } from './pages/billing.js?v=20261227-fixes';
+import { renderBilling, wireBilling } from './pages/billing.js?v=20261228-case-statement';
 import { renderExpenses, wireExpenses } from './pages/expenses.js?v=20261220-onyx-close';
 import { renderPL, wirePL } from './pages/pl.js?v=20261227-fixes';
 import { renderInventory, wireInventory } from './pages/inventory.js?v=20261220-lab-stock-issues';
-import { renderControlPanel, wireControlPanel } from './pages/control-panel.js?v=20261219-control-tabs';
+import { renderControlPanel, wireControlPanel } from './pages/control-panel.js?v=20261228-role-save';
 import { renderDataTools, wireDataTools } from './pages/data-tools.js?v=20261220-onyx-dismiss';
-import { renderProductionBoard, wireProductionBoard } from './pages/production-board.js?v=20261227-fixes';
+import { renderProductionBoard, wireProductionBoard } from './pages/production-board.js?v=20261228-reception-assignment';
 import { renderDispatch, wireDispatch } from './pages/dispatch.js?v=20261220-day-tray-sort';
 import { renderTickets, wireTickets } from './pages/tickets.js?v=20261220-onyx-close';
 import { renderActivityLog, wireActivityLog } from './pages/activity-log.js?v=20261220-onyx-dismiss';
-import { renderDoctorDirectory, wireDoctorDirectory } from './pages/doctor-directory.js?v=20261220-doctor-fields-optional';
+import { renderDoctorDirectory, wireDoctorDirectory } from './pages/doctor-directory.js?v=20261228-case-history';
 import { renderDeliveryAgent, wireDeliveryAgent } from './pages/delivery-agent.js?v=20261227-fixes';
 
 // The interface theme is a local preference; business data remains server-backed.
@@ -70,7 +70,7 @@ document.body.classList.toggle('can-manage-operations', ['admin', 'management'].
 document.body.classList.toggle('is-reception', user.role === 'reception');
 document.body.classList.toggle('is-dispatch-operator', ['admin', 'management', 'reception', 'dispatcher'].includes(user.role));
 document.body.classList.toggle('is-delivery-agent', user.role === 'delivery_agent');
-document.body.classList.toggle('can-enter-cases', ['admin', 'management', 'reception'].includes(user.role));
+document.body.classList.toggle('can-enter-cases', ['admin', 'reception'].includes(user.role));
 document.body.dataset.role = user.role;
 initializeNotifications({ id: session.user.id, role: user.role });
 if (user.role !== 'admin' && isDemoModeEnabled()) setDemoModeEnabled(false);
@@ -143,8 +143,8 @@ const routes = {
   'doctor-directory': { title: 'Doctor directory', render: renderDoctorDirectory, managementOnly: true },
   'tickets':       { title: 'Issue tickets', render: renderTickets },
   'billing':       { title: 'Invoices',            render: renderBilling,     managementOnly: true },
-  'expenses':   { title: 'Expenses',   render: renderExpenses,   managementOnly: true },
-  'pl':            { title: 'Financial Reports',    render: renderPL,          managementOnly: true },
+  'expenses':   { title: 'Expenses',   render: renderExpenses,   adminOnly: true },
+  'pl':            { title: 'Financial Reports',    render: renderPL,          adminOnly: true },
   'price-list':    { title: 'Price List',          render: renderPriceList,   adminOnly: true },
   'inventory':     { title: 'Inventory',           render: renderInventory },
   'control-panel': { title: 'Control Panel',      render: renderControlPanel, adminOnly: true },
@@ -235,7 +235,7 @@ async function navigate() {
     window.location.hash = '#/production';
     return;
   }
-  if (route.caseEntryOnly && !['admin', 'management', 'reception'].includes(user.role)) {
+  if (route.caseEntryOnly && !['admin', 'reception'].includes(user.role)) {
     window.location.hash = '#/cases';
     return;
   }
@@ -349,7 +349,7 @@ async function refreshWorkspaceContext(routeKey = currentRoute()) {
     if (title) title.textContent = role === 'tech' ? 'My work tools' : 'Production tools';
     const tagline = workspaceAssistant.querySelector('.workspace-assistant-head p');
     if (tagline) tagline.textContent = role === 'tech' ? 'Your assigned work at a glance.' : 'Queue counts and stage shortcuts.';
-    const canDispatch = ['admin', 'management', 'dispatcher'].includes(role);
+    const canDispatch = ['admin', 'management', 'reception', 'dispatcher'].includes(role);
     const visibleStages = role === 'tech' ? productionStages.slice(0, 1) : canDispatch ? productionStages : productionStages.slice(0, 3);
     const panelStageHref = stage => stage.key === 'dispatch' ? '#/dispatch' : `#/production?stage=${stage.key}`;
     contextContent.innerHTML = `<div class="workspace-context-stats" aria-label="Production queue counts">${visibleStages.map(stage => `<div class="workspace-context-stat"><span>${stage.label}</span><strong>${Number(counts[stage.key]) || 0}</strong></div>`).join('')}</div><nav class="workspace-tool-links" aria-label="Production stage shortcuts">${visibleStages.map((stage,index) => `<a class="workspace-tool-link ${requestedStage === stage.key ? 'is-active' : ''}" href="${panelStageHref(stage)}" ${requestedStage === stage.key ? 'aria-current="step"' : ''}><span class="workspace-tool-number">0${index + 1}</span><span>${stage.label}</span><b>${Number(counts[stage.key]) || 0}</b><span class="workspace-tool-arrow" aria-hidden="true">${stage.key === 'dispatch' ? '↗' : '›'}</span></a>`).join('')}</nav>${role === 'tech' ? '<p class="workspace-tool-note">Your assigned tasks are listed in My Work.</p>' : '<p class="workspace-tool-note">Select cases in Quality check, then pass them together or open the issue review page.</p>'}`;

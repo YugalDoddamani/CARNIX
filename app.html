@@ -14,7 +14,7 @@
   <link rel="apple-touch-icon" href="/assets/icons/carnix-mark-apple-touch.png" />
   <title>CARNIX</title>
   <link rel="stylesheet" href="/assets/css/variables.css?v=20261218-jet-black-blue-palette" />
-  <link rel="stylesheet" href="/assets/css/app.css?v=20261220-day-tray-inventory" />
+  <link rel="stylesheet" href="/assets/css/app.css?v=20261228-carnix-fixes" />
   <link rel="stylesheet" href="/assets/css/refinements.css?v=20261220-blue-light-logo" />
   <link rel="stylesheet" href="/assets/css/list-pagination.css?v=20261212-1" />
   <link rel="stylesheet" href="/assets/css/data-tools.css?v=20261212-admin-transfer-1" />
@@ -28,7 +28,7 @@
   <link rel="stylesheet" href="/assets/css/activity-log.css?v=20261212-activity-log-1" />
   <link rel="stylesheet" href="/assets/css/issue-center.css?v=20261220-onyx-close" />
   <link rel="stylesheet" href="/assets/css/phase3-billing.css?v=20261218-p3-ledger" />
-  <link rel="stylesheet" href="/assets/css/workspace.css?v=20261220-doctor-panel" />
+  <link rel="stylesheet" href="/assets/css/workspace.css?v=20261228-case-history" />
   <link rel="stylesheet" href="/assets/css/delivery-agent.css?v=20261212-route-completion" />
   <link rel="stylesheet" href="/assets/css/demo-mode.css?v=20261217-demo-sandbox" />
   <link rel="stylesheet" href="/assets/css/dispatch-planner.css?v=20261220-dispatch-cleanup" />
@@ -86,12 +86,12 @@
         <span>Invoices</span>
       </a>
 
-      <a href="#/expenses" class="nav-item management-only" data-route="expenses">
+      <a href="#/expenses" class="nav-item admin-only" data-route="expenses">
         <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/icons/onyx.svg#wallet"/></svg>
         <span>Expenses</span>
       </a>
 
-      <a href="#/pl" class="nav-item management-only" data-route="pl">
+      <a href="#/pl" class="nav-item admin-only" data-route="pl">
         <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/icons/onyx.svg#chart"/></svg>
         <span>Reports</span>
       </a>
@@ -185,9 +185,9 @@
       <a class="mobile-more-link delivery-agent-only" href="#/delivery" data-route="delivery" role="menuitem"><svg class="mobile-more-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/icons/onyx.svg#pin"/></svg>My deliveries</a>
       <a class="mobile-more-link management-only" href="#/doctor-directory" data-route="doctor-directory" role="menuitem"><svg class="mobile-more-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/icons/onyx.svg#users"/></svg>Doctor directory</a>
       <a class="mobile-more-link" href="#/tickets" data-route="tickets" role="menuitem"><svg class="mobile-more-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/icons/onyx.svg#ticket"/></svg>Issue tickets<span class="ticket-nav-count" data-ticket-count hidden></span></a>
-      <a class="mobile-more-link management-only" href="#/expenses" data-route="expenses" role="menuitem"><svg class="mobile-more-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/icons/onyx.svg#wallet"/></svg>Expenses</a>
+      <a class="mobile-more-link admin-only" href="#/expenses" data-route="expenses" role="menuitem"><svg class="mobile-more-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/icons/onyx.svg#wallet"/></svg>Expenses</a>
       <a class="mobile-more-link admin-only" href="#/price-list" data-route="price-list" role="menuitem"><svg class="mobile-more-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/icons/onyx.svg#tag"/></svg>Price list</a>
-      <a class="mobile-more-link management-only" href="#/pl" data-route="pl" role="menuitem"><svg class="mobile-more-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/icons/onyx.svg#chart"/></svg>Reports</a>
+      <a class="mobile-more-link admin-only" href="#/pl" data-route="pl" role="menuitem"><svg class="mobile-more-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/icons/onyx.svg#chart"/></svg>Reports</a>
       <a class="mobile-more-link admin-only" href="#/control-panel" data-route="control-panel" role="menuitem"><svg class="mobile-more-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/icons/onyx.svg#settings"/></svg>Settings</a>
       <a class="mobile-more-link admin-only" href="#/data-tools" data-route="data-tools" role="menuitem"><svg class="mobile-more-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/icons/onyx.svg#file"/></svg>Import &amp; export</a>
       <a class="mobile-more-link admin-only" href="#/activity-log" data-route="activity-log" role="menuitem"><svg class="mobile-more-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/icons/onyx.svg#clock"/></svg>Activity log</a>
@@ -195,6 +195,6 @@
   </nav>
 
   <script type="module" src="/assets/js/pwa.js?v=20261220-onyx-close"></script>
-  <script type="module" src="/assets/js/app.js?v=20261227-fixes"></script>
+  <script type="module" src="/assets/js/app.js?v=20261228-product-fixes"></script>
 </body>
 </html>

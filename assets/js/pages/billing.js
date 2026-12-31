@@ -36,6 +36,19 @@ function fmtLong(d) {
   if (!d) return '—';
   return new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 }
+function financialYearStart(date = today()) {
+  const [year, month] = date.split('-').map(Number);
+  return month >= 4 ? year : year - 1;
+}
+function financialYearOptions() {
+  const current = financialYearStart();
+  return Array.from({ length: 6 }, (_, index) => current - index).map(year => ({
+    value: String(year), label: `FY ${year}–${String(year + 1).slice(-2)}`,
+  }));
+}
+function financialYearRange(startYear) {
+  return { start: `${startYear}-04-01`, end: `${Number(startYear) + 1}-03-31` };
+}
 
 // ---------- Data loads ----------
 // Billing must offer every active clinic from the doctor directory. Reading the
@@ -75,21 +88,24 @@ async function loadInvoices() {
 }
 
 // ---------- Preview ----------
-async function fetchMatches(doctor, start, end, uninvoicedOnly) {
-  let q = supabase
-    .from('cases')
-    .select('*, case_stages(*)')
-    .eq('doctor_name', doctor)
-    .gte('received_date', start)
-    .lte('received_date', end)
-    .order('received_date', { ascending: true });
-
-  if (uninvoicedOnly) q = q.is('invoice_id', null);
-  if (await supportsCaseArchive()) q = q.is('archived_at', null);
-
-  const { data, error } = await q;
-  if (error) throw error;
-  return data ?? [];
+async function fetchMatches(doctor, start, end, uninvoicedOnly, includeArchived = false) {
+  const archiveSupported = !includeArchived && await supportsCaseArchive();
+  const rows = [];
+  for (let page = 0; ; page += 1) {
+    let query = supabase.from('cases')
+      .select('*, case_stages(*)')
+      .eq('doctor_name', doctor)
+      .gte('received_date', start)
+      .lte('received_date', end)
+      .order('received_date', { ascending: true })
+      .order('id', { ascending: true });
+    if (uninvoicedOnly) query = query.is('invoice_id', null);
+    if (archiveSupported) query = query.is('archived_at', null);
+    const { data, error } = await query.range(page * 1000, (page + 1) * 1000 - 1);
+    if (error) throw error;
+    rows.push(...(data || []));
+    if (!data || data.length < 1000) return rows;
+  }
 }
 
 function buildLineItems(matches) {
@@ -131,7 +147,11 @@ export async function renderBilling() {
           </select>
         </label>
         <label class="field">
-          <span>From</span>
+          <span>Financial year</span>
+          <select id="b-financial-year"><option value="">Custom received-date range</option>${financialYearOptions().map(fy => `<option value="${fy.value}">${fy.label}</option>`).join('')}</select>
+        </label>
+        <label class="field">
+          <span>From (case received date)</span>
           <input type="date" id="b-start" value="${firstOfMonth()}" />
         </label>
         <label class="field">
@@ -177,6 +197,7 @@ export async function renderBilling() {
       </div>
 
       <div class="bill-preview-actions">
+        <button class="btn-ghost" id="b-statement" disabled>Download case statement</button>
         <button class="btn-ghost" id="b-pdf" disabled>Download PDF</button>
         <button class="btn-primary" id="b-save" disabled>Save Invoice</button>
       </div>
@@ -238,6 +259,8 @@ export function wireBilling() {
   const doctorSel = document.getElementById('b-doctor');
   const startInput = document.getElementById('b-start');
   const endInput = document.getElementById('b-end');
+  const financialYearSelect = document.getElementById('b-financial-year');
+  const statementBtn = document.getElementById('b-statement');
   const uninvoicedBox = document.getElementById('b-uninvoiced');
   const previewEl = document.getElementById('b-preview');
   const totalEl = document.getElementById('b-total');
@@ -268,6 +291,7 @@ export function wireBilling() {
       previewEl.innerHTML = '<div class="empty-row">Select a doctor and date range to preview</div>';
       totalEl.textContent = formatMoney(0);
       periodEl.textContent = '—';
+      statementBtn.disabled = true;
       pdfBtn.disabled = true;
       saveBtn.disabled = true;
       currentItems = [];
@@ -278,6 +302,7 @@ export function wireBilling() {
       previewEl.setAttribute('aria-busy', 'false');
       previewEl.innerHTML = '<div class="empty-row error">Choose a From date on or before the To date.</div>';
       periodEl.textContent = 'Invalid date range';
+      statementBtn.disabled = true;
       pdfBtn.disabled = true;
       saveBtn.disabled = true;
       currentItems = [];
@@ -285,6 +310,7 @@ export function wireBilling() {
       return;
     }
 
+    statementBtn.disabled = true;
     previewEl.setAttribute('aria-busy', 'true');
     previewEl.innerHTML = '<div class="empty-row">Loading…</div>';
 
@@ -293,6 +319,7 @@ export function wireBilling() {
       if (sequence !== refreshSequence) return;
       previewEl.setAttribute('aria-busy', 'false');
       const { items, total } = buildLineItems(matches);
+      statementBtn.disabled = false;
 
       currentItems = items;
       currentTotal = total;
@@ -340,20 +367,49 @@ export function wireBilling() {
       if (sequence !== refreshSequence) return;
       previewEl.setAttribute('aria-busy', 'false');
       previewEl.innerHTML = `<div class="empty-row error">${escapeHtml(err.message)}</div>`;
+      statementBtn.disabled = true;
       pdfBtn.disabled = true;
       saveBtn.disabled = true;
     }
   }
 
   doctorSel.addEventListener('change', refresh);
-  startInput.addEventListener('change', refresh);
-  endInput.addEventListener('change', refresh);
+  const onCustomDateChange = () => { financialYearSelect.value = ''; refresh(); };
+  startInput.addEventListener('change', onCustomDateChange);
+  endInput.addEventListener('change', onCustomDateChange);
+  financialYearSelect.addEventListener('change', () => {
+    if (financialYearSelect.value) {
+      const range = financialYearRange(financialYearSelect.value);
+      startInput.value = range.start;
+      endInput.value = range.end;
+    }
+    refresh();
+  });
   uninvoicedBox.addEventListener('change', refresh);
 
   [startInput, endInput].forEach(inp => {
     inp.addEventListener('click', () => {
       if (typeof inp.showPicker === 'function') { try { inp.showPicker(); } catch {} }
     });
+  });
+
+  // Download a separate all-status case statement; dates always mean case received date.
+  statementBtn.addEventListener('click', async () => {
+    if (!currentDoctor || !currentStart || !currentEnd || currentStart > currentEnd) return;
+    statementBtn.disabled = true;
+    const label = statementBtn.textContent;
+    statementBtn.textContent = 'Preparing statement…';
+    try {
+      const allMatches = await fetchMatches(currentDoctor, currentStart, currentEnd, false, true);
+      await buildCaseStatementPDF({ doctor: currentDoctor, start: currentStart, end: currentEnd, cases: allMatches, financialYear: financialYearSelect.value });
+      msg.textContent = 'Case statement downloaded. It includes invoiced and uninvoiced cases in the selected received-date period.';
+      msg.className = 'auth-msg ok';
+    } catch (error) {
+      await showAlert(error.message || 'Could not prepare the case statement.', { title: 'Statement download failed' });
+    } finally {
+      statementBtn.disabled = false;
+      statementBtn.textContent = label;
+    }
   });
 
   // Download PDF (preview only, no DB write)
@@ -683,6 +739,95 @@ async function registerPdfCurrencyFont(doc) {
     console.warn('Invoice PDF rupee font unavailable; using an ASCII currency fallback.', error);
     return false;
   }
+}
+
+function caseInvoiceStatus(caseRow) {
+  if (!caseRow.invoice_id) return 'Not invoiced';
+  const invoice = allInvoices.find(item => item.id === caseRow.invoice_id);
+  if (!invoice) return 'Invoiced';
+  if (invoice.status === 'void') return 'Void';
+  const status = paymentSummaries.get(invoice.id)?.display_status;
+  return ({ paid: 'Paid', legacy_paid: 'Paid · legacy', partially_paid: 'Partially paid', unpaid: 'Unpaid', void: 'Void' })[status] || (invoice.status === 'paid' ? 'Paid · legacy' : 'Unpaid');
+}
+
+async function buildCaseStatementPDF({ doctor, start, end, cases, financialYear = '' }) {
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+  const pdfSupportsRupee = await registerPdfCurrencyFont(doc);
+  const width = doc.internal.pageSize.getWidth();
+  const margin = 16;
+  let headerBottom = 29;
+  try {
+    const logo = await loadImage('/assets/icons/carnix-logo-dark.png');
+    const height = 12;
+    doc.addImage(logo.dataUrl, 'PNG', margin, margin, (logo.width / logo.height) * height, height);
+    headerBottom = margin + height + 4;
+  } catch {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(17);
+    doc.setTextColor(31, 58, 147);
+    doc.text('CARNIX SMILE STUDIO', margin, 23);
+  }
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(17);
+  doc.setTextColor(0);
+  doc.text('CASE STATEMENT', width - margin, 22, { align: 'right' });
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(10);
+  doc.text(doctor, margin, headerBottom + 8);
+  doc.setFontSize(9);
+  doc.text(`${fmtLong(start)} – ${fmtLong(end)} · Case received date`, margin, headerBottom + 14);
+  const fyLabel = financialYear ? `FY ${financialYear}–${String(Number(financialYear) + 1).slice(-2)}` : 'Custom period';
+  doc.setTextColor(90);
+  doc.text(fyLabel, width - margin, headerBottom + 14, { align: 'right' });
+
+  const sorted = [...cases].sort((a, b) => String(a.received_date || '').localeCompare(String(b.received_date || '')) || String(a.id).localeCompare(String(b.id)));
+  const groups = new Map();
+  for (const item of sorted) {
+    const key = (item.received_date || '0000-00-00').slice(0, 7);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(item);
+  }
+  const body = [];
+  let total = 0;
+  for (const [month, monthCases] of groups) {
+    let monthTotal = 0;
+    for (const item of monthCases) {
+      const amount = (item.case_stages || []).reduce((sum, stage) => sum + Number(stage.amount || 0), 0);
+      monthTotal += amount;
+      total += amount;
+      const types = [...new Set((item.case_stages || []).map(stage => stage.label || stage.case_type).filter(Boolean))].join(', ') || 'Case';
+      body.push([fmtShort(item.received_date), item.patient_identifier || '—', types, item.status || '—', caseInvoiceStatus(item), formatPdfMoney(amount, pdfSupportsRupee)]);
+    }
+    const monthLabel = month === '0000-00' ? 'Undated cases' : new Date(`${month}-01T12:00:00`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+    body.push([{ content: `${monthLabel} subtotal · ${monthCases.length} case${monthCases.length === 1 ? '' : 's'}`, colSpan: 5, styles: { fontStyle: 'bold', fillColor: [239, 243, 250] } }, { content: formatPdfMoney(monthTotal, pdfSupportsRupee), styles: { fontStyle: 'bold', halign: 'right', fillColor: [239, 243, 250] } }]);
+  }
+  body.push([{ content: financialYear ? `${fyLabel} total` : 'Period total', colSpan: 5, styles: { fontStyle: 'bold', fillColor: [220, 230, 247] } }, { content: formatPdfMoney(total, pdfSupportsRupee), styles: { fontStyle: 'bold', halign: 'right', fillColor: [220, 230, 247] } }]);
+  doc.autoTable({
+    startY: headerBottom + 21,
+    head: [['Received', 'Patient ID', 'Case / stages', 'Case status', 'Invoice status', 'Cost']],
+    body,
+    margin: { left: margin, right: margin, bottom: 16 },
+    showHead: 'everyPage',
+    rowPageBreak: 'avoid',
+    styles: { font: 'helvetica', fontSize: 7.5, cellPadding: 2.2, overflow: 'linebreak' },
+    headStyles: { fillColor: [31, 58, 147], textColor: 255, fontStyle: 'bold' },
+    columnStyles: {
+      0: { cellWidth: 21 }, 1: { cellWidth: 24 }, 2: { cellWidth: 'auto' },
+      3: { cellWidth: 24 }, 4: { cellWidth: 28 },
+      5: { cellWidth: 23, halign: 'right', ...(pdfSupportsRupee ? { font: PDF_CURRENCY_FONT_FAMILY } : {}) },
+    },
+  });
+  const pageCount = doc.internal.getNumberOfPages();
+  for (let page = 1; page <= pageCount; page += 1) {
+    doc.setPage(page);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(110);
+    doc.text(`Page ${page} of ${pageCount}`, width - margin, doc.internal.pageSize.getHeight() - 7, { align: 'right' });
+  }
+  const safeDoctor = doctor.replace(/[^a-z0-9_-]+/gi, '-').replace(/^-|-$/g, '') || 'doctor';
+  doc.save(`case-statement-${safeDoctor}-${start}-to-${end}.pdf`);
 }
 
 async function buildPDF({ doctor, start, end, items, total, invoiceNumber, paidAmount = 0, outstandingAmount = total, invoiceStatus = 'unpaid', voidReason = '' }) {

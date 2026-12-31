@@ -2065,7 +2065,7 @@ html, body {
 }
 .bill-filter-grid {
   display: grid;
-  grid-template-columns: 1.4fr 1fr 1fr auto;
+  grid-template-columns: 1.25fr 1fr 1fr 1fr auto;
   gap: 16px;
   align-items: end;
 }
@@ -3547,3 +3547,26 @@ body.is-tech .bottom-nav-item:not([data-route="production"]):not([data-route="in
 body.is-tech #mobile-more-toggle,
 body.is-tech .mobile-more-menu{display:none!important}
 @media(max-width:767px){body.is-tech .bottom-nav{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Control Panel role assignment state and concise role-permission presets. */
+.cp-role-permissions {
+  margin-top: 8px;
+  color: var(--text-muted);
+  font-size: .74rem;
+}
+.cp-role-permissions summary { cursor: pointer; font-weight: 600; }
+.cp-role-permissions ul { margin: 6px 0 0; padding-left: 18px; }
+.cp-role-permissions li { margin: 3px 0; }
+.cp-role-save-status {
+  display: inline-block;
+  margin: 4px 0 0 8px;
+  color: var(--text-muted);
+  font-size: .72rem;
+}
+.cp-role-save.is-dirty { border-color: var(--primary); color: var(--primary); }
+.cp-role-save:disabled { opacity: .72; cursor: default; }
+.cp-user-row .cp-role-save-status { display: block; margin-left: 0; }
+@media (max-width: 860px) {
+  .cp-user-controls { flex-wrap: wrap; }
+  .cp-user-controls .cp-role-save { min-height: 40px; }
+}

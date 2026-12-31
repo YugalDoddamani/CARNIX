@@ -4,6 +4,10 @@ import { notify } from '../ui-feedback.js?v=20261220-onyx-dismiss';
 let doctors = [];
 let doctorSearch = '';
 let activePanel = null;
+let historyPage = 1;
+let historySearch = '';
+let historyRequest = 0;
+const CASE_HISTORY_PAGE_SIZE = 20;
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 const normalized = value => String(value ?? '').trim().replace(/\s+/g, ' ') || null;
 const normalizeMapsUrl = value => {
@@ -41,11 +45,78 @@ export async function renderDoctorDirectory() {
       ${doctors.length ? matchingDoctors.map(doctor => {
         const map = mapUrl(doctor);
         const details = [doctor.clinic_phone, doctor.city, doctor.address].filter(Boolean);
-        return `<article class="doctor-profile-card" data-doctor-card data-doctor-search-text="${esc(doctorSearchText(doctor))}"><div class="doctor-profile-copy"><span class="doctor-profile-code">${esc(doctor.doctor_code)}</span><h3>${esc(doctor.name || 'Doctor name not added')}</h3><p>${esc(doctor.clinic_name || 'Clinic not named')}</p>${details.length ? `<small>${details.map(esc).join(' · ')}</small>` : '<small class="doctor-profile-missing">Contact and location details not added</small>'}</div><div class="doctor-profile-actions">${map ? `<a class="btn-ghost doctor-map-link" href="${esc(map)}" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/icons/onyx.svg#pin"/></svg><span>Open map</span></a>` : ''}<button type="button" class="btn-ghost" data-doctor-edit="${esc(doctor.id)}">Edit</button></div></article>`;
+        return `<article class="doctor-profile-card" data-doctor-card data-doctor-search-text="${esc(doctorSearchText(doctor))}"><div class="doctor-profile-copy"><span class="doctor-profile-code">${esc(doctor.doctor_code)}</span><h3>${esc(doctor.name || 'Doctor name not added')}</h3><p>${esc(doctor.clinic_name || 'Clinic not named')}</p>${details.length ? `<small>${details.map(esc).join(' · ')}</small>` : '<small class="doctor-profile-missing">Contact and location details not added</small>'}</div><div class="doctor-profile-actions">${map ? `<a class="btn-ghost doctor-map-link" href="${esc(map)}" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/icons/onyx.svg#pin"/></svg><span>Open map</span></a>` : ''}<button type="button" class="btn-ghost" data-doctor-history="${esc(doctor.id)}">Case history</button><button type="button" class="btn-ghost" data-doctor-edit="${esc(doctor.id)}">Edit</button></div></article>`;
       }).join('') : '<p class="empty-row">No doctor profiles have been added yet.</p>'}
       ${doctors.length ? `<p class="doctor-directory-no-results" id="doctor-directory-no-results" ${matchingDoctors.length ? 'hidden' : ''}>No profiles match. Try a name, clinic, phone, city, or code.</p>` : ''}
     </section>
   </section>`;
+}
+
+function historyMarkup(doctor, cases = [], total = 0, loading = false) {
+  const pageCount = Math.max(1, Math.ceil(total / CASE_HISTORY_PAGE_SIZE));
+  const rows = cases.map(item => {
+    const stages = (item.case_stages || []).map(stage => `${stage.label || stage.case_type}${stage.amount != null ? ` · ${new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(Number(stage.amount) || 0)}` : ''}`).join(', ');
+    const relation = item.remake_type ? `<small class="doctor-history-relation">${esc(item.remake_type)} of original case · ${esc(item.remake_reason || 'Reason not recorded')}</small>` : '';
+    return `<tr><td>${esc(item.received_date || '—')}</td><td><b>${esc(item.patient_identifier || '—')}</b></td><td>${esc(stages || 'Case')}${relation}</td><td>${esc(item.status || '—')}</td></tr>`;
+  }).join('');
+  return `<div class="doctor-directory-panel-backdrop" data-doctor-panel-backdrop>
+    <section class="doctor-directory-panel doctor-case-history" role="dialog" aria-modal="true" aria-labelledby="doctor-history-title">
+      <header class="case-modal-header"><div><span class="case-modal-eyebrow">${esc(doctor.doctor_code)} / CASE HISTORY</span><h2 id="doctor-history-title">${esc(doctor.name)}</h2><p>${esc(doctor.clinic_name || 'Clinic not named')} · Cases linked to this doctor profile</p></div><button type="button" class="modal-close" data-doctor-close aria-label="Close case history" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/icons/onyx.svg#close"/></svg></button></header>
+      <div class="doctor-history-tools"><label class="field"><span>Search patient ID</span><input type="search" data-history-search value="${esc(historySearch)}" placeholder="Search by patient ID" /></label><span>${loading ? 'Loading history…' : `${total} case${total === 1 ? '' : 's'}`}</span></div>
+      <div class="table-wrap"><table class="data-table"><thead><tr><th>Received</th><th>Patient ID</th><th>Case</th><th>Status</th></tr></thead><tbody>${loading ? '<tr><td colspan="4">Loading…</td></tr>' : rows || '<tr><td colspan="4">No case history matches this search.</td></tr>'}</tbody></table></div>
+      <footer class="doctor-history-pagination"><span>Page ${historyPage} of ${pageCount}</span><div><button class="btn-ghost" type="button" data-history-page="prev" ${historyPage <= 1 || loading ? 'disabled' : ''}>Previous</button><button class="btn-ghost" type="button" data-history-page="next" ${historyPage >= pageCount || loading ? 'disabled' : ''}>Next</button></div></footer>
+    </section>
+  </div>`;
+}
+
+async function loadDoctorHistory(doctor, request = ++historyRequest) {
+  if (!activePanel) return;
+  activePanel.innerHTML = historyMarkup(doctor, [], 0, true);
+  let query = supabase.from('cases').select('id,received_date,patient_identifier,status,remake_type,remake_reason,case_stages(case_type,label,amount)', { count: 'exact' })
+    .eq('doctor_id', doctor.id).order('received_date', { ascending: false }).order('id', { ascending: false });
+  const term = historySearch.trim().replace(/[(),]/g, ' ').replace(/[%_]/g, '');
+  if (term) query = query.ilike('patient_identifier', `%${term}%`);
+  const start = (historyPage - 1) * CASE_HISTORY_PAGE_SIZE;
+  const { data, count, error } = await query.range(start, start + CASE_HISTORY_PAGE_SIZE - 1);
+  if (request !== historyRequest || !activePanel) return;
+  if (error) {
+    activePanel.innerHTML = `<div class="doctor-directory-panel-backdrop" data-doctor-panel-backdrop><section class="doctor-directory-panel"><header class="case-modal-header"><h2>Case history unavailable</h2><button type="button" class="modal-close" data-doctor-close aria-label="Close">×</button></header><p class="auth-msg error">${esc(error.message)}</p></section></div>`;
+    return;
+  }
+  const total = count || 0;
+  const pageCount = Math.max(1, Math.ceil(total / CASE_HISTORY_PAGE_SIZE));
+  if (historyPage > pageCount) { historyPage = pageCount; return loadDoctorHistory(doctor); }
+  activePanel.innerHTML = historyMarkup(doctor, data || [], total, false);
+}
+
+function openHistory(doctor, trigger) {
+  closeEditor(false);
+  const wrapper = document.createElement('div');
+  activePanel = wrapper;
+  activePanel._returnFocus = trigger;
+  historyPage = 1;
+  historySearch = '';
+  document.body.append(activePanel);
+  document.body.classList.add('doctor-panel-open');
+  activePanel.addEventListener('click', event => {
+    if (event.target === activePanel || event.target.closest('[data-doctor-close]')) { closeEditor(true); return; }
+    const pageButton = event.target.closest('[data-history-page]');
+    if (pageButton && !pageButton.disabled) {
+      historyPage += pageButton.dataset.historyPage === 'next' ? 1 : -1;
+      loadDoctorHistory(doctor);
+    }
+  });
+  activePanel.addEventListener('input', event => {
+    if (!event.target.matches('[data-history-search]')) return;
+    historySearch = event.target.value;
+    historyPage = 1;
+    const request = ++historyRequest;
+    clearTimeout(activePanel._searchTimer);
+    activePanel._searchTimer = setTimeout(() => loadDoctorHistory(doctor, request), 220);
+  });
+  activePanel.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); closeEditor(true); } });
+  loadDoctorHistory(doctor);
+  activePanel.querySelector('[data-history-search]')?.focus({ preventScroll: true });
 }
 
 function editorMarkup(doctor = null) {
@@ -153,6 +224,8 @@ export function wireDoctorDirectory() {
   root.addEventListener('click', event => {
     const addButton = event.target.closest('[data-doctor-add]');
     if (addButton) { openEditor(null, addButton); return; }
+    const historyButton = event.target.closest('[data-doctor-history]');
+    if (historyButton) { openHistory(doctors.find(doctor => doctor.id === historyButton.dataset.doctorHistory), historyButton); return; }
     const editButton = event.target.closest('[data-doctor-edit]');
     if (editButton) openEditor(doctors.find(doctor => doctor.id === editButton.dataset.doctorEdit), editButton);
   });

@@ -54,7 +54,7 @@ async function loadCases() {
   currentUserId = userResult.data?.user?.id || null;
   productionTasks = taskResult.data || [];
   technicians = [];
-  if (['admin', 'management'].includes(currentRole())) {
+  if (['admin', 'management', 'reception'].includes(currentRole())) {
     const { data, error } = await supabase.rpc('list_production_technicians');
     if (error) throw error;
     technicians = data || [];
@@ -149,7 +149,7 @@ function renderBulkActions() {
 
 function tasksForCase(caseId) { return productionTasks.filter(task => task.case_id === caseId); }
 function assignmentControl(item) {
-  if (!['admin', 'management'].includes(currentRole()) || !['received','in-production','returned'].includes(item.status)) return '';
+  if (!['admin', 'management', 'reception'].includes(currentRole()) || !['received','in-production','returned'].includes(item.status)) return '';
   const taskRows = tasksForCase(item.id).filter(task => task.status !== 'completed');
   const assigned = taskRows[0]?.assigned_to || '';
   return `<div class="prod-assignment"><label><span>Technician</span><select data-assignee-case="${esc(item.id)}"><option value="">Unassigned</option>${technicians.map(tech => `<option value="${esc(tech.id)}" ${assigned === tech.id ? 'selected' : ''}>${esc(tech.name)}</option>`).join('')}</select></label><button type="button" class="prod-action prod-action-secondary" data-assign-case="${esc(item.id)}">${taskRows.length ? 'Assign work' : 'Create & assign task'}</button></div>`;

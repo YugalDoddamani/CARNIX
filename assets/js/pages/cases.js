@@ -665,7 +665,8 @@ function renderDetail(c) {
           <div>
             <div class="case-modal-eyebrow">Case · ${fmtDate(c.received_date)}</div>
             <h3>${escapeHtml(c.doctor_name)}</h3>
-            ${c.patient_identifier ? `<div class="case-modal-sub">${escapeHtml(c.patient_identifier)}</div>` : ''}
+            ${c.patient_identifier ? `<div class="case-modal-sub">Patient ID · ${escapeHtml(c.patient_identifier)}</div>` : ''}
+            ${c.remake_type ? `<div class="case-modal-sub">${escapeHtml(c.remake_type)} of case ${escapeHtml(c.remake_of_case_id ? String(c.remake_of_case_id).slice(0, 8) : '—')} · ${escapeHtml(c.remake_reason || 'Reason not recorded')}</div>` : ''}
           </div>
           <button type="button" class="modal-close case-detail-close" id="detail-close" aria-label="Close case details" title="Close case details"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/icons/onyx.svg#close"/></svg></button>
         </div>
@@ -841,8 +842,8 @@ function renderEditForm(c) {
                 <input type="date" id="e-delivery" value="${c.delivery_date ?? ''}" /></label>
               <label class="field"><span>Doctor</span>
                 <select id="e-doctor" required><option value="">Select a doctor</option>${doctorOptions(c.doctor_id ?? '')}</select></label>
-              <label class="field"><span>Patient / Case ID</span>
-                <input type="text" id="e-patient" value="${escapeAttr(c.patient_identifier ?? '')}" /></label>
+              <label class="field"><span>System Patient ID</span>
+                <input type="text" id="e-patient" value="${escapeAttr(c.patient_identifier ?? '')}" readonly aria-readonly="true" /><small>Patient IDs are generated and cannot be changed on an existing case.</small></label>
               <label class="field"><span>Assigned tray</span>
                 <select id="e-tray">${trayOptions(c.tray_id ?? '', true, c.delivery_date ?? '')}</select><small>Optional: only trays marked for the delivery day are shown.</small></label>
               ${renderArchUnitFields('e', c.arch ?? '', c.tooth_units ?? [])}
@@ -1075,6 +1076,7 @@ export async function renderNewCase() {
   const dailyDispatchCapacity = deliverySettings?.daily_dispatch_capacity != null && Number.isInteger(Number(deliverySettings.daily_dispatch_capacity))
     ? Number(deliverySettings.daily_dispatch_capacity) : null;
   const isReceptionAccount = document.body.classList.contains('is-reception');
+  const relatedCases = allCases.filter(c => /^[0-9]{10}$/.test(c.patient_identifier || ''));
 
   return `
     <div class="page-header">
@@ -1108,12 +1110,18 @@ export async function renderNewCase() {
             <label class="field"><span>Assigned tray <small class="case-optional-label">Optional</small></span>
               <select id="f-tray">${trayOptions('', false, suggestedDeliveryDate)}</select><small>Usually leave in bulk intake; use the Cases date sorter to file batches into reusable day trays.</small></label>
             ${renderArchUnitFields('f')}
+            <label class="field"><span>Patient ID <small class="case-optional-label">10 digits</small></span>
+              <input type="text" id="f-patient" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" autocomplete="off" placeholder="Leave blank to generate" aria-describedby="patient-id-help" />
+              <small id="patient-id-help">A new unique Patient ID is generated when blank. Enter an existing 10-digit ID to reuse it.</small></label>
+            <label class="field"><span>Linked original case <small class="case-optional-label">Correction / repeat only</small></span>
+              <select id="f-related-case"><option value="">New, unrelated case</option>${relatedCases.map(c => `<option value="${escapeAttr(c.id)}" data-patient="${escapeAttr(c.patient_identifier)}">${escapeHtml(c.patient_identifier)} · ${escapeHtml(c.doctor_name)} · ${fmtShort(c.received_date)} · ${escapeHtml(c.status)}</option>`).join('')}</select>
+              <small>Choose an existing case to preserve its history and reuse the same Patient ID.</small></label>
+            <label class="field"><span>Related case type</span><select id="f-related-type" disabled><option value="">Not a correction or repeat</option><option value="correction">Correction</option><option value="repeat">Repeat</option></select></label>
+            <label class="field"><span>Reason for correction / repeat</span><textarea id="f-related-reason" rows="2" maxlength="1000" disabled placeholder="Required for a linked case"></textarea></label>
           </div>
           <details class="case-optional-details">
-            <summary><span>More details</span><small>Patient reference and notes</small></summary>
+            <summary><span>More details</span><small>Case notes</small></summary>
             <div class="form-grid">
-              <label class="field"><span>Patient / Case ID</span>
-                <input type="text" id="f-patient" autocomplete="off" /></label>
               <label class="field case-notes-field"><span>Notes</span>
                 <textarea id="f-notes" rows="3"></textarea></label>
             </div>
@@ -1157,7 +1165,28 @@ export function wireNewCase() {
   const stagesList = document.getElementById('stages-list');
   const totalEl = document.getElementById('case-total');
   const doctorSelect = document.getElementById('f-doctor');
+  const patientInput = document.getElementById('f-patient');
+  const relatedCaseSelect = document.getElementById('f-related-case');
+  const relatedTypeSelect = document.getElementById('f-related-type');
+  const relatedReasonInput = document.getElementById('f-related-reason');
   const archUnits = wireArchUnitFields(form, 'f');
+
+  relatedCaseSelect?.addEventListener('change', () => {
+    const parent = allCases.find(item => item.id === relatedCaseSelect.value);
+    const linked = Boolean(parent);
+    relatedTypeSelect.disabled = !linked;
+    relatedReasonInput.disabled = !linked;
+    relatedTypeSelect.required = linked;
+    relatedReasonInput.required = linked;
+    patientInput.readOnly = linked;
+    if (linked) {
+      patientInput.value = parent.patient_identifier;
+      document.getElementById('patient-id-help').textContent = `Linked case selected: this new case will reuse Patient ID ${parent.patient_identifier}.`;
+    } else {
+      patientInput.value = '';
+      document.getElementById('patient-id-help').textContent = 'A new unique Patient ID is generated when blank. Enter an existing 10-digit ID to reuse it.';
+    }
+  });
   const intakeDelivery = document.getElementById('f-delivery');
   const intakeTray = document.getElementById('f-tray');
   intakeDelivery?.addEventListener('change', () => {
@@ -1361,12 +1390,25 @@ export function wireNewCase() {
       };
       const stagePayload = stages.map((st, index) => ({ ...st, position: index }));
 
-      // One transaction: the case and its stages are saved together or not at all.
-      const { error: createError } = await supabase.rpc('create_case_with_stages', {
-        p_case: casePayload,
-        p_stages: stagePayload,
-      });
-      if (createError && !isMissingRpcError(createError)) throw new Error(createError.message);
+      // One transaction: the case, its stages, and (when selected) relationship
+      // to the original case are saved together or not at all.
+      let createdCaseId = null;
+      const relatedCaseId = relatedCaseSelect.value || null;
+      const createResult = relatedCaseId
+        ? await supabase.rpc('create_related_case_with_stages', {
+            p_case: casePayload,
+            p_stages: stagePayload,
+            p_parent_case_id: relatedCaseId,
+            p_relationship_type: relatedTypeSelect.value,
+            p_reason: relatedReasonInput.value.trim(),
+          })
+        : await supabase.rpc('create_case_with_stages', {
+            p_case: casePayload,
+            p_stages: stagePayload,
+          });
+      const createError = createResult.error;
+      createdCaseId = createResult.data;
+      if (createError && (!isMissingRpcError(createError) || relatedCaseId)) throw new Error(createError.message);
 
       if (createError) {
         // Older database without the function: save the case, then the stages,
@@ -1377,6 +1419,7 @@ export function wireNewCase() {
           status: 'in-queue',
         }).select().single();
         if (caseErr) throw new Error(caseErr.message);
+        createdCaseId = caseRow.id;
 
         const { error: stageErr } = await supabase.from('case_stages')
           .insert(stages.map(st => ({ ...st, case_id: caseRow.id })));
@@ -1391,17 +1434,26 @@ export function wireNewCase() {
       }
 
       casesPage = 1;
+      let savedPatientId = casePayload.patient_identifier;
+      if (createdCaseId) {
+        const { data: savedIdentity } = await supabase.from('cases').select('patient_identifier').eq('id', createdCaseId).maybeSingle();
+        savedPatientId = savedIdentity?.patient_identifier || savedPatientId;
+      }
       if (isSaveAndAdd) {
         document.getElementById('f-patient').value = '';
+        relatedCaseSelect.value = '';
+        relatedCaseSelect.dispatchEvent(new Event('change'));
+        relatedTypeSelect.value = '';
+        relatedReasonInput.value = '';
         document.getElementById('f-notes').value = '';
         document.getElementById('f-tray').value = '';
         archUnits.reset();
         form.querySelector('.case-optional-details').open = true;
         stagesList.replaceChildren();
         addStage();
-        msg.textContent = 'Case saved. Add the next case details below.';
+        msg.textContent = `Case saved with Patient ID ${savedPatientId || 'pending'}. Add the next case details below.`;
         msg.className = 'case-form-message success';
-        notify('Case created · ready for another');
+        notify(`Case created · Patient ID ${savedPatientId || 'pending'}`);
         saveBtn.disabled = false;
         saveBtn.textContent = 'Save Case';
         saveAddBtn.disabled = false;
@@ -1410,7 +1462,7 @@ export function wireNewCase() {
         checkDeliveryCapacity();
         return;
       }
-      notify('Case created');
+      notify(`Case created · Patient ID ${savedPatientId || 'pending'}`);
       window.location.hash = '#/cases';
     } catch (error) {
       const message = error?.message || 'Could not create this case. Check the required fields and try again.';

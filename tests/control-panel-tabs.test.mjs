@@ -14,5 +14,5 @@ test('Control Panel tabs expose selected state, tab panels, and keyboard navigat
   assert.match(page, /event\.key === 'Home'/);
   assert.match(page, /event\.key === 'End'/);
   assert.match(page, /item\.setAttribute\('aria-selected', String\(selected\)\)/);
-  assert.match(app, /control-panel\.js\?v=20261219-control-tabs/);
+  assert.match(app, /control-panel\.js\?v=20261228-role-save/);
 });

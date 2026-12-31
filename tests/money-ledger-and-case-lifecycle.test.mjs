@@ -64,7 +64,7 @@ test('cases are archived instead of deleted, and archived cases leave the workin
   assert.match(cases, /data-filter="archived"/);
   assert.match(cases, /is\('archived_at', null\)/);
   assert.match(dashboard, /filter\(c => !c\.archived_at\)/);
-  assert.match(billing, /q = q\.is\('archived_at', null\)/);
+  assert.match(billing, /if \(archiveSupported\) query = query\.is\('archived_at', null\)/);
   assert.match(cases, /Showing the \$\{CASE_LIST_LIMIT\} most recent cases/);
 });
 
@@ -103,8 +103,16 @@ test('a forgotten password can be reset from the sign-in page', () => {
 });
 
 test('the changed pages are cache-busted so the fixes actually reach the browser', () => {
-  for (const page of ['cases', 'dashboard', 'pl', 'production-board', 'delivery-agent', 'billing']) {
-    assert.match(app, new RegExp(`pages/${page}\\.js\\?v=20261227-fixes`));
+  const cacheVersions = {
+    cases: '20261228-patient-identity',
+    dashboard: '20261227-fixes',
+    pl: '20261227-fixes',
+    'production-board': '20261228-reception-assignment',
+    'delivery-agent': '20261227-fixes',
+    billing: '20261228-case-statement',
+  };
+  for (const [page, version] of Object.entries(cacheVersions)) {
+    assert.match(app, new RegExp(`pages/${page}\\.js\\?v=${version}`));
   }
 });
 

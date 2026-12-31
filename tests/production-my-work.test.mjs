@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-const [board, migration, app, html, trayGuardFix, privacyMigration, appCss, archMigration] = await Promise.all([
+const [board, migration, app, html, trayGuardFix, privacyMigration, appCss, archMigration, receptionAssignment] = await Promise.all([
   readFile(new URL('../assets/js/pages/production-board.js', import.meta.url), 'utf8'),
   readFile(new URL('../sql/20261217160000_production_my_work_assignments.sql', import.meta.url), 'utf8'),
   readFile(new URL('../assets/js/app.js', import.meta.url), 'utf8'),
@@ -11,6 +11,7 @@ const [board, migration, app, html, trayGuardFix, privacyMigration, appCss, arch
   readFile(new URL('../sql/20261218120000_technician_production_only_access.sql', import.meta.url), 'utf8'),
   readFile(new URL('../assets/css/app.css', import.meta.url), 'utf8'),
   readFile(new URL('../sql/20261218134000_case_arch_tooth_units.sql', import.meta.url), 'utf8'),
+  readFile(new URL('../sql/20261228120000_reception_technician_assignment.sql', import.meta.url), 'utf8'),
 ]);
 
 test('Production My Work is derived from tasks assigned to the signed-in technician', () => {
@@ -31,7 +32,7 @@ test('Production My Work is derived from tasks assigned to the signed-in technic
   assert.match(board, /\.update\(\{ status: myTaskStatus\.dataset\.myTaskStatus, blocked_reason: null \}\)/);
 });
 
-test('Only Admin and Management can list technicians and assign case work', () => {
+test('Only Admin, Management, and Reception can list technicians and assign case work', () => {
   assert.match(migration, /CREATE OR REPLACE FUNCTION public\.list_production_technicians\(\)/);
   assert.match(migration, /IF NOT public\.can_manage_operations\(\) THEN/);
   assert.match(migration, /SELECT u\.id, u\.name[\s\S]*WHERE u\.role='tech'/);
@@ -43,6 +44,10 @@ test('Only Admin and Management can list technicians and assign case work', () =
   assert.match(migration, /NEW\.assigned_to IS NOT DISTINCT FROM OLD\.assigned_to/);
   assert.match(board, /supabase\.rpc\('assign_production_case'/);
   assert.match(board, /supabase\.rpc\('list_production_technicians'/);
+  assert.match(board, /\['admin', 'management', 'reception'\]\.includes\(currentRole\(\)\)/);
+  assert.match(receptionAssignment, /coalesce\(v_role,''\) NOT IN \('admin','management','reception'\)/);
+  assert.match(receptionAssignment, /carnix\.production_assignment/);
+  assert.match(receptionAssignment, /Reception may change only technician assignment/);
 });
 
 test('Technician task updates retain state guards and case-only trigger fields are nested safely', () => {
@@ -50,8 +55,8 @@ test('Technician task updates retain state guards and case-only trigger fields a
   assert.match(migration, /to_jsonb\(OLD\)-'status'-'blocked_reason'-'started_at'-'completed_at'-'updated_at'/);
   assert.match(migration, /existing audit triggers record it/i);
   assert.match(trayGuardFix, /IF TG_TABLE_NAME='cases' THEN[\s\S]*NEW\.tray_id IS DISTINCT FROM OLD\.tray_id[\s\S]*END IF;/);
-  assert.match(app, /production-board\.js\?v=20261227-fixes/);
-  assert.match(html, /app\.js\?v=20261227-fixes/);
+  assert.match(app, /production-board\.js\?v=20261228-reception-assignment/);
+  assert.match(html, /app\.js\?v=20261228-product-fixes/);
 });
 
 

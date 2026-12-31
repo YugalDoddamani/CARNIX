@@ -10,6 +10,18 @@ let storageStats = null;
 let dbStats = null;
 let activityStats = null;
 let users = [];
+const ROLE_PERMISSIONS = {
+  admin: ['Full system control', 'Users and Control Panel', 'Price List, Expenses, Reports, Invoices', 'All operational workflows'],
+  management: ['Manage existing cases and doctor directory', 'Production assignments and Dispatch', 'Invoices and Billing', 'Inventory and issue tickets', 'No Price List, Expenses, Financial Reports, or user administration'],
+  reception: ['Case intake and case lookup', 'Assign production work to technicians', 'Assign cases to delivery agents and complete dispatch handoff', 'Doctor contact details and pending-work context', 'Issue tickets; no finance or administration'],
+  dispatcher: ['Dispatch and delivery route planning', 'Cases and doctor/clinic lookup', 'Issue tickets; no finance or user administration'],
+  tech: ['Assigned production work', 'Issue stock to lab', 'No billing, dispatch, or administration'],
+  delivery_agent: ['Assigned delivery routes and stop updates only'],
+};
+const ROLE_LABELS = { admin: 'Admin', management: 'Management', reception: 'Reception', dispatcher: 'Dispatcher', tech: 'Technician', delivery_agent: 'Delivery Agent' };
+function renderRolePermissions(role) {
+  return `<details class="cp-role-permissions"><summary>Permissions for this role</summary><ul>${(ROLE_PERMISSIONS[role] || []).map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul></details>`;
+}
 
 function escapeHtml(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({
@@ -319,10 +331,12 @@ export async function renderControlPanel() {
                       <option value="management" ${u.role === 'management' ? 'selected' : ''}>Management</option>
                       <option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Admin</option>
                     </select>
+                    <div data-role-permissions="${u.id}">${renderRolePermissions(u.role)}</div>
                   </td>
                   <td>${fmtDate(u.created_at)}</td>
                   <td class="row-actions">
-                    <button class="btn-ghost" data-action="save-role" data-id="${u.id}">Save</button>
+                    <button class="btn-ghost cp-role-save" data-action="save-role" data-id="${u.id}" disabled aria-label="Save ${escapeAttr(u.name)} role">Save role</button>
+                    <span class="cp-role-save-status" data-role-save-status="${u.id}" aria-live="polite">Role unchanged</span>
                   </td>
                 </tr>
               `).join('')}
@@ -346,8 +360,10 @@ export async function renderControlPanel() {
                   <option value="management" ${u.role === 'management' ? 'selected' : ''}>Management</option>
                   <option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Admin</option>
                 </select>
-                <button class="btn-ghost" data-action="save-role" data-id="${u.id}">Save</button>
+                <button class="btn-ghost cp-role-save" data-action="save-role" data-id="${u.id}" disabled aria-label="Save ${escapeAttr(u.name)} role">Save role</button>
               </div>
+              <div data-role-permissions="${u.id}">${renderRolePermissions(u.role)}</div>
+              <p class="cp-role-save-status" data-role-save-status="${u.id}" aria-live="polite">Role unchanged</p>
             </div>
           `).join('')}
         </div>
@@ -473,22 +489,65 @@ export function wireControlPanel() {
     msg.className = 'auth-msg ok';
   });
 
+  // Role permissions are presets. A changed selection is explicitly unsaved until saved.
+  document.getElementById('cp-pane-users')?.addEventListener('change', event => {
+    const select = event.target.closest('.role-select');
+    if (!select) return;
+    const id = select.dataset.id;
+    const roleSelects = [...document.querySelectorAll(`.role-select[data-id="${id}"]`)];
+    for (const matchingSelect of roleSelects) {
+      matchingSelect.value = select.value;
+      matchingSelect.dataset.savedRole = select.dataset.savedRole || matchingSelect.dataset.savedRole || matchingSelect.value;
+    }
+    const original = select.dataset.savedRole || select.value;
+    const dirty = select.value !== original;
+    for (const row of document.querySelectorAll(`[data-id="${id}"]`)) {
+      const save = row.querySelector('[data-action="save-role"]');
+      const status = row.querySelector('[data-role-save-status]');
+      const summary = row.querySelector(`[data-role-permissions="${id}"]`);
+      const roleLabel = row.querySelector('.cp-user-head .badge');
+      if (save) { save.disabled = !dirty; save.classList.toggle('is-dirty', dirty); save.textContent = dirty ? 'Save role' : 'Save role'; }
+      if (status) status.textContent = dirty ? 'Unsaved role change — save to apply these permissions' : 'Role unchanged';
+      if (summary) summary.innerHTML = renderRolePermissions(select.value);
+      if (roleLabel) roleLabel.textContent = ROLE_LABELS[select.value] || select.value;
+    }
+  });
+  document.querySelectorAll('.role-select').forEach(select => { select.dataset.savedRole = select.value; });
+
   // User role changes
-  document.addEventListener('click', async (e) => {
+  document.getElementById('cp-pane-users')?.addEventListener('click', async (e) => {
     const btn = e.target.closest('button[data-action="save-role"]');
     if (!btn) return;
     const id = btn.dataset.id;
-    const select = document.querySelector(`.role-select[data-id="${id}"]`);
+    const row = btn.closest('tr, .cp-user-row');
+    const select = row?.querySelector('.role-select');
     if (!select) return;
     const newRole = select.value;
     btn.disabled = true;
+    btn.classList.remove('is-dirty');
     btn.textContent = 'Saving…';
-    const { error } = await supabase.from('users').update({ role: newRole }).eq('id', id);
-    btn.disabled = false;
-    btn.textContent = 'Save';
-    if (error) { await showAlert(error.message, { title: 'Could not save user role' }); return; }
-    btn.textContent = '✓';
-    setTimeout(() => { btn.textContent = 'Save'; }, 1200);
+    const statuses = document.querySelectorAll(`[data-role-save-status="${id}"]`);
+    statuses.forEach(status => { status.textContent = 'Saving role and permissions…'; });
+    const { error } = await supabase.from('users').update({ role: newRole }).eq('id', id).select('id').single();
+    if (error) {
+      btn.disabled = false;
+      btn.textContent = 'Save role';
+      btn.classList.add('is-dirty');
+      statuses.forEach(status => { status.textContent = `Could not save: ${error.message}`; });
+      await showAlert(error.message, { title: 'Could not save user role' });
+      return;
+    }
+    document.querySelectorAll(`.role-select[data-id="${id}"]`).forEach(roleSelect => {
+      roleSelect.value = newRole;
+      roleSelect.dataset.savedRole = newRole;
+    });
+    document.querySelectorAll(`[data-action="save-role"][data-id="${id}"]`).forEach(save => {
+      save.disabled = true;
+      save.classList.remove('is-dirty');
+      save.textContent = 'Role saved';
+    });
+    statuses.forEach(status => { status.textContent = `Saved · ${ROLE_LABELS[newRole] || newRole} permissions are active`; });
+    notify(`Role updated for ${row?.querySelector('b')?.textContent || 'user'}`);
   });
 
   // QR upload

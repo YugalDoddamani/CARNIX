@@ -73,7 +73,7 @@ test('QC override is a separate audited action limited to Admin and Management',
 test('Technicians can send finished work to QC but cannot use the administrative override', () => {
   assert.match(board, /canStartWork = \(\) => \['tech', 'admin', 'management'\]/);
   assert.match(board, /canReviewQc = \(\) => \['admin', 'management'\]/);
-  assert.match(app, /const canDispatch = \['admin', 'management', 'dispatcher'\]\.includes\(role\)/);
+  assert.match(app, /const canDispatch = \['admin', 'management', 'reception', 'dispatcher'\]\.includes\(role\)/);
   assert.match(board, /data-case-status="quality-check"/);
   assert.match(migration, /NEW\.status=''quality-check''/);
   assert.match(migration, /coalesce\(v_role,''\) NOT IN \('admin','management'\)/);

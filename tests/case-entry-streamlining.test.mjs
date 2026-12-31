@@ -13,7 +13,7 @@ test('new case keeps tray assignment visible and groups only secondary details a
   const trayField = cases.indexOf('<label class="field"><span>Assigned tray');
   const optionalDetails = cases.indexOf('<details class="case-optional-details">');
   assert.ok(trayField >= 0 && trayField < optionalDetails, 'tray assignment must precede the collapsed optional details');
-  assert.match(cases, /More details<\/span><small>Patient reference and notes/);
+  assert.match(cases, /More details<\/span><small>Case notes/);
   assert.match(cases, /id="f-patient"/);
   assert.match(cases, /id="f-tray"/);
   assert.match(cases, /id="f-notes"/);
@@ -66,6 +66,6 @@ test('adding a case stage moves keyboard focus to its case type', () => {
 });
 
 test('case-entry changes are cache-busted in the application route loader and stylesheet', () => {
-  assert.match(app, /pages\/cases\.js\?v=20261227-fixes/);
+  assert.match(app, /pages\/cases\.js\?v=20261228-patient-identity/);
   assert.match(html, /refinements\.css\?v=20261220-blue-light-logo/);
 });

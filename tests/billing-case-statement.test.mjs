@@ -11,6 +11,7 @@ test('billing filters on case received date and supports Indian financial-year r
   assert.match(source, /\$\{startYear\}-04-01/);
   assert.match(source, /\$\{Number\(startYear\) \+ 1\}-03-31/);
   assert.match(source, /id="b-financial-year"/);
+  assert.match(source, /const firstOfMonth = \(\) => `\$\{today\(\)\.slice\(0, 7\)\}-01`/);
 });
 
 test('downloadable statement includes each case date, patient ID, workflow/invoice status, individual cost, monthly totals, and FY total', () => {

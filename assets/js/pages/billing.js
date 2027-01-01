@@ -16,10 +16,7 @@ let currentEnd = '';
 
 const today = () =>
   new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
-const firstOfMonth = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
-};
+const firstOfMonth = () => `${today().slice(0, 7)}-01`;
 
 function escapeHtml(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({

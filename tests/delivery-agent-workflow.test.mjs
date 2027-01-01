@@ -127,7 +127,8 @@ test('dispatch builds a clinic-group delivery list and can append a live pickup 
   assert.match(routeTimesMigration, /delivery_runs_arrived_after_departure/);
   assert.match(routeTimesMigration, /CREATE OR REPLACE FUNCTION public\.set_delivery_run_timestamps/);
   assert.match(routeTimesMigration, /public\.can_manage_delivery\(\)/);
-  assert.match(dispatchPage, /delivery dates do not limit selection/);
+  assert.match(dispatchPage, /item\.delivery_date === selectedDate/);
+  assert.match(trayReassignmentMigration, /v_case\.delivery_date IS DISTINCT FROM p_delivery_date/);
   assert.match(dispatchPage, /create_dispatch_batch/);
   assert.match(batchMigration, /CREATE TABLE IF NOT EXISTS public\.dispatch_batches/);
   assert.match(batchMigration, /CREATE OR REPLACE FUNCTION public\.create_dispatch_batch/);

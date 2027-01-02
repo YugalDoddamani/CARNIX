@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-const [board, migration, app, html, trayGuardFix, privacyMigration, appCss, archMigration, receptionAssignment] = await Promise.all([
+const [board, migration, app, html, trayGuardFix, privacyMigration, appCss, archMigration, receptionAssignment, ambiguousIdFix, assignmentStartFix] = await Promise.all([
   readFile(new URL('../assets/js/pages/production-board.js', import.meta.url), 'utf8'),
   readFile(new URL('../sql/20261217160000_production_my_work_assignments.sql', import.meta.url), 'utf8'),
   readFile(new URL('../assets/js/app.js', import.meta.url), 'utf8'),
@@ -12,6 +12,8 @@ const [board, migration, app, html, trayGuardFix, privacyMigration, appCss, arch
   readFile(new URL('../assets/css/app.css', import.meta.url), 'utf8'),
   readFile(new URL('../sql/20261218134000_case_arch_tooth_units.sql', import.meta.url), 'utf8'),
   readFile(new URL('../sql/20261228120000_reception_technician_assignment.sql', import.meta.url), 'utf8'),
+  readFile(new URL('../sql/20270102063007_fix_production_technician_list_ambiguous_id.sql', import.meta.url), 'utf8'),
+  readFile(new URL('../sql/20270102063444_fix_production_assignment_task_start.sql', import.meta.url), 'utf8'),
 ]);
 
 test('Production My Work is derived from tasks assigned to the signed-in technician', () => {
@@ -47,8 +49,22 @@ test('Only Admin, Management, and Reception can list technicians and assign case
   assert.match(board, /supabase\.rpc\('list_production_technicians'/);
   assert.match(board, /\['admin', 'management', 'reception'\]\.includes\(currentRole\(\)\)/);
   assert.match(receptionAssignment, /coalesce\(v_role,''\) NOT IN \('admin','management','reception'\)/);
+  assert.match(ambiguousIdFix, /SELECT u\.role INTO v_role[\s\S]*WHERE u\.id = auth\.uid\(\)/);
+  assert.match(ambiguousIdFix, /SELECT u\.id, u\.name[\s\S]*WHERE u\.role = 'tech'[\s\S]*ORDER BY lower\(u\.name\), u\.id/);
+  assert.doesNotMatch(ambiguousIdFix.slice(ambiguousIdFix.indexOf('$function$'), ambiguousIdFix.lastIndexOf('$function$')), /\b(?:SELECT|WHERE)\s+(?:id|role|name)\b/);
   assert.match(receptionAssignment, /carnix\.production_assignment/);
   assert.match(receptionAssignment, /Reception may change only technician assignment/);
+});
+
+test('Technician assignment starts a task through the guarded production transition', () => {
+  assert.match(assignmentStartFix, /NEW\.status <> 'pending'[\s\S]*NEW\.status <> 'in-progress' OR NOT coalesce\(v_assignment_actor, false\)/);
+  assert.match(assignmentStartFix, /current_setting\('carnix\.production_assignment', true\) = 'on'/);
+  assert.match(assignmentStartFix, /actor\.role IN \('admin', 'management', 'reception'\)/);
+  assert.match(assignmentStartFix, /technician\.role = 'tech'/);
+  assert.match(assignmentStartFix, /IF NEW\.status = 'in-progress' THEN[\s\S]*NEW\.started_at := coalesce\(NEW\.started_at, now\(\)\)/);
+  assert.match(assignmentStartFix, /SET assigned_to = p_technician_id,[\s\S]*status = CASE WHEN task\.status = 'blocked' THEN 'blocked' ELSE 'in-progress' END/);
+  assert.doesNotMatch(assignmentStartFix.slice(assignmentStartFix.indexOf('CREATE OR REPLACE FUNCTION public.assign_production_case'), assignmentStartFix.indexOf('$function$;', assignmentStartFix.indexOf('CREATE OR REPLACE FUNCTION public.assign_production_case'))), /started_at\s*=/);
+  assert.match(assignmentStartFix, /VALUES \(p_case_id, 'Production work', v_position, 'in-progress', p_technician_id, auth\.uid\(\)\)/);
 });
 
 test('Technician task updates retain state guards and case-only trigger fields are nested safely', () => {
@@ -58,6 +74,7 @@ test('Technician task updates retain state guards and case-only trigger fields a
   assert.match(trayGuardFix, /IF TG_TABLE_NAME='cases' THEN[\s\S]*NEW\.tray_id IS DISTINCT FROM OLD\.tray_id[\s\S]*END IF;/);
   assert.match(app, /production-board\.js\?v=20261212-ambiguous-id-fix/);
   assert.match(html, /app\.js\?v=20261212-production-dispatch-fixes/);
+  assert.match(html, /dispatch-planner\.css\?v=20261212-dispatch-ui-2/);
 });
 
 

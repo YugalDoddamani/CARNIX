@@ -66,6 +66,6 @@ test('adding a case stage moves keyboard focus to its case type', () => {
 });
 
 test('case-entry changes are cache-busted in the application route loader and stylesheet', () => {
-  assert.match(app, /pages\/cases\.js\?v=20261228-patient-identity/);
+  assert.match(app, /pages\/cases\.js\?v=20261230-patient-unit-label/);
   assert.match(html, /refinements\.css\?v=20261220-blue-light-logo/);
 });

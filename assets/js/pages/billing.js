@@ -113,6 +113,10 @@ function buildLineItems(matches) {
       items.push({
         case_id: c.id,
         date: c.received_date,
+        doctor_name: c.doctor_name,
+        patient_name: c.patient_name || 'Patient name pending',
+        patient_identifier: c.patient_identifier,
+        unit_code: c.unit_code,
         case_type: s.case_type,
         label: s.label,
         unit_price: Number(s.unit_price),
@@ -330,7 +334,9 @@ export function wireBilling() {
         return;
       }
 
+      const selectedCaseCount = new Set(items.map(item => item.case_id)).size;
       previewEl.innerHTML = `
+        ${selectedCaseCount > 100 ? '<p class="auth-msg error">Select a smaller date range: one atomic operation can create at most 100 case invoices.</p>' : ''}
         <table class="bill-table">
           <thead>
             <tr>
@@ -347,6 +353,7 @@ export function wireBilling() {
                 <td>${fmtShort(it.date)}</td>
                 <td>
                   <b>${escapeHtml(it.case_type)}</b>
+                  <span class="bill-label">${escapeHtml([it.patient_name, it.patient_identifier ? `Patient ID ${it.patient_identifier}` : '', it.unit_code ? `Unit ${it.unit_code}` : ''].filter(Boolean).join(' · '))}</span>
                   ${it.label ? `<span class="bill-label">${escapeHtml(it.label)}</span>` : ''}
                 </td>
                 <td class="num">${it.quantity}</td>
@@ -359,7 +366,7 @@ export function wireBilling() {
       `;
       totalEl.textContent = formatMoney(total);
       pdfBtn.disabled = false;
-      saveBtn.disabled = false;
+      saveBtn.disabled = selectedCaseCount > 100;
     } catch (err) {
       if (sequence !== refreshSequence) return;
       previewEl.setAttribute('aria-busy', 'false');
@@ -431,7 +438,8 @@ export function wireBilling() {
   // Save as invoice
   saveBtn.addEventListener('click', async () => {
     if (!currentItems.length) return;
-    if (!await showConfirm(`Create invoice for ${currentDoctor}?\n\n${currentItems.length} line items · ${formatMoney(currentTotal)}`, { title: 'Create invoice?', confirmLabel: 'Create invoice' })) return;
+    const selectedCaseCount = new Set(currentItems.map(item => item.case_id)).size;
+    if (!await showConfirm(`Create ${selectedCaseCount} individual doctor-addressed invoice${selectedCaseCount === 1 ? '' : 's'} for ${currentDoctor}?\n\n${currentItems.length} line items · ${formatMoney(currentTotal)} total`, { title: 'Create case invoices?', confirmLabel: 'Create invoices' })) return;
 
     msg.textContent = ''; msg.className = 'auth-msg';
     saveBtn.disabled = true;
@@ -439,17 +447,17 @@ export function wireBilling() {
 
     try {
       const caseIds = [...new Set(currentItems.map(item => item.case_id))];
-      const { data: saved, error } = await supabase.rpc('create_invoice_atomic', {
+      const { data: saved, error } = await supabase.rpc('create_case_invoices_atomic', {
         p_doctor_name: currentDoctor,
         p_start_date: currentStart,
         p_end_date: currentEnd,
         p_case_ids: caseIds,
       });
       if (error) throw error;
-      const invoice = Array.isArray(saved) ? saved[0] : saved;
-      if (!invoice?.invoice_number) throw new Error('The invoice response was incomplete. Refresh invoice history before retrying.');
+      const invoices = saved?.invoices || [];
+      if (!invoices.length || invoices.some(invoice => !invoice?.invoice_number)) throw new Error('The invoice response was incomplete. Refresh invoice history before retrying.');
 
-      msg.textContent = `Invoice ${invoice.invoice_number} saved for ${formatMoney(invoice.total)}. You can download it from the invoice list whenever you need it.`;
+      msg.textContent = `${invoices.length} individual invoice${invoices.length === 1 ? '' : 's'} saved for ${formatMoney(saved.total)}. Download each from invoice history.`;
       msg.className = 'auth-msg ok';
 
       try {
@@ -458,7 +466,7 @@ export function wireBilling() {
         document.getElementById('b-history').innerHTML = renderHistory();
         refresh();
       } catch {
-        msg.textContent = `Invoice ${invoice.invoice_number} was saved, but history could not refresh. Use Refresh or reload the page; do not create it again.`;
+        msg.textContent = `${invoices.length} invoice${invoices.length === 1 ? '' : 's'} were saved, but history could not refresh. Use Refresh or reload the page; do not create them again.`;
       }
     } catch (err) {
       msg.textContent = err.message ?? String(err);
@@ -502,7 +510,7 @@ export function wireBilling() {
 // ---------- Invoice actions menu ----------
 async function downloadInvoicePdf(inv) {
   const { data: items, error } = await supabase
-    .from('invoice_items').select('*').eq('invoice_id', inv.id);
+    .from('invoice_items').select('*, cases(patient_name,patient_identifier,unit_code,received_date)').eq('invoice_id', inv.id);
   if (error) throw error;
   if (!items?.length) {
     await showAlert('No items found', { title: 'Invoice items' });
@@ -518,7 +526,10 @@ async function downloadInvoicePdf(inv) {
     invoiceStatus: inv.status,
     voidReason: inv.void_reason,
     items: items.map(item => ({
-      date: null,
+      date: item.cases?.received_date || null,
+      patient_name: item.cases?.patient_name || 'Patient name pending',
+      patient_identifier: item.cases?.patient_identifier || '',
+      unit_code: item.cases?.unit_code || '',
       case_type: item.description,
       label: '',
       unit_price: Number(item.unit_price),
@@ -887,10 +898,10 @@ async function buildPDF({ doctor, start, end, items, total, invoiceNumber, paidA
   // ---- Line items table ----
   doc.autoTable({
     startY: y + 16,
-    head: [['Date', 'Description', 'Qty', 'Rate', 'Amount']],
+    head: [['Received', 'Patient · Patient ID · Unit · Work', 'Qty', 'Rate', 'Amount']],
     body: items.map(it => [
       it.date ? fmtShort(it.date) : '—',
-      it.label ? `${it.case_type} (${it.label})` : it.case_type,
+      [it.patient_name, it.patient_identifier ? `Patient ID ${it.patient_identifier}` : '', it.unit_code ? `Unit ${it.unit_code}` : '', it.label ? `${it.case_type} (${it.label})` : it.case_type].filter(Boolean).join(' · '),
       String(it.quantity),
       formatPdfMoney(it.unit_price, pdfSupportsRupee),
       formatPdfMoney(it.amount, pdfSupportsRupee),
@@ -901,8 +912,9 @@ async function buildPDF({ doctor, start, end, items, total, invoiceNumber, paidA
     headStyles: { fillColor: [31, 58, 147], textColor: 255, fontStyle: 'bold' },
     footStyles: { fillColor: [240, 242, 248], textColor: 0, fontStyle: 'bold' },
     columnStyles: {
-      0: { cellWidth: 24 },
-      2: { cellWidth: 14, halign: 'right' },
+      0: { cellWidth: 22 },
+      1: { cellWidth: 'auto', overflow: 'linebreak' },
+      2: { cellWidth: 12, halign: 'right' },
       3: { cellWidth: 26, halign: 'right', ...(pdfSupportsRupee ? { font: PDF_CURRENCY_FONT_FAMILY } : {}) },
       4: { cellWidth: 28, halign: 'right', ...(pdfSupportsRupee ? { font: PDF_CURRENCY_FONT_FAMILY } : {}) },
     },

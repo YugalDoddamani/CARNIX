@@ -38,7 +38,6 @@ test('production board shows the work queues and moves cases into QC before read
   assert.doesNotMatch(board, /data-case-status="ready-for-dispatch"/);
   assert.match(board, /quality-check.*quality-check/s);
   assert.match(board, /data-bulk-select-all/);
-  assert.match(board, /Start production \(\$\{toStart\.length\}\)/);
   assert.match(board, /Send to quality check \(\$\{toQc\.length\}\)/);
   assert.match(board, /update_production_status_bulk/);
   assert.match(bulkMigration, /p_status NOT IN \('in-production','quality-check'\)/);
@@ -81,19 +80,32 @@ test('Technicians can send finished work to QC but cannot use the administrative
   assert.match(technicianGuardMigration, /EXECUTE replace\(v_definition,v_old,''\)/);
 });
 
-test('Intake cases start production directly and the fourth stage points to existing dispatch', () => {
-  assert.match(board, /\['in-queue','received'\]\.includes\(item\.status\).*Start production/);
+test('Assigning a registered technician starts production and the fourth stage points to existing dispatch', () => {
+  assert.match(board, /supabase\.rpc\('assign_production_case'/);
+  assert.doesNotMatch(board, /Start production/);
   assert.doesNotMatch(board, /Mark received/);
   assert.match(app, /workspace-tool-link/);
   assert.match(app, /Ready for dispatch/);
   assert.match(app, /stage\.key === 'dispatch' \? '#\/dispatch'/);
   assert.match(board, /Tray \$\{esc\(item\.dispatch_trays\.tray_code\)\}/);
-  assert.match(board, /select\('id,received_date,doctor_name,patient_identifier,delivery_date,status,arch,tooth_units,tray_id,dispatch_trays\(tray_code\)/);
-  assert.match(detail, /'in-queue': \['in-production', 'Start production'\]/);
+  assert.match(board, /select\('id,received_date,doctor_name,patient_name,patient_identifier,unit_code,delivery_date,status,arch,tooth_units,tray_id,dispatch_trays\(tray_code\)/);
+  assert.doesNotMatch(detail, /Start production/);
+  assert.doesNotMatch(detail, /Assign to me/);
   assert.match(workflowMigration, /NEW\.status IN \('received','in-production'\)/);
   assert.match(workflowMigration, /Failed and requires-review outcomes intentionally remain in quality-check/);
   assert.match(workflowMigration, /IF p_outcome = 'passed' THEN[\s\S]*ready-for-dispatch/);
   assert.doesNotMatch(workflowMigration, /p_outcome = 'failed'[\s\S]*SET status = 'in-production'/);
+});
+
+test('Production list avoids an unqualified id order beside embedded case-stage ids', () => {
+  const casesQueryStart = board.indexOf(".select('id,received_date");
+  const detailCasesQueryStart = detail.indexOf(".select('id,received_date");
+  const casesQuery = board.slice(casesQueryStart, board.indexOf('.range(', casesQueryStart));
+  const detailCasesQuery = detail.slice(detailCasesQueryStart, detail.indexOf('.range(', detailCasesQueryStart));
+  assert.match(casesQuery, /case_stages\(id,/);
+  assert.doesNotMatch(casesQuery, /\.order\('id'/);
+  assert.match(detailCasesQuery, /case_stages\(id,/);
+  assert.doesNotMatch(detailCasesQuery, /\.order\('id'/);
 });
 
 test('QC bulk pass and issue notation are transactional, role-guarded, and individually audited', () => {

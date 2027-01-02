@@ -104,12 +104,12 @@ test('a forgotten password can be reset from the sign-in page', () => {
 
 test('the changed pages are cache-busted so the fixes actually reach the browser', () => {
   const cacheVersions = {
-    cases: '20261228-patient-identity',
+    cases: '20261230-patient-unit-label',
     dashboard: '20261227-fixes',
     pl: '20261227-fixes',
-    'production-board': '20261228-reception-assignment',
+    'production-board': '20261212-ambiguous-id-fix',
     'delivery-agent': '20261227-fixes',
-    billing: '20261228-case-statement',
+    billing: '20261230-case-invoices',
   };
   for (const [page, version] of Object.entries(cacheVersions)) {
     assert.match(app, new RegExp(`pages/${page}\\.js\\?v=${version}`));

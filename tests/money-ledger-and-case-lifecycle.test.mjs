@@ -104,7 +104,7 @@ test('a forgotten password can be reset from the sign-in page', () => {
 
 test('the changed pages are cache-busted so the fixes actually reach the browser', () => {
   const cacheVersions = {
-    cases: '20261230-patient-unit-label',
+    cases: '20270102-day-tray-selector',
     dashboard: '20261227-fixes',
     pl: '20261227-fixes',
     'production-board': '20261212-ambiguous-id-fix',

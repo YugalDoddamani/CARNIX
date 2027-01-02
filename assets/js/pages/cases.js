@@ -14,6 +14,7 @@ let searchQuery = '';
 let priceList = [];
 let doctors = [];
 let caseTrays = [];
+let activeTrayCases = [];
 let showArchived = false;
 let caseListTruncated = false;
 let archiveReady = false;
@@ -35,16 +36,36 @@ async function loadData() {
   allCases = data ?? [];
   caseListTruncated = allCases.length >= CASE_LIST_LIMIT;
 
-  const [{ data: prices }, { data: doctorRows, error: doctorsError }, { data: trayRows, error: traysError }] = await Promise.all([
+  const [{ data: prices }, { data: doctorRows, error: doctorsError }, { data: trayRows, error: traysError }, trayAssignments] = await Promise.all([
     supabase.from('price_list').select('id, case_type, label, price').eq('active', true).order('case_type'),
     supabase.from('doctors').select('id, doctor_code, name, clinic_name').eq('active', true).order('name'),
     supabase.from('dispatch_trays').select('id,tray_code,day_of_month,active').order('tray_code'),
+    loadActiveTrayCases(),
   ]);
   if (doctorsError) throw doctorsError;
   if (traysError) throw traysError;
   priceList = prices ?? [];
   doctors = doctorRows ?? [];
   caseTrays = trayRows ?? [];
+  activeTrayCases = trayAssignments;
+}
+
+async function loadActiveTrayCases() {
+  const rows = [];
+  const activeStatuses = ['in-queue', 'received', 'in-production', 'quality-check', 'ready-for-dispatch'];
+  for (let page = 0; ; page += 1) {
+    let query = supabase.from('cases')
+      .select('id,tray_id,delivery_date,status')
+      .not('tray_id', 'is', null)
+      .in('status', activeStatuses)
+      .order('id', { ascending: true })
+      .range(page * 1000, (page + 1) * 1000 - 1);
+    if (archiveReady) query = query.is('archived_at', null);
+    const { data, error } = await query;
+    if (error) throw error;
+    rows.push(...(data || []));
+    if (!data || data.length < 1000) return rows;
+  }
 }
 
 // ---------- Helpers ----------
@@ -126,11 +147,32 @@ function doctorLabel(doctor) {
 function doctorOptions(selectedId = '') {
   return doctors.map(doctor => `<option value="${escapeAttr(doctor.id)}" data-name="${escapeAttr(doctor.name)}" ${doctor.id === selectedId ? 'selected' : ''}>${escapeHtml(doctorLabel(doctor))}</option>`).join('');
 }
-function trayOptions(selectedId = '', includeInactiveSelection = false, deliveryDate = '') {
+function trayOptions(selectedId = '', includeInactiveSelection = false, deliveryDate = '', currentCaseId = '') {
   const day = deliveryDate ? Number(deliveryDate.slice(8,10)) : null;
-  const options = caseTrays.filter(tray => (tray.active || (includeInactiveSelection && tray.id === selectedId)) && (!day || Number(tray.day_of_month) === day))
-    .map(tray => `<option value="${escapeAttr(tray.id)}" ${tray.id === selectedId ? 'selected' : ''}>${escapeHtml(tray.tray_code)}${tray.active ? '' : ' · inactive'}</option>`);
-  return `<option value="">No tray assigned</option>${options.join('')}`;
+  const available = day ? caseTrays.filter(tray => tray.active && Number(tray.day_of_month) === day) : [];
+  const selectedTray = selectedId ? caseTrays.find(tray => tray.id === selectedId) : null;
+  const options = [...available];
+  if (selectedTray && !options.some(tray => tray.id === selectedTray.id) && (selectedTray.active || includeInactiveSelection)) {
+    options.push(selectedTray);
+  }
+  const placeholder = !day
+    ? 'Choose an estimated delivery date to see matching trays'
+    : available.length
+      ? `No tray assigned · ${available.length} matching tray${available.length === 1 ? '' : 's'}`
+      : `No active tray marked for day ${day}`;
+  const optionMarkup = options.map(tray => {
+    const matchesDay = day !== null && Number(tray.day_of_month) === day;
+    const used = activeTrayCases.filter(item => item.tray_id === tray.id
+      && item.delivery_date === deliveryDate && item.id !== currentCaseId).length;
+    const remaining = Math.max(0, 30 - used);
+    const full = matchesDay && used >= 30 && tray.id !== selectedId;
+    const disabled = !tray.active || !matchesDay || full;
+    const detail = !tray.active ? 'inactive'
+      : !matchesDay ? `day ${tray.day_of_month ?? 'unmarked'} · not for this delivery date`
+        : `${used}/30 used · ${remaining} left`;
+    return `<option value="${escapeAttr(tray.id)}" ${tray.id === selectedId ? 'selected' : ''} ${disabled ? 'disabled' : ''}>${escapeHtml(tray.tray_code)} · ${escapeHtml(detail)}</option>`;
+  });
+  return `<option value="">${escapeHtml(placeholder)}</option>${optionMarkup.join('')}`;
 }
 
 const FDI_UPPER_UNITS = ['11','12','13','14','15','16','17','18','21','22','23','24','25','26','27','28','51','52','53','54','55','61','62','63','64','65'];
@@ -875,7 +917,7 @@ function renderEditForm(c) {
               <label class="field"><span>System Patient ID</span>
                 <input type="text" id="e-patient" value="${escapeAttr(c.patient_identifier ?? '')}" readonly aria-readonly="true" /><small>Patient IDs are generated and cannot be changed on an existing case.</small></label>
               <label class="field"><span>Assigned tray</span>
-                <select id="e-tray">${trayOptions(c.tray_id ?? '', true, c.delivery_date ?? '')}</select><small>Optional: only trays marked for the delivery day are shown.</small></label>
+                <select id="e-tray">${trayOptions(c.tray_id ?? '', true, c.delivery_date ?? '', c.id)}</select><small>Optional. Choose an active tray marked for this delivery day; capacity and remaining positions are shown.</small></label>
               ${renderArchUnitFields('e', c.arch ?? '', c.tooth_units ?? [])}
             </div>
           </div>
@@ -920,7 +962,7 @@ function wireEdit(c) {
   const editTray = root.querySelector('#e-tray');
   editDelivery?.addEventListener('change', () => {
     const keep = caseTrays.find(tray => tray.id === editTray?.value && Number(tray.day_of_month) === Number(editDelivery.value.slice(8,10)))?.id || '';
-    if (editTray) editTray.innerHTML = trayOptions(keep, true, editDelivery.value);
+    if (editTray) editTray.innerHTML = trayOptions(keep, true, editDelivery.value, c.id);
   });
 
   function recalcTotals() {
@@ -1139,7 +1181,7 @@ export async function renderNewCase() {
             </div>
             <label class="field"><span>Patient name</span><input type="text" id="f-patient-name" maxlength="160" autocomplete="name" required placeholder="Enter patient full name" /><small>Stored with the reusable Patient ID and shown on bills and labels.</small></label>
             <label class="field"><span>Assigned tray <small class="case-optional-label">Optional</small></span>
-              <select id="f-tray">${trayOptions('', false, suggestedDeliveryDate)}</select><small>Usually leave in bulk intake; use the Cases date sorter to file batches into reusable day trays.</small></label>
+              <select id="f-tray">${trayOptions('', false, suggestedDeliveryDate)}</select><small>Choose any active tray marked for the estimated delivery day. Capacity is shown; leave blank to file it later in Cases.</small></label>
             ${renderArchUnitFields('f')}
             <label class="field"><span>Patient ID <small class="case-optional-label">10 digits</small></span>
               <input type="text" id="f-patient" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" autocomplete="off" placeholder="Leave blank to generate" aria-describedby="patient-id-help" />

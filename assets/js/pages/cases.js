@@ -1,4 +1,5 @@
 import { supabase } from '../supabase.js?v=20261212-ui';
+import { barcode39Svg } from '../barcode39.js?v=20261213-trays';
 import { formatMoney } from '../formatting.js';
 import { showConfirm } from '../modal-dialogs.js?v=20261212-modal-system-1';
 import { notify } from '../ui-feedback.js?v=20261220-onyx-dismiss';
@@ -102,6 +103,8 @@ function filterCases() {
     list = list.filter(c =>
       (c.doctor_name ?? '').toLowerCase().includes(q) ||
       (c.patient_identifier ?? '').toLowerCase().includes(q) ||
+      (c.patient_name ?? '').toLowerCase().includes(q) ||
+      (c.unit_code ?? '').toLowerCase().includes(q) ||
       `${c.arch ?? ''} ${(c.tooth_units ?? []).join(' ')}`.toLowerCase().includes(q) ||
       (c.case_stages ?? []).some(s => `${s.case_type ?? ''} ${s.label ?? ''}`.toLowerCase().includes(q))
     );
@@ -271,7 +274,9 @@ function renderRows(list) {
       <td data-label="Received">${fmtShort(c.received_date)}</td>
       <td data-label="Doctor">
         <div class="cell-main">${escapeHtml(c.doctor_name)}</div>
-        ${c.patient_identifier ? `<div class="cell-sub">${escapeHtml(c.patient_identifier)}</div>` : ''}
+        ${c.patient_name ? `<div class="cell-sub">${escapeHtml(c.patient_name)}</div>` : ''}
+        ${c.patient_identifier ? `<div class="cell-sub">Patient ID · ${escapeHtml(c.patient_identifier)}</div>` : ''}
+        ${c.unit_code ? `<div class="cell-sub">Unit ID · ${escapeHtml(c.unit_code)}</div>` : ''}
       </td>
       <td data-label="Case">
         <div class="cell-main">${escapeHtml(primaryType)}${stageNote}</div>
@@ -310,7 +315,9 @@ function renderMobileRows(list) {
           <b class="mcase-doctor">${escapeHtml(c.doctor_name)}</b>
           <button class="kebab-btn" data-action="menu" data-id="${c.id}" aria-label="Actions">⋯</button>
         </div>
-        ${c.patient_identifier ? `<div class="mcase-reference">${escapeHtml(c.patient_identifier)}</div>` : ''}
+        ${c.patient_name ? `<div class="mcase-reference">${escapeHtml(c.patient_name)}</div>` : ''}
+        ${c.patient_identifier ? `<div class="mcase-reference">Patient ID · ${escapeHtml(c.patient_identifier)}</div>` : ''}
+        ${c.unit_code ? `<div class="mcase-reference">Unit ID · ${escapeHtml(c.unit_code)}</div>` : ''}
         <div class="mcase-type">${escapeHtml(primaryType)}${stageNote}</div>
         ${c.arch || c.tooth_units?.length ? `<div class="mcase-reference">${escapeHtml([archLabel(c.arch), (c.tooth_units || []).join(', ')].filter(Boolean).join(' · '))}</div>` : ''}
         <div class="mcase-dates">
@@ -665,11 +672,15 @@ function renderDetail(c) {
           <div>
             <div class="case-modal-eyebrow">Case · ${fmtDate(c.received_date)}</div>
             <h3>${escapeHtml(c.doctor_name)}</h3>
+            ${c.patient_name ? `<div class="case-modal-sub">Patient · ${escapeHtml(c.patient_name)}</div>` : ''}
             ${c.patient_identifier ? `<div class="case-modal-sub">Patient ID · ${escapeHtml(c.patient_identifier)}</div>` : ''}
+            ${c.unit_code ? `<div class="case-modal-sub">Unit ID · ${escapeHtml(c.unit_code)}</div>` : ''}
             ${c.remake_type ? `<div class="case-modal-sub">${escapeHtml(c.remake_type)} of case ${escapeHtml(c.remake_of_case_id ? String(c.remake_of_case_id).slice(0, 8) : '—')} · ${escapeHtml(c.remake_reason || 'Reason not recorded')}</div>` : ''}
           </div>
           <button type="button" class="modal-close case-detail-close" id="detail-close" aria-label="Close case details" title="Close case details"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/icons/onyx.svg#close"/></svg></button>
         </div>
+
+        ${/^[0-9]{10}$/.test(c.patient_identifier || '') && c.unit_code ? `<div class="case-label-action"><button type="button" class="btn-ghost" id="print-patient-label">Print patient barcode label</button><small>Barcode identifies the patient; Unit ID identifies this case.</small></div>` : ''}
 
         <div class="case-modal-badges">
           <span class="badge badge-${st.cls}">${st.label}</span>
@@ -736,6 +747,24 @@ function renderDetail(c) {
   `;
 }
 
+function printPatientLabel(c) {
+  if (!c.patient_identifier || !c.unit_code) {
+    notify('Patient ID or Unit ID is missing. Refresh the case after the identity migration is applied.', { type: 'error' });
+    return;
+  }
+  const popup = window.open('', '_blank', 'width=520,height=420');
+  if (!popup) { notify('Allow pop-ups to print the patient label.', { type: 'error' }); return; }
+  const barcode = barcode39Svg(c.patient_identifier);
+  popup.document.write(`<html><head><title>${escapeHtml(c.unit_code)} patient label</title><style>
+    @page{margin:4mm}*{box-sizing:border-box}body{font:12px Arial,sans-serif;margin:0;padding:5mm;color:#111}
+    .label{width:90mm;min-height:48mm;border:1px solid #222;padding:4mm;display:grid;grid-template-columns:1fr;gap:2mm}
+    h1{font-size:15px;margin:0}p{margin:0;font-size:10px}.barcode{height:17mm}.barcode svg{width:100%;height:100%}
+    .ids{display:flex;justify-content:space-between;gap:4mm;font-weight:bold;font-size:10px}
+    @media print{body{padding:0}.label{border:0;width:100%;min-height:0}}
+  </style></head><body><article class="label"><h1>${escapeHtml(c.patient_name || 'Patient')}</h1><div class="ids"><span>Patient ID ${escapeHtml(c.patient_identifier)}</span><span>Unit ${escapeHtml(c.unit_code)}</span></div><div class="barcode">${barcode}</div><p>Doctor: ${escapeHtml(c.doctor_name || '—')}</p><p>Received: ${escapeHtml(fmtDate(c.received_date))}</p></article><script>window.onload=()=>window.print()</script></body></html>`);
+  popup.document.close();
+}
+
 function openCaseDetail(id) {
   const c = allCases.find(x => x.id === id);
   if (!c) return;
@@ -748,6 +777,7 @@ function openCaseDetail(id) {
 function wireDetail(c) {
   const root = document.getElementById('modal-root');
   root.querySelector('#detail-close').onclick = () => { root.innerHTML = ''; };
+  root.querySelector('#print-patient-label')?.addEventListener('click', () => printPatientLabel(c));
   root.querySelector('.case-modal-backdrop').addEventListener('click', (e) => {
     if (e.target.id === 'case-detail') root.innerHTML = '';
   });
@@ -1104,9 +1134,10 @@ export async function renderNewCase() {
                 <option value="">Select a doctor</option>
                 ${doctorOptions()}
               </select>
-              <small>Select a saved doctor profile.</small>
+              <small>The selected doctor name is saved on every new case.</small>
               ${canManageDoctors ? '<button type="button" class="btn-ghost case-add-doctor" id="toggle-new-doctor">+ Add new doctor</button>' : ''}
             </div>
+            <label class="field"><span>Patient name</span><input type="text" id="f-patient-name" maxlength="160" autocomplete="name" required placeholder="Enter patient full name" /><small>Stored with the reusable Patient ID and shown on bills and labels.</small></label>
             <label class="field"><span>Assigned tray <small class="case-optional-label">Optional</small></span>
               <select id="f-tray">${trayOptions('', false, suggestedDeliveryDate)}</select><small>Usually leave in bulk intake; use the Cases date sorter to file batches into reusable day trays.</small></label>
             ${renderArchUnitFields('f')}
@@ -1114,7 +1145,7 @@ export async function renderNewCase() {
               <input type="text" id="f-patient" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" autocomplete="off" placeholder="Leave blank to generate" aria-describedby="patient-id-help" />
               <small id="patient-id-help">A new unique Patient ID is generated when blank. Enter an existing 10-digit ID to reuse it.</small></label>
             <label class="field"><span>Linked original case <small class="case-optional-label">Correction / repeat only</small></span>
-              <select id="f-related-case"><option value="">New, unrelated case</option>${relatedCases.map(c => `<option value="${escapeAttr(c.id)}" data-patient="${escapeAttr(c.patient_identifier)}">${escapeHtml(c.patient_identifier)} · ${escapeHtml(c.doctor_name)} · ${fmtShort(c.received_date)} · ${escapeHtml(c.status)}</option>`).join('')}</select>
+              <select id="f-related-case"><option value="">New, unrelated case</option>${relatedCases.map(c => `<option value="${escapeAttr(c.id)}" data-patient="${escapeAttr(c.patient_identifier)}">${escapeHtml(c.patient_name || 'Patient name needed')} · ${escapeHtml(c.patient_identifier)} · ${escapeHtml(c.unit_code || 'Unit pending')} · ${escapeHtml(c.doctor_name)} · ${fmtShort(c.received_date)} · ${escapeHtml(c.status)}</option>`).join('')}</select>
               <small>Choose an existing case to preserve its history and reuse the same Patient ID.</small></label>
             <label class="field"><span>Related case type</span><select id="f-related-type" disabled><option value="">Not a correction or repeat</option><option value="correction">Correction</option><option value="repeat">Repeat</option></select></label>
             <label class="field"><span>Reason for correction / repeat</span><textarea id="f-related-reason" rows="2" maxlength="1000" disabled placeholder="Required for a linked case"></textarea></label>
@@ -1166,6 +1197,7 @@ export function wireNewCase() {
   const totalEl = document.getElementById('case-total');
   const doctorSelect = document.getElementById('f-doctor');
   const patientInput = document.getElementById('f-patient');
+  const patientNameInput = document.getElementById('f-patient-name');
   const relatedCaseSelect = document.getElementById('f-related-case');
   const relatedTypeSelect = document.getElementById('f-related-type');
   const relatedReasonInput = document.getElementById('f-related-reason');
@@ -1181,9 +1213,13 @@ export function wireNewCase() {
     patientInput.readOnly = linked;
     if (linked) {
       patientInput.value = parent.patient_identifier;
-      document.getElementById('patient-id-help').textContent = `Linked case selected: this new case will reuse Patient ID ${parent.patient_identifier}.`;
+      patientNameInput.value = parent.patient_name || '';
+      patientNameInput.readOnly = Boolean(parent.patient_name);
+      document.getElementById('patient-id-help').textContent = `Linked case selected: this new case will reuse Patient ID ${parent.patient_identifier} and the patient's current registered name.`;
     } else {
       patientInput.value = '';
+      patientNameInput.value = '';
+      patientNameInput.readOnly = false;
       document.getElementById('patient-id-help').textContent = 'A new unique Patient ID is generated when blank. Enter an existing 10-digit ID to reuse it.';
     }
   });
@@ -1383,6 +1419,7 @@ export function wireNewCase() {
         doctor_id:          doctorSelect.value || null,
         doctor_name:        doctorSelect.selectedOptions[0]?.dataset.name ?? '',
         patient_identifier: document.getElementById('f-patient').value.trim() || null,
+        patient_name: patientNameInput.value.trim(),
         tray_id:            document.getElementById('f-tray').value || null,
         arch:               archUnits.arch(),
         tooth_units:        archUnits.units(),
@@ -1436,11 +1473,15 @@ export function wireNewCase() {
       casesPage = 1;
       let savedPatientId = casePayload.patient_identifier;
       if (createdCaseId) {
-        const { data: savedIdentity } = await supabase.from('cases').select('patient_identifier').eq('id', createdCaseId).maybeSingle();
+        const { data: savedIdentity } = await supabase.from('cases').select('patient_identifier,patient_name,unit_code').eq('id', createdCaseId).maybeSingle();
         savedPatientId = savedIdentity?.patient_identifier || savedPatientId;
+        casePayload.patient_name = savedIdentity?.patient_name || casePayload.patient_name;
+        casePayload.unit_code = savedIdentity?.unit_code || null;
       }
       if (isSaveAndAdd) {
         document.getElementById('f-patient').value = '';
+        patientNameInput.value = '';
+        patientNameInput.readOnly = false;
         relatedCaseSelect.value = '';
         relatedCaseSelect.dispatchEvent(new Event('change'));
         relatedTypeSelect.value = '';
@@ -1451,9 +1492,9 @@ export function wireNewCase() {
         form.querySelector('.case-optional-details').open = true;
         stagesList.replaceChildren();
         addStage();
-        msg.textContent = `Case saved with Patient ID ${savedPatientId || 'pending'}. Add the next case details below.`;
+        msg.textContent = `Case saved for ${casePayload.patient_name} · Patient ID ${savedPatientId || 'pending'} · Unit ${casePayload.unit_code || 'pending'}. Add the next case details below.`;
         msg.className = 'case-form-message success';
-        notify(`Case created · Patient ID ${savedPatientId || 'pending'}`);
+        notify(`Case created for ${casePayload.patient_name} · Patient ID ${savedPatientId || 'pending'}`);
         saveBtn.disabled = false;
         saveBtn.textContent = 'Save Case';
         saveAddBtn.disabled = false;
@@ -1462,7 +1503,7 @@ export function wireNewCase() {
         checkDeliveryCapacity();
         return;
       }
-      notify(`Case created · Patient ID ${savedPatientId || 'pending'}`);
+      notify(`Case created for ${casePayload.patient_name} · Patient ID ${savedPatientId || 'pending'}`);
       window.location.hash = '#/cases';
     } catch (error) {
       const message = error?.message || 'Could not create this case. Check the required fields and try again.';

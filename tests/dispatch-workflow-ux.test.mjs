@@ -38,5 +38,5 @@ test('Dispatch batch submission is single-flight and keeps selections after an e
 test('Dispatch responsive styles retain tablet and mobile adaptations', () => {
   assert.match(stylesheet, /@media\s*\(max-width:\s*1000px\)/);
   assert.match(stylesheet, /@media\s*\(max-width:\s*620px\)/);
-  assert.match(app, /dispatch\.js\?v=20261212-dispatch-ux/);
+  assert.match(app, /dispatch\.js\?v=20261212-pending-batch-date/);
 });

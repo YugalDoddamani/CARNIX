@@ -30,13 +30,13 @@ test('browser invoice creation is RPC-only and historical invoice deletion is no
   const start = page.indexOf('// Save as invoice');
   const end = page.indexOf('// Saved invoice downloads', start);
   const saveFlow = page.slice(start, end);
-  assert.match(saveFlow, /rpc\('create_invoice_atomic'/);
+  assert.match(saveFlow, /rpc\('create_case_invoices_atomic'/);
   assert.doesNotMatch(saveFlow, /from\('invoices'\)\.insert/);
   assert.doesNotMatch(saveFlow, /from\('invoice_items'\)\.insert/);
   assert.doesNotMatch(saveFlow, /from\('cases'\)\.update\(\{ invoice_id/);
-  assert.match(saveFlow, /was saved, but history could not refresh/);
+  assert.match(saveFlow, /history could not refresh/);
   assert.doesNotMatch(page, /data-action="delete">Delete invoice/);
   assert.match(migration, /REVOKE INSERT, UPDATE, DELETE ON public\.invoice_items FROM anon, authenticated/);
   assert.match(migration, /GRANT UPDATE \(status, paid_at\) ON public\.invoices TO authenticated/);
-  assert.match(app, /billing\.js\?v=20261228-case-statement/);
+  assert.match(app, /billing\.js\?v=20261230-case-invoices/);
 });

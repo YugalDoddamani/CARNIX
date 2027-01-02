@@ -25,7 +25,8 @@ test('Production My Work is derived from tasks assigned to the signed-in technic
   assert.match(archMigration, /RETURNS TABLE\([\s\S]*arch text, tooth_units text\[\]/);
   assert.match(board, /arch: row\.arch, tooth_units: row\.tooth_units/);
   assert.match(board, /boardView = 'mine'/);
-  assert.match(board, /Start task/);
+  assert.doesNotMatch(board, /Start task/);
+  assert.doesNotMatch(board, /Assign to me/);
   assert.doesNotMatch(board, /Receive case/);
   assert.match(board, /currentRole\(\) === 'tech' \? '' :/);
   assert.match(board, /blocked_reason: reason\.trim\(\)/);
@@ -55,8 +56,8 @@ test('Technician task updates retain state guards and case-only trigger fields a
   assert.match(migration, /to_jsonb\(OLD\)-'status'-'blocked_reason'-'started_at'-'completed_at'-'updated_at'/);
   assert.match(migration, /existing audit triggers record it/i);
   assert.match(trayGuardFix, /IF TG_TABLE_NAME='cases' THEN[\s\S]*NEW\.tray_id IS DISTINCT FROM OLD\.tray_id[\s\S]*END IF;/);
-  assert.match(app, /production-board\.js\?v=20261228-reception-assignment/);
-  assert.match(html, /app\.js\?v=20261228-product-fixes/);
+  assert.match(app, /production-board\.js\?v=20261212-ambiguous-id-fix/);
+  assert.match(html, /app\.js\?v=20261212-production-dispatch-fixes/);
 });
 
 

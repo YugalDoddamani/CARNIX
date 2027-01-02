@@ -22,8 +22,8 @@ test('saving an invoice refreshes the persistent history without forcing an imme
   assert.match(saveFlow, /renderHistory\(\)/);
   assert.match(saveFlow, /invoicePage = 1/);
   assert.doesNotMatch(saveFlow, /doc\.save\(/);
-  assert.match(saveFlow, /rpc\('create_invoice_atomic'/);
-  assert.match(app, /billing\.js\?v=20261228-case-statement/);
+  assert.match(saveFlow, /rpc\('create_case_invoices_atomic'/);
+  assert.match(app, /billing\.js\?v=20261230-case-invoices/);
 });
 
 test('invoice action menu is positioned beside the row kebab rather than a fixed page corner', async () => {

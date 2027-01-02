@@ -1,5 +1,5 @@
 import { supabase } from '../supabase.js?v=20261212-ui';
-import { renderProduction as renderProductionDetail, wireProduction as wireProductionDetail } from './production.js?v=20261220-qc-bulk-review';
+import { renderProduction as renderProductionDetail, wireProduction as wireProductionDetail } from './production.js?v=20261212-ambiguous-id-fix';
 import { showConfirm, showPrompt } from '../modal-dialogs.js?v=20261212-modal-system-1';
 import { notify } from '../ui-feedback.js?v=20261220-onyx-dismiss';
 
@@ -32,8 +32,10 @@ async function loadCases() {
   const rows = [];
   for (let page = 0; ; page += 1) {
     const { data, error } = await supabase.from('cases')
-      .select('id,received_date,doctor_name,patient_identifier,delivery_date,status,arch,tooth_units,tray_id,dispatch_trays(tray_code),updated_at,case_stages(id,case_type,label,quantity,unit_price,amount)')
-      .order('delivery_date', { ascending: true, nullsFirst: false }).order('id', { ascending: true })
+      .select('id,received_date,doctor_name,patient_name,patient_identifier,unit_code,delivery_date,status,arch,tooth_units,tray_id,dispatch_trays(tray_code),updated_at,case_stages(id,case_type,label,quantity,unit_price,amount)')
+      // Avoid an unqualified `id` order with embedded case_stages(id,...), which
+      // PostgreSQL can resolve as an ambiguous column in the generated query.
+      .order('delivery_date', { ascending: true, nullsFirst: false })
       .range(page * 1000, (page + 1) * 1000 - 1);
     if (error) throw error;
     rows.push(...(data || []));
@@ -102,12 +104,10 @@ function matchesSearch(item) {
   const query = search.trim().toLowerCase();
   const work = (item.case_stages || []).map(stage => `${stage.case_type || ''} ${stage.label || ''}`).join(' ');
   const archUnits = [item.arch, ...(item.tooth_units || [])].join(' ');
-  return [item.doctor_name, item.patient_identifier, item.status, item.dispatch_trays?.tray_code, work, archUnits].some(value => String(value || '').toLowerCase().includes(query));
+  return [item.doctor_name, item.patient_name, item.patient_identifier, item.unit_code, item.status, item.dispatch_trays?.tray_code, work, archUnits].some(value => String(value || '').toLowerCase().includes(query));
 }
 
 function caseAction(item) {
-  if (['in-queue','received'].includes(item.status) && canStartWork()) return `<button type="button" class="prod-action prod-action-primary" data-case-status="in-production" data-case-id="${esc(item.id)}">Start production</button>`;
-  if (item.status === 'returned' && canStartWork()) return `<button type="button" class="prod-action prod-action-primary" data-case-status="in-production" data-case-id="${esc(item.id)}">Return to production</button>`;
   if (item.status === 'delivery-failed' && canResolveDelivery()) return `<button type="button" class="prod-action prod-action-secondary" data-case-status="returned" data-case-id="${esc(item.id)}">Mark returned</button>`;
   if (item.status === 'in-production' && canStartWork()) return `<button type="button" class="prod-action prod-action-primary" data-case-status="quality-check" data-case-id="${esc(item.id)}">Send to quality check</button>`;
   // A case that fails review has to go back to the bench; without this it could
@@ -116,7 +116,7 @@ function caseAction(item) {
   return '';
 }
 
-function isBulkSelectable(item) { return canStartWork() && ['in-queue', 'received', 'returned', 'in-production'].includes(item.status); }
+function isBulkSelectable(item) { return canStartWork() && item.status === 'in-production'; }
 function isQcSelectable(item) { return canReviewQc() && item.status === 'quality-check'; }
 function matchingBulkCases() {
   if (selectedStage === 'quality-check') return visibleCases().filter(isQcSelectable);
@@ -140,16 +140,15 @@ function renderBulkActions() {
   const matching = matchingBulkCases();
   const eligible = matching.slice(0, BULK_SELECTION_LIMIT);
   const selected = selectedBulkCases();
-  const toStart = selected.filter(item => ['in-queue','received','returned'].includes(item.status));
   const toQc = selected.filter(item => item.status === 'in-production');
   const allSelected = eligible.length > 0 && eligible.every(item => selectedCaseIds.has(item.id));
   if (!eligible.length && !selected.length) return '';
-  return `<section class="prod-bulk-bar" aria-label="Select and update multiple cases"><div class="prod-bulk-selection"><button type="button" class="prod-bulk-select-all" data-bulk-select-all>${allSelected ? 'Clear matching selection' : matching.length > BULK_SELECTION_LIMIT ? `Select first ${BULK_SELECTION_LIMIT} matching (${matching.length} total)` : `Select all matching (${eligible.length})`}</button><span>${selected.length} selected</span></div><div class="prod-bulk-buttons">${toStart.length ? `<button type="button" class="prod-action prod-action-primary" data-bulk-status="in-production">Start production (${toStart.length})</button>` : ''}${toQc.length ? `<button type="button" class="prod-action prod-action-primary" data-bulk-status="quality-check">Send to quality check (${toQc.length})</button>` : ''}${selectedCaseIds.size ? '<button type="button" class="prod-action prod-action-secondary" data-bulk-clear>Clear selection</button>' : ''}</div></section>`;
+  return `<section class="prod-bulk-bar" aria-label="Select and update multiple cases"><div class="prod-bulk-selection"><button type="button" class="prod-bulk-select-all" data-bulk-select-all>${allSelected ? 'Clear matching selection' : matching.length > BULK_SELECTION_LIMIT ? `Select first ${BULK_SELECTION_LIMIT} matching (${matching.length} total)` : `Select all matching (${eligible.length})`}</button><span>${selected.length} selected</span></div><div class="prod-bulk-buttons">${toQc.length ? `<button type="button" class="prod-action prod-action-primary" data-bulk-status="quality-check">Send to quality check (${toQc.length})</button>` : ''}${selectedCaseIds.size ? '<button type="button" class="prod-action prod-action-secondary" data-bulk-clear>Clear selection</button>' : ''}</div></section>`;
 }
 
 function tasksForCase(caseId) { return productionTasks.filter(task => task.case_id === caseId); }
 function assignmentControl(item) {
-  if (!['admin', 'management', 'reception'].includes(currentRole()) || !['received','in-production','returned'].includes(item.status)) return '';
+  if (!['admin', 'management', 'reception'].includes(currentRole()) || !['in-queue','received','in-production','returned'].includes(item.status)) return '';
   const taskRows = tasksForCase(item.id).filter(task => task.status !== 'completed');
   const assigned = taskRows[0]?.assigned_to || '';
   return `<div class="prod-assignment"><label><span>Technician</span><select data-assignee-case="${esc(item.id)}"><option value="">Unassigned</option>${technicians.map(tech => `<option value="${esc(tech.id)}" ${assigned === tech.id ? 'selected' : ''}>${esc(tech.name)}</option>`).join('')}</select></label><button type="button" class="prod-action prod-action-secondary" data-assign-case="${esc(item.id)}">${taskRows.length ? 'Assign work' : 'Create & assign task'}</button></div>`;
@@ -158,7 +157,7 @@ function renderMyWork() {
   const mine = productionTasks.filter(task => task.assigned_to === currentUserId && task.status !== 'completed');
   const rows = [...mine].sort((a,b) => (a.status === 'blocked' ? -1 : 0) - (b.status === 'blocked' ? -1 : 0) || a.created_at.localeCompare(b.created_at));
   const caseById = new Map(cases.map(item => [item.id, item]));
-  return `<section class="prod-my-work"><header><div><span class="page-kicker">MY WORK</span><h2>Your assigned production tasks</h2><p>Update progress on tasks assigned to you. Blocked work stays visible until it is resolved.</p></div><span class="prod-lane-count">${rows.length}</span></header><div class="prod-my-work-list">${rows.map(task => { const item = caseById.get(task.case_id); const next = task.status === 'pending' || task.status === 'blocked' ? 'in-progress' : 'completed'; return `<article class="prod-my-task"><div><span class="prod-case-status ${task.status === 'blocked' ? 'is-blocked' : ''}">${esc(statusText(task.status))}</span><h3>${esc(task.title)}</h3><p>${esc(item?.doctor_name || 'Clinic')} · ${esc(item?.patient_identifier || `Case ${task.case_id.slice(0,8)}`)}</p>${archSummary(item) ? `<p class="prod-case-arch-units">${esc(archSummary(item))}</p>` : ''}${task.blocked_reason ? `<p class="prod-task-reason">${esc(task.blocked_reason)}</p>` : ''}<small>${esc((item?.case_stages || []).map(stage => stage.case_type || stage.label).filter(Boolean).join(' · ') || 'Production work')} · Due ${esc(dateText(item?.delivery_date))}</small></div><div class="prod-my-task-actions">${currentRole() === 'tech' ? '' : `<a class="prod-action prod-action-secondary" href="#/production?case=${encodeURIComponent(task.case_id)}">Case details</a>`}${task.status === 'pending' ? `<button class="prod-action prod-action-primary" data-my-task-status="in-progress" data-task-id="${esc(task.id)}">Start task</button>` : ''}${task.status === 'in-progress' ? `<button class="prod-action prod-action-secondary" data-my-task-block="${esc(task.id)}">Block</button><button class="prod-action prod-action-primary" data-my-task-status="completed" data-task-id="${esc(task.id)}">Complete</button>` : ''}${task.status === 'blocked' ? `<button class="prod-action prod-action-secondary" data-my-task-status="in-progress" data-task-id="${esc(task.id)}">Resume</button>` : ''}</div></article>`; }).join('') || '<div class="prod-lane-empty"><b>No assigned tasks waiting</b><span>When a production lead assigns work to you, it will appear here.</span></div>'}</div></section>`;
+  return `<section class="prod-my-work"><header><div><span class="page-kicker">MY WORK</span><h2>Your assigned production tasks</h2><p>Update progress on tasks assigned to you. Blocked work stays visible until it is resolved.</p></div><span class="prod-lane-count">${rows.length}</span></header><div class="prod-my-work-list">${rows.map(task => { const item = caseById.get(task.case_id); return `<article class="prod-my-task"><div><span class="prod-case-status ${task.status === 'blocked' ? 'is-blocked' : ''}">${esc(statusText(task.status))}</span><h3>${esc(task.title)}</h3><p>${esc(item?.doctor_name || 'Clinic')} · ${esc(item?.patient_identifier || `Case ${task.case_id.slice(0,8)}`)}</p>${archSummary(item) ? `<p class="prod-case-arch-units">${esc(archSummary(item))}</p>` : ''}${task.blocked_reason ? `<p class="prod-task-reason">${esc(task.blocked_reason)}</p>` : ''}<small>${esc((item?.case_stages || []).map(stage => stage.case_type || stage.label).filter(Boolean).join(' · ') || 'Production work')} · Due ${esc(dateText(item?.delivery_date))}</small></div><div class="prod-my-task-actions">${currentRole() === 'tech' ? '' : `<a class="prod-action prod-action-secondary" href="#/production?case=${encodeURIComponent(task.case_id)}">Case details</a>`}${task.status === 'pending' ? '<span class="prod-case-status">Waiting to start</span>' : ''}${task.status === 'in-progress' ? `<button class="prod-action prod-action-secondary" data-my-task-block="${esc(task.id)}">Block</button><button class="prod-action prod-action-primary" data-my-task-status="completed" data-task-id="${esc(task.id)}">Complete</button>` : ''}${task.status === 'blocked' ? `<button class="prod-action prod-action-secondary" data-my-task-status="in-progress" data-task-id="${esc(task.id)}">Resume</button>` : ''}</div></article>`; }).join('') || '<div class="prod-lane-empty"><b>No assigned tasks waiting</b><span>When a production lead assigns work to you, it will appear here.</span></div>'}</div></section>`;
 }
 
 function renderCaseCard(item) {
@@ -176,7 +175,7 @@ function renderCaseCard(item) {
   return `<article class="prod-case-card ${selectedCaseIds.has(item.id) ? 'is-selected' : ''}">
     <header><span class="prod-case-status">${esc(statusText(item.status))}</span><span class="prod-due ${due.className}">${esc(due.label)}</span></header>
     <h4>${esc(item.doctor_name || 'Clinic not recorded')}</h4>
-    <p class="prod-case-reference">${esc(item.patient_identifier || `Case ${String(item.id).slice(0,8)}`)}</p>
+    <p class="prod-case-reference">${esc(item.patient_name || 'Patient name pending')} · ${esc(item.patient_identifier || `Case ${String(item.id).slice(0,8)}`)}${item.unit_code ? ` · Unit ${esc(item.unit_code)}` : ''}</p>
     ${item.dispatch_trays?.tray_code ? `<p class="prod-case-reference prod-tray-number">Tray ${esc(item.dispatch_trays.tray_code)}</p>` : ''}
     ${archSummary(item) ? `<p class="prod-case-arch-units">${esc(archSummary(item))}</p>` : ''}
     ${stageText.length ? `<div class="prod-work-types">${stageText.slice(0,3).map(label => `<span>${esc(label)}</span>`).join('')}${stageText.length > 3 ? `<span>+${stageText.length - 3} more</span>` : ''}</div>` : '<p class="prod-case-reference">No work type listed</p>'}
@@ -201,7 +200,7 @@ function stageCases(stage) {
 
 function renderStage(stage) {
   const rows = stageCases(stage);
-  const help = stage.key === 'to-start' ? 'Intake is complete. Start production directly from any waiting case.' : stage.key === 'in-production' ? 'Active work, ready to send for a quality check.' : 'Review finished work. Issues stay held here with the recorded reason until they are resolved and checked again.';
+  const help = stage.key === 'to-start' ? 'Waiting cases begin production as soon as a registered technician is assigned.' : stage.key === 'in-production' ? 'Active work, ready to send for a quality check.' : 'Review finished work. Issues stay held here with the recorded reason until they are resolved and checked again.';
   return `<section class="prod-lane" data-stage="${stage.key}"><header class="prod-lane-heading"><div><h2>${stage.title}</h2><p>${help}</p></div><span class="prod-lane-count">${rows.length}</span></header><div class="prod-lane-cases">${rows.map(renderCaseCard).join('') || `<div class="prod-lane-empty"><b>Nothing waiting here</b><span>${stage.empty}</span></div>`}</div></section>`;
 }
 
@@ -243,7 +242,7 @@ function renderCaseInspector() {
 function renderBoard() {
   if (isQcIssueReviewRoute()) return renderQcIssueReviewPage();
   return `<section class="prod-board-page">
-    <header class="prod-board-header"><div><span class="page-kicker">WORKFLOW / PRODUCTION</span><h1>${currentRole() === 'tech' ? 'My production work' : 'Production board'}</h1><p>${currentRole() === 'tech' ? 'Start assigned tasks and update only your own production work.' : 'Move through waiting work, active production, and quality check. Intake already confirms receipt.'}</p></div><div class="prod-header-actions">${['admin','management'].includes(currentRole()) ? `<div class="prod-view-switch"><button type="button" data-board-view="board" aria-pressed="${boardView === 'board'}">Production board</button><button type="button" data-board-view="mine" aria-pressed="${boardView === 'mine'}">My work</button></div>` : ''}</div></header>
+    <header class="prod-board-header"><div><span class="page-kicker">WORKFLOW / PRODUCTION</span><h1>${currentRole() === 'tech' ? 'My production work' : 'Production board'}</h1><p>${currentRole() === 'tech' ? 'Assigned work starts automatically. Update progress on your own production work.' : 'Assign a registered technician to start production; intake already confirms receipt.'}</p></div><div class="prod-header-actions">${['admin','management'].includes(currentRole()) ? `<div class="prod-view-switch"><button type="button" data-board-view="board" aria-pressed="${boardView === 'board'}">Production board</button><button type="button" data-board-view="mine" aria-pressed="${boardView === 'mine'}">My work</button></div>` : ''}</div></header>
     ${boardView === 'mine' ? renderMyWork() : `<div class="prod-board-controls"><label><span class="sr-only">Search production cases</span><input id="prod-search" type="search" value="${esc(search)}" placeholder="Search tray, clinic, case reference, tooth, or work type"/></label></div>
     ${renderBulkActions()}
     ${renderAttention()}

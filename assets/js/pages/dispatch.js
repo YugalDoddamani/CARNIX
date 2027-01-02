@@ -10,6 +10,7 @@ let trays = [];
 let dispatches = [];
 let items = [];
 let routeAssignedCaseIds = new Set();
+let routeAssignments = [];
 let scheduledCases = [];
 let dailyCapacity = null;
 let selectedDate = '';
@@ -33,7 +34,8 @@ async function refreshDispatchView(focusStep = null) {
 async function loadDispatchData() {
   const canPlanRoutes = ['admin','management','reception','dispatcher'].includes(document.body.dataset.role);
   const routeAssignmentsRequest = canPlanRoutes
-    ? supabase.from('delivery_stop_cases').select('case_id').limit(5000)
+    ? supabase.from('delivery_stop_cases')
+      .select('case_id,delivery_stops!inner(delivery_runs!inner(delivery_date,status))').limit(5000)
     : Promise.resolve({ data: [], error: null });
   const [caseResult, trayResult, dispatchResult, itemResult, scheduledResult, settingsResult, routeAssignmentsResult] = await Promise.all([
     supabase.from('cases').select('id,doctor_name,patient_identifier,delivery_date,status,tray_id,case_stages(case_type)').order('delivery_date').limit(5000),
@@ -51,7 +53,12 @@ async function loadDispatchData() {
   trays = trayResult.data ?? [];
   dispatches = dispatchResult.data ?? [];
   items = itemResult.data ?? [];
-  routeAssignedCaseIds = new Set((routeAssignmentsResult.data ?? []).map(item => item.case_id));
+  routeAssignments = (routeAssignmentsResult.data ?? []).map(row => {
+    const stop = Array.isArray(row.delivery_stops) ? row.delivery_stops[0] : row.delivery_stops;
+    const run = Array.isArray(stop?.delivery_runs) ? stop.delivery_runs[0] : stop?.delivery_runs;
+    return { case_id: row.case_id, delivery_date: run?.delivery_date || null, run_status: run?.status || null };
+  });
+  routeAssignedCaseIds = new Set(routeAssignments.map(item => item.case_id));
   scheduledCases = scheduledResult.data ?? [];
   dailyCapacity = settingsResult.data?.daily_dispatch_capacity != null ? Number(settingsResult.data.daily_dispatch_capacity) : null;
   if (!selectedDate) selectedDate = cases.find(item => item.delivery_date)?.delivery_date || new Date().toISOString().slice(0, 10);
@@ -177,15 +184,26 @@ export async function renderDispatch() {
   const canPlanRoutes = ['admin','management','reception','dispatcher'].includes(role);
   const readyDates = [...new Set(cases.map(item => item.delivery_date).filter(Boolean))].sort();
   const pendingDispatchDate = dispatches.find(dispatch => dispatch.status === 'preparing')?.delivery_date;
-  if (!selectedDate) selectedDate = pendingDispatchDate || readyDates[0] || new Date().toLocaleDateString('en-CA');
-  else if (readyDates.length && !readyDates.includes(selectedDate)) selectedDate = pendingDispatchDate || readyDates[0];
+  // A prepared tray batch owns the dispatch date. A previously selected date
+  // (or today's ready cases) must not make the planner query routes for another day.
+  if (pendingDispatchDate) selectedDate = pendingDispatchDate;
+  else if (!selectedDate || (readyDates.length && !readyDates.includes(selectedDate))) {
+    selectedDate = readyDates[0] || new Date().toLocaleDateString('en-CA');
+  }
   setDeliveryPlanningDate(selectedDate);
   const preparingRuns = dispatches.filter(dispatch => dispatch.status === 'preparing');
   const hasPreparedBatch = preparingRuns.length > 0;
-  const allPreparedCasesAssigned = hasPreparedBatch && preparingRuns.every(dispatch => {
-    const runItems = items.filter(item => item.dispatch_id === dispatch.id);
-    return runItems.length > 0 && runItems.every(item => routeAssignedCaseIds.has(item.case_id));
-  });
+  const activeRouteCaseIds = new Set(routeAssignments
+    .filter(route => route.delivery_date === selectedDate && ['assigned','in-progress'].includes(route.run_status))
+    .map(route => route.case_id));
+  const preparedItems = items.filter(item => preparingRuns.some(run => run.id === item.dispatch_id));
+  const allPreparedCasesAssigned = hasPreparedBatch && preparedItems.length > 0
+    && preparingRuns.every(dispatch => {
+      const runItems = items.filter(item => item.dispatch_id === dispatch.id);
+      return runItems.length > 0 && runItems.every(item => activeRouteCaseIds.has(item.case_id));
+    });
+  const routeConflictCount = preparedItems.filter(item => routeAssignedCaseIds.has(item.case_id)
+    && !activeRouteCaseIds.has(item.case_id)).length;
   const deliveryPlanner = canPlanRoutes && hasPreparedBatch
     ? await renderDeliveryPlanner({ savedOnly: allPreparedCasesAssigned })
     : '';
@@ -204,7 +222,7 @@ export async function renderDispatch() {
     <div class="dispatch-task-board" aria-label="Dispatch workflow">
       ${canRegister ? `<section class="dispatch-wizard-step dispatch-build-stage ${hasPreparedBatch ? 'is-complete' : 'is-current'}" data-wizard-step="1" aria-labelledby="dispatch-step-1-title"><header class="dispatch-task-heading"><span class="dispatch-task-number">01</span><div><h2 id="dispatch-step-1-title">Prepare the delivery</h2><p>${hasPreparedBatch ? `${batchCaseCount} case${batchCaseCount === 1 ? '' : 's'} · ${preparingRuns.length} tray${preparingRuns.length === 1 ? '' : 's'}` : `${readyCount} QC-passed cases ready to select`}</p></div><span class="dispatch-task-state ${hasPreparedBatch ? 'is-complete' : ''}">${hasPreparedBatch ? 'Batch ready' : 'Start here'}</span></header><div class="dispatch-wizard-body">
         ${hasPreparedBatch ? `<div class="dispatch-prepared-summary"><span class="dispatch-prepared-check" aria-hidden="true">✓</span><div><b>Case batch prepared</b><small>${batchCaseCount} case${batchCaseCount === 1 ? '' : 's'} · ${preparingRuns.length} tray${preparingRuns.length === 1 ? '' : 's'} · ${dateLabel(preparingRuns[0]?.delivery_date || selectedDate)}</small></div><span>${escape(preparingRuns[0]?.dispatch_batches?.batch_ref || 'Ready for routing')}</span></div>` : renderDispatchBuilder(readyDates)}
-        ${canPlanRoutes ? `<section class="dispatch-route-stage ${allPreparedCasesAssigned ? 'is-complete' : hasPreparedBatch ? 'is-current' : 'is-upcoming'}" data-wizard-step="2" aria-labelledby="dispatch-step-2-title"><header class="dispatch-substep-heading"><span class="dispatch-substep-number">02</span><div><h3 id="dispatch-step-2-title">Assign an agent and build the route</h3><p>${hasPreparedBatch ? (allPreparedCasesAssigned ? 'Route saved · ready for tray handover' : 'Add clinics directly; use checkboxes for a bulk add.') : 'Next: assign the prepared clinic groups to a delivery agent.'}</p></div><span class="dispatch-task-state ${allPreparedCasesAssigned ? 'is-complete' : hasPreparedBatch ? 'is-pending' : ''}">${allPreparedCasesAssigned ? 'Route ready' : hasPreparedBatch ? 'Your next task' : 'After batch'}</span></header>${hasPreparedBatch ? deliveryPlanner : '<div class="dispatch-next-step-note"><span aria-hidden="true">02</span><div><b>Agent routing opens after the batch is prepared</b><small>Your case and tray selections will remain together here, then clinic groups can be added directly to the selected agent’s route.</small></div></div>'}</section>` : ''}
+        ${canPlanRoutes ? `<section class="dispatch-route-stage ${allPreparedCasesAssigned ? 'is-complete' : hasPreparedBatch ? 'is-current' : 'is-upcoming'}" data-wizard-step="2" aria-labelledby="dispatch-step-2-title"><header class="dispatch-substep-heading"><span class="dispatch-substep-number">02</span><div><h3 id="dispatch-step-2-title">Assign an agent and build the route</h3><p>${hasPreparedBatch ? (allPreparedCasesAssigned ? 'Active route saved · ready for tray handover' : routeConflictCount ? 'Existing route assignments need review before handover.' : 'Add clinics directly; use checkboxes for a bulk add.') : 'Next: assign the prepared clinic groups to a delivery agent.'}</p></div><span class="dispatch-task-state ${allPreparedCasesAssigned ? 'is-complete' : hasPreparedBatch ? 'is-pending' : ''}">${allPreparedCasesAssigned ? 'Route ready' : routeConflictCount ? 'Review routes' : hasPreparedBatch ? 'Your next task' : 'After batch'}</span></header>${routeConflictCount ? `<p class="auth-msg error dispatch-route-conflict" role="alert">${routeConflictCount} prepared case${routeConflictCount === 1 ? ' is' : 's are'} linked to a route that is already completed or for another date. Review the route history before handing over this tray; the app will not mark it ready automatically.</p>` : ''}${hasPreparedBatch ? deliveryPlanner : '<div class="dispatch-next-step-note"><span aria-hidden="true">02</span><div><b>Agent routing opens after the batch is prepared</b><small>Your case and tray selections will remain together here, then clinic groups can be added directly to the selected agent’s route.</small></div></div>'}</section>` : ''}
       </div></section>` : ''}
       ${canRegister && allPreparedCasesAssigned ? `<section class="dispatch-wizard-step dispatch-handover-stage is-current" data-wizard-step="3" aria-labelledby="dispatch-step-3-title"><header class="dispatch-task-heading"><span class="dispatch-task-number">${handoverStepNumber}</span><div><h2 id="dispatch-step-3-title">Hand over trays</h2><p>Confirm each tray as it physically leaves the lab.</p></div><span class="dispatch-task-state is-current">Ready to leave</span></header><div class="dispatch-wizard-body"><div class="dispatch-run-list">${renderRuns(['preparing'])}</div></div></section>` : canRegister && hasPreparedBatch ? `<aside class="dispatch-upcoming-card"><span>${handoverStepNumber}</span><div><b>Hand over trays</b><small>Available after the agent route is saved.</small></div></aside>` : ''}
     </div>

@@ -30,7 +30,8 @@ async function loadAllCases() {
   for (let page = 0; ; page += 1) {
     const { data, error } = await supabase.from('cases')
       .select('id,received_date,doctor_name,patient_identifier,delivery_date,status,arch,tooth_units,remake_of_case_id,created_at,case_stages(id,case_type,label,quantity,amount)')
-      .order('received_date', { ascending: false }).order('id', { ascending: false })
+      // case_stages embeds an `id` column too; avoid an ambiguous root id sort.
+      .order('received_date', { ascending: false })
       .range(page * 1000, (page + 1) * 1000 - 1);
     if (error) return { data: null, error };
     rows.push(...(data ?? []));
@@ -62,22 +63,18 @@ async function loadState(caseId = null) {
 }
 
 function renderTask(task) {
-  const next = task.status === 'pending' ? 'in-progress' : task.status === 'in-progress' ? 'completed' : task.status === 'blocked' ? 'in-progress' : null;
-  const button = next ? `<button class="p2-small-button" type="button" data-action="task-next" data-id="${escapeHTML(task.id)}">${task.status === 'pending' ? 'Start' : task.status === 'blocked' ? 'Resume' : 'Complete'}</button>` : '';
-  const blockButton = task.status === 'pending' || task.status === 'in-progress'
+  const next = task.status === 'in-progress' ? 'completed' : task.status === 'blocked' ? 'in-progress' : null;
+  const button = next ? `<button class="p2-small-button" type="button" data-action="task-next" data-id="${escapeHTML(task.id)}">${task.status === 'blocked' ? 'Resume' : 'Complete'}</button>` : '';
+  const blockButton = task.status === 'in-progress'
     ? `<button class="p2-link-button" type="button" data-action="task-block" data-id="${escapeHTML(task.id)}">Block</button>` : '';
-  const assignButton = state.userId && task.assigned_to !== state.userId
-    ? `<button class="p2-link-button" type="button" data-action="task-assign" data-id="${escapeHTML(task.id)}">Assign to me</button>` : '';
-  return `<li class="p2-task-row"><span class="p2-task-mark p2-task-${escapeHTML(task.status)}"></span><div class="p2-task-copy"><strong>${escapeHTML(task.title)}</strong><small>${statusLabel(task.status)}${task.assigned_to === state.userId ? ' · Assigned to me' : task.assigned_to ? ' · Assigned' : ' · Unassigned'}${task.blocked_reason ? ` · ${escapeHTML(task.blocked_reason)}` : ''}</small></div><div class="p2-task-actions">${assignButton}${blockButton}${button}</div></li>`;
+  const assignmentState = task.assigned_to === state.userId ? ' · Assigned to me' : task.assigned_to ? ' · Assigned' : ' · Awaiting assignment';
+  return `<li class="p2-task-row"><span class="p2-task-mark p2-task-${escapeHTML(task.status)}"></span><div class="p2-task-copy"><strong>${escapeHTML(task.title)}</strong><small>${statusLabel(task.status)}${assignmentState}${task.blocked_reason ? ` · ${escapeHTML(task.blocked_reason)}` : ''}</small></div><div class="p2-task-actions">${blockButton}${button}</div></li>`;
 }
 
 function nextCaseAction(status) {
   const actions = {
-    'in-queue': ['in-production', 'Start production'],
-    received: ['in-production', 'Start production'],
     'in-production': ['quality-check', 'Send to quality check'],
     'delivery-failed': ['returned', 'Mark returned'],
-    returned: ['in-production', 'Return to production'],
   };
   return actions[status] ?? null;
 }

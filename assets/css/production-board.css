@@ -266,3 +266,23 @@ body:has(.prod-case-inspector-backdrop) { overflow: hidden; }
   .prod-case-inspector-head { padding:20px 18px 15px; }
   .prod-case-inspector-scroll { padding:12px 18px calc(20px + env(safe-area-inset-bottom)); }
 }
+
+/* Avoid a nearly empty full-width stage when only a few cases are waiting. */
+@media (min-width: 801px) {
+  .prod-workspace:has(.prod-stage-content .prod-lane-cases > .prod-case-card:only-child),
+  .prod-workspace:has(.prod-stage-content .prod-lane-cases > .prod-lane-empty:only-child) {
+    width: min(100%, 980px);
+    margin-inline: auto;
+    grid-template-columns: minmax(0, 1fr) 246px;
+  }
+
+  .prod-workspace:has(.prod-stage-content .prod-lane-cases > .prod-case-card:nth-child(2):last-child) {
+    width: min(100%, 1160px);
+    margin-inline: auto;
+    grid-template-columns: minmax(0, 1fr) 246px;
+  }
+
+  .prod-workspace:has(.prod-stage-content .prod-lane-cases > .prod-case-card:nth-child(2):last-child) .prod-stage-content .prod-lane-cases {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

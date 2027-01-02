@@ -23,5 +23,5 @@ test('empty search results offer a one-action reset for search and filters', () 
 });
 
 test('case list UX assets are cache-busted', () => {
-  assert.match(app, /pages\/cases\.js\?v=20270102-day-tray-selector/);
+  assert.match(app, /pages\/cases\.js\?v=20270102-any-active-tray/);
 });

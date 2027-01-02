@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-const [migration, cases, inventory, dispatch, app, stylesheet] = await Promise.all([
+const [migration, assignmentMigration, cases, inventory, dispatch, app, stylesheet] = await Promise.all([
   readFile(new URL('../sql/20261220160000_lab_stock_issues_and_delivery_day_trays.sql', import.meta.url), 'utf8'),
+  readFile(new URL('../sql/20270102100000_allow_any_active_case_tray.sql', import.meta.url), 'utf8'),
   readFile(new URL('../assets/js/pages/cases.js', import.meta.url), 'utf8'),
   readFile(new URL('../assets/js/pages/inventory.js', import.meta.url), 'utf8'),
   readFile(new URL('../assets/js/pages/dispatch.js', import.meta.url), 'utf8'),
@@ -11,23 +12,28 @@ const [migration, cases, inventory, dispatch, app, stylesheet] = await Promise.a
   readFile(new URL('../assets/css/app.css', import.meta.url), 'utf8'),
 ]);
 
-test('delivery-date sorting keeps intake unassigned until deliberate bulk filing', () => {
+test('day tray workflow keeps intake assignment manual and lists every active tray', () => {
   assert.match(cases, /Sort by outgoing day/);
   assert.match(cases, /data-sort-case/);
   assert.match(cases, /assign_cases_to_day_tray/);
-  assert.match(cases, /Use another tray for overflow/);
+  assert.match(cases, /use another active tray/i);
+  assert.match(cases, /const availableTrays = caseTrays\.filter\(t => t\.active\)/);
   assert.match(migration, /day_of_month BETWEEN 1 AND 31/);
   assert.match(migration, /generate_series\(21,31\)/);
   assert.match(migration, /DROP TRIGGER IF EXISTS cases_auto_assign_delivery_day_tray/);
-  assert.match(migration, /physical day tray cannot mix delivery dates/i);
 });
 
-test('day tray assignment checks date grouping, capacity, and operational permissions server-side', () => {
-  assert.match(migration, /CREATE OR REPLACE FUNCTION public\.assign_cases_to_day_tray/);
-  assert.match(migration, /cardinality\(p_case_ids\)>30/);
-  assert.match(migration, /v_occupied\+v_case_count>30/);
-  assert.match(migration, /v_tray\.day_of_month IS DISTINCT FROM v_day/);
-  assert.match(migration, /NOT IN \('admin','management','reception','dispatcher'\)/);
+test('case tray assignment accepts any active tray while enforcing capacity and dispatch locks', () => {
+  assert.match(assignmentMigration, /CREATE OR REPLACE FUNCTION public\.validate_case_tray_assignment/);
+  assert.match(assignmentMigration, /CREATE OR REPLACE FUNCTION public\.assign_cases_to_day_tray/);
+  assert.match(assignmentMigration, /v_occupied\+v_case_count>30/);
+  assert.match(assignmentMigration, /v_assigned >= 30/);
+  assert.match(assignmentMigration, /NOT IN \('admin','management','reception','dispatcher'\)/);
+  assert.match(assignmentMigration, /Choose an active physical tray/);
+  assert.match(assignmentMigration, /already on an open dispatch/);
+  assert.match(assignmentMigration, /delivery_dates/);
+  assert.doesNotMatch(assignmentMigration, /day_of_month IS DISTINCT FROM|delivery_date IS DISTINCT FROM|same expected delivery date|mix delivery dates/i);
+  assert.match(dispatch, /usableTrays\.filter\(tray => Number\(tray\.day_of_month\) === deliveryDay\)/);
   assert.match(dispatch, /name="day_of_month"/);
   assert.match(dispatch, /p_day_of_month: day/);
   assert.match(dispatch, /DAY-OF-MONTH TRAY/);

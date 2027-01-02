@@ -369,3 +369,64 @@
   .dispatch-route-view-label { padding-top:2px; }
   .dispatch-route-summary { align-items:flex-start; }
 }
+
+/* Keep the route editor inside its stage card at desktop and narrow widths. */
+.dispatch-page {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: min(1440px, 100%);
+}
+.dispatch-task-board,
+.dispatch-task-board > *,
+.dispatch-task-board .dispatch-wizard-body,
+.dispatch-task-board .dispatch-route-stage,
+.dispatch-task-board .delivery-planner,
+.dispatch-task-board .dispatch-route-builder,
+.dispatch-task-board .dispatch-route-builder > * {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+.dispatch-task-board { grid-template-columns: minmax(0, 1fr); }
+.dispatch-task-board > .dispatch-wizard-step { max-height: none; }
+.dispatch-task-board .dispatch-wizard-body { overflow: visible; }
+.dispatch-task-board .dispatch-route-builder { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.dispatch-task-board .dispatch-pickup-picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: 7px;
+}
+.dispatch-task-board .dispatch-pickup-picker > small {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+.dispatch-task-board .dispatch-route-conflict {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--warning) 38%, var(--border));
+  border-radius: 10px;
+  background: var(--warning-soft);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.dispatch-task-board .dispatch-source-tray,
+.dispatch-task-board .dispatch-current-agent-routes,
+.dispatch-task-board .dispatch-route-review {
+  min-width: 0;
+  max-width: 100%;
+}
+@media (max-width: 900px) {
+  .dispatch-task-board .dispatch-route-builder { grid-template-columns: minmax(0, 1fr); }
+}
